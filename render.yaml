@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: codexcampus-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: BACKEND_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        value: codexcampushq@gmail.com
+    healthCheckPath: /api/health
