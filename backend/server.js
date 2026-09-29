@@ -1,0 +1,76 @@
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+
+// ── Startup guards — fail fast if critical env vars are missing ──────────────
+if (!process.env.JWT_SECRET) {
+  console.error('FATAL: JWT_SECRET environment variable is not set. Refusing to start.');
+  process.exit(1);
+}
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Security Middlewares
+app.use(helmet());
+
+// CORS — restrict to frontend origin in production
+const allowedOrigins = process.env.FRONTEND_URL
+  ? [process.env.FRONTEND_URL]
+  : ['http://localhost:5173', 'http://localhost:3000']; // dev fallback
+
+app.use(cors({
+  origin: (origin, callback) => {
+    // Allow requests with no origin (e.g. curl, Postman, server-to-server)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) return callback(null, true);
+    callback(new Error(`CORS: origin '${origin}' not allowed`));
+  },
+  credentials: true,
+}));
+
+app.use(express.json());
+
+// Global Rate Limiter: 150 requests per 15 minutes per IP
+const globalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 150,
+  message: 'Too many requests from this IP, please try again after 15 minutes',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use(globalLimiter);
+
+// Auth Specific Limiter: 10 requests per hour per IP (for OTPs)
+const authLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: 'Too many authentication attempts, please try again after an hour',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Basic Health Check Route
+app.get('/api/health', (req, res) => {
+  res.status(200).json({ status: 'ok', message: 'CodexCampus API is running securely.' });
+});
+
+// Routes
+const authRoutes = require('./routes/auth');
+const projectRoutes = require('./routes/projects');
+const userRoutes = require('./routes/users');
+
+app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/projects', projectRoutes);
+app.use('/api/users', userRoutes);
+
+// Start Server
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server is running on port ${PORT}`);
+  });
+}
+
+module.exports = app;

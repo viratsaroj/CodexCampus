@@ -1,0 +1,41 @@
+// Central API helper — reads base URL from env so it works both locally and in production.
+// In development: VITE_API_URL is not set so it falls back to localhost:5000
+// In production (Vercel): set VITE_API_URL=https://your-render-app.onrender.com
+
+const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+
+const getAuthHeaders = () => {
+  const token = localStorage.getItem('token');
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
+
+export const api = {
+  get: (path) =>
+    fetch(`${BASE_URL}${path}`, { headers: getAuthHeaders() }).then((r) => r.json()),
+
+  post: (path, body) =>
+    fetch(`${BASE_URL}${path}`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(body),
+    }).then((r) => r.json()),
+
+  delete: (path) =>
+    fetch(`${BASE_URL}${path}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    }).then((r) => r.json()),
+
+  // Public post — no auth header (used for request-college)
+  publicPost: (path, body) =>
+    fetch(`${BASE_URL}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => r.json()),
+};
+
+export default BASE_URL;

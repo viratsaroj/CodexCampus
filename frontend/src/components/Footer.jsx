@@ -1,0 +1,33 @@
+import { FaGithub, FaLinkedin, FaXTwitter, FaInstagram, FaThreads } from 'react-icons/fa6';
+
+const Footer = () => {
+  return (
+    <footer className="border-t border-slate-800/50 py-8 mt-20 relative z-10">
+      <div className="container mx-auto px-4 flex flex-col items-center text-center gap-4">
+        <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">Follow Us On</h3>
+        <div className="flex space-x-6">
+          <a href="https://github.com/codexcampushq" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-white hover:scale-125 transition-all duration-300">
+            <FaGithub size={22} />
+          </a>
+          <a href="https://linkedin.com/company/codexcampushq" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-cyan-400 hover:scale-125 transition-all duration-300">
+            <FaLinkedin size={22} />
+          </a>
+          <a href="https://x.com/codexcampushq" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-white hover:scale-125 transition-all duration-300">
+            <FaXTwitter size={22} />
+          </a>
+          <a href="https://instagram.com/codexcampushq" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-pink-400 hover:scale-125 transition-all duration-300">
+            <FaInstagram size={22} />
+          </a>
+          <a href="https://threads.net/@codexcampushq" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-white hover:scale-125 transition-all duration-300">
+            <FaThreads size={22} />
+          </a>
+        </div>
+      </div>
+      <div className="text-center text-gray-500 text-xs mt-6 pt-4 border-t border-slate-800/30">
+        &copy; {new Date().getFullYear()} CodexCampus. All rights reserved.
+      </div>
+    </footer>
+  );
+};
+
+export default Footer;
