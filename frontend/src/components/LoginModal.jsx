@@ -4,10 +4,10 @@ import BASE_URL from '../utils/api';
 import { api } from '../utils/api';
 
 const LoginModal = ({ isOpen, onClose }) => {
-  // step: 'gate' | 'choose' | 'student' | 'faculty'
+  // step: 'choose' | 'student' | 'faculty'
   // mode: 'login' | 'signup'
-  const [step, setStep] = useState('gate');
-  const [mode, setMode] = useState('login');
+  const [step, setStep] = useState('choose');
+  const [mode, setMode] = useState('signup');
 
   // shared fields
   const [email, setEmail] = useState('');
@@ -39,8 +39,8 @@ const LoginModal = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   const resetForm = () => {
-    setStep('gate');
-    setMode('login');
+    setStep('choose');
+    setMode('signup');
     setEmail('');
     setPassword('');
     setOtp('');
@@ -72,7 +72,6 @@ const LoginModal = ({ isOpen, onClose }) => {
     setOtpSent(false);
     setOtp('');
     setPassword('');
-    // stay on the current role step (student/faculty) — only reset form fields
   };
 
   // ── LOGIN ──────────────────────────────────────────────
@@ -217,37 +216,16 @@ const LoginModal = ({ isOpen, onClose }) => {
           <X size={20} />
         </button>
 
-        {/* ── Step 0: Login or Signup gate ── */}
-        {step === 'gate' && (
-          <div className="space-y-6 text-center">
-            <h2 className="text-2xl font-bold">Welcome to CodexCampus</h2>
-            <p className="text-gray-400 text-sm">Let's get you in</p>
-            <button
-              onClick={() => { setMode('login'); setStep('choose'); }}
-              className="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition shadow-lg shadow-cyan-500/20"
-            >
-              Already have an account? &nbsp;Login here
-            </button>
-            <button
-              onClick={() => { setMode('signup'); setStep('choose'); }}
-              className="w-full py-4 rounded-xl bg-slate-800/80 border border-slate-600 font-semibold hover:bg-slate-700/80 transition"
-            >
-              New user? &nbsp;Sign up here
-            </button>
-          </div>
-        )}
-
         {/* ── Step 1: Choose Role ── */}
         {step === 'choose' && (
           <div className="space-y-6 text-center">
-            <button onClick={() => setStep('gate')} className="text-sm text-cyan-400 hover:underline block">← Back</button>
-            <h2 className="text-2xl font-bold">{mode === 'login' ? 'Log in as…' : 'Sign up as…'}</h2>
-            <p className="text-gray-400 text-sm">Choose your role to continue</p>
+            <h2 className="text-2xl font-bold">Welcome to CodexCampus</h2>
+            <p className="text-gray-400 text-sm">How would you like to continue?</p>
             <button onClick={() => setStep('student')} className="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
-              🎓 Student
+              🎓 I'm a Student
             </button>
             <button onClick={() => setStep('faculty')} className="w-full py-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition shadow-lg shadow-blue-500/20">
-              🏫 Faculty / Department
+              🏫 I'm Faculty / Department
             </button>
           </div>
         )}
@@ -255,7 +233,7 @@ const LoginModal = ({ isOpen, onClose }) => {
         {/* ── Step 2: Student Form ── */}
         {step === 'student' && (
           <div className="space-y-4">
-            <button onClick={() => { setStep('choose'); setError(''); }} className="text-sm text-cyan-400 hover:underline">← Back</button>
+            <button onClick={() => setStep('choose')} className="text-sm text-cyan-400 hover:underline">← Back</button>
             <h2 className="text-2xl font-bold">
               {mode === 'login' ? 'Student Login' : 'Student Sign Up'}
             </h2>
@@ -369,7 +347,7 @@ const LoginModal = ({ isOpen, onClose }) => {
         {/* ── Step 3: Faculty Form ── */}
         {step === 'faculty' && (
           <div className="space-y-4">
-            <button onClick={() => { setStep('choose'); setError(''); }} className="text-sm text-cyan-400 hover:underline">← Back</button>
+            <button onClick={() => setStep('choose')} className="text-sm text-cyan-400 hover:underline">← Back</button>
             <h2 className="text-2xl font-bold">
               {mode === 'login' ? 'Faculty / Department Login' : 'Faculty / Department Sign Up'}
             </h2>
