@@ -7,21 +7,21 @@ const cards = [
     color: 'cyan',
     to: '/explore',
     icon: Search,
-    desc: 'Browse a growing library of real campus projects. Filter by tech stack, domain, or keyword — find inspiration, understand how things were built, and stand on the shoulders of your peers.',
+    desc: 'Search the campus vault for inspiration. Filter real projects by your favorite tech stacks, reuse shared campus code, and learn exactly how your peers built their prototypes.',
   },
   {
     title: 'Preserve',
     color: 'blue',
     to: '/add-to-vault',
     icon: Lock,
-    desc: "Every project you build deserves to outlive the semester. Archive your work so it's always accessible — to future you, to your team, and to the students who come after you.",
+    desc: "Drop your code and claim your spot. Archive your late-night hacks and major projects so your hard work doesn't disappear, leaving a permanent digital legacy for the campus.",
   },
   {
     title: 'Collaborate',
     color: 'emerald',
     to: '/explore',
     icon: Users,
-    desc: 'Find the right people for your next idea. Connect with students who share your stack, form teams for hackathons, or pick up a project that needs a fresh set of hands.',
+    desc: 'Stop building in a silo. Find top developers with the exact skills you need, recruit maintainers to keep your old code alive, or build your dream team for the next hackathon.',
   },
 ];
 
@@ -58,14 +58,14 @@ const Home = () => {
   return (
     <div className="flex flex-col items-center justify-center min-h-[70vh] text-center space-y-6 relative">
       <h1 className="text-5xl md:text-7xl font-extrabold p-2 animate-pulse-slow leading-tight">
-        <span className="text-white">Your projects.</span>
+        <span className="text-white">Build it today.</span>
         {' '}
         <span className="bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-blue-500 to-emerald-400">
-          Your campus legacy.
+          Leave it for tomorrow.
         </span>
       </h1>
       <p className="text-xl text-gray-300 max-w-2xl leading-relaxed">
-        A shared vault for every student — from first-year experiments to capstone work. Showcase what you've built, discover what your peers are working on, and keep great ideas alive.
+        A living knowledge base for every student. Share what you built, discover what others have created, and carry forward the ideas that matter most on your campus.
       </p>
 
       <div className="pt-10 flex flex-col sm:flex-row gap-6 flex-wrap justify-center">
