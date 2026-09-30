@@ -63,7 +63,7 @@ const Navbar = () => {
                 <Link to="/explore" className="hover:text-cyan-400 transition text-sm font-medium">Explore Vault</Link>
                 <Link to="/add-to-vault" className="hover:text-cyan-400 transition text-sm font-medium">Add to Vault</Link>
 
-                {/* Avatar → direct link to dashboard (no dropdown) */}
+                {/* Avatar → direct link to dashboard */}
                 <Link
                   to="/dashboard"
                   title="My Dashboard"
@@ -74,6 +74,7 @@ const Navbar = () => {
                   </div>
                   <span className="text-sm font-medium max-w-[100px] truncate">{user?.fullName?.split(' ')[0] || 'Me'}</span>
                 </Link>
+
               </>
             ) : (
               <>

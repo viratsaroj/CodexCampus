@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   User, Mail, Phone, GraduationCap, Building2, GitBranch,
   Calendar, FolderOpen, Bookmark, ChevronRight, ExternalLink,
-  BarChart2, Edit2, X, Send, CheckCircle,
+  Edit2, X, Send, CheckCircle, LogOut,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
@@ -12,16 +12,21 @@ import BASE_URL from '../utils/api';
 const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
 
 const Dashboard = () => {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab') || 'profile';
   const [activeTab, setActiveTab] = useState(tabParam);
 
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    navigate('/');
+    window.location.reload();
+  };
+
   // Profile data fetched fresh from /api/users/me
   const [profile, setProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(true);
-
-  // Stats
-  const [stats, setStats] = useState({ handedOver: 0, savedCount: 0 });
 
   // Handovers / saved lists
   const [handovers, setHandovers] = useState([]);
@@ -53,9 +58,6 @@ const Dashboard = () => {
       .catch(() => {})
       .finally(() => setProfileLoading(false));
 
-    api.get('/api/users/stats')
-      .then((d) => { if (!d.error) setStats(d); })
-      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -193,16 +195,6 @@ const Dashboard = () => {
         </div>
       )}
 
-      {/* ── Metrics Strip ─────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <MetricCard icon={FolderOpen} color="text-blue-400" bg="from-blue-500/10 to-blue-600/5 border-blue-500/20"
-          value={stats.handedOver} label="Projects Handed Over" />
-        <MetricCard icon={Bookmark} color="text-purple-400" bg="from-purple-500/10 to-purple-600/5 border-purple-500/20"
-          value={stats.savedCount} label="Saved for Reference" />
-        <MetricCard icon={BarChart2} color="text-cyan-400" bg="from-cyan-500/10 to-cyan-600/5 border-cyan-500/20"
-          value={profile?.role === 'faculty' ? '∞' : (profile?.grad_year || '—')} label={profile?.role === 'faculty' ? 'Faculty Access' : 'Graduation Year'} />
-      </div>
-
       <div className="flex flex-col md:flex-row gap-8">
         {/* Sidebar */}
         <div className="w-full md:w-64 flex-shrink-0">
@@ -233,6 +225,17 @@ const Dashboard = () => {
                 </button>
               );
             })}
+          </div>
+
+          {/* Logout — below tabs */}
+          <div className="mt-3 pt-3 border-t border-slate-700/50">
+            <button
+              onClick={handleLogout}
+              className="w-full flex items-center space-x-3 px-4 py-3 text-sm text-red-400 hover:bg-red-500/10 rounded-xl transition"
+            >
+              <LogOut size={15} />
+              <span>Logout</span>
+            </button>
           </div>
         </div>
 
@@ -396,18 +399,6 @@ const Dashboard = () => {
 };
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
-
-const MetricCard = ({ icon: Icon, color, bg, value, label }) => (
-  <div className={`glass rounded-xl p-5 bg-gradient-to-br ${bg} border flex items-center gap-4`}>
-    <div className={`${color} opacity-80`}>
-      <Icon size={28} strokeWidth={1.5} />
-    </div>
-    <div>
-      <p className="text-2xl font-extrabold leading-none">{value ?? '—'}</p>
-      <p className="text-xs text-gray-400 mt-1">{label}</p>
-    </div>
-  </div>
-);
 
 const EmptyState = ({ icon: Icon, color, title, subtitle, ctaLabel, ctaHref }) => (
   <div className="glass rounded-2xl p-10 text-center flex flex-col items-center gap-3">

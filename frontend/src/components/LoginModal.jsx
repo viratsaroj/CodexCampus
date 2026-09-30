@@ -589,20 +589,31 @@ const LoginModal = ({ isOpen, onClose }) => {
             {/* ── SIGNUP mode ── */}
             {mode === 'signup' && (
               <>
-                {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
-                <p className="text-gray-400 text-xs">Enter your college's unique department code</p>
-                <input type="text" placeholder="Department Code (e.g. VBSPU-IT-2024)" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} className={inputClass} />
+                {error && !showFacultyReqForm && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
 
-                {/* "Don't have a code?" — opens inline request panel */}
-                <p className="text-xs text-blue-300/70 -mt-1">
-                  Don't have a code?{' '}
-                  <button
-                    type="button"
-                    className="underline hover:text-blue-300 transition font-medium"
-                    onClick={() => { setShowFacultyReqForm((v) => !v); setFacReqError(''); }}
-                  >
-                    Request your college's department code
-                  </button>
+                {/* Hide these when the request form is open — faculty is getting a code, not entering one */}
+                {!showFacultyReqForm && (
+                  <>
+                    <p className="text-gray-400 text-xs">Enter your college's unique department code</p>
+                    <input type="text" placeholder="Department Code (e.g. VBSPU-IT-2024)" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} className={inputClass} />
+                  </>
+                )}
+
+                {/* "Don't have a code?" toggle */}
+                <p className="text-xs text-blue-300/70">
+                  {showFacultyReqForm ? (
+                    <button type="button" className="underline hover:text-blue-300 transition font-medium"
+                      onClick={() => { setShowFacultyReqForm(false); setFacReqError(''); setFacReqSuccess(false); }}>
+                      ← Back to department code entry
+                    </button>
+                  ) : (
+                    <>Don't have a code?{' '}
+                      <button type="button" className="underline hover:text-blue-300 transition font-medium"
+                        onClick={() => { setShowFacultyReqForm(true); setFacReqError(''); }}>
+                        Request your college's department code
+                      </button>
+                    </>
+                  )}
                 </p>
 
                 {/* ── Faculty Code Request Panel ── */}
@@ -642,32 +653,37 @@ const LoginModal = ({ isOpen, onClose }) => {
                   </div>
                 )}
 
-                <input type="email" placeholder="Faculty Email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+                {/* Only show the registration form when the request panel is NOT open */}
+                {!showFacultyReqForm && (
+                  <>
+                    <input type="email" placeholder="Faculty Email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
 
-                {!otpSent ? (
-                  <>
-                    <button onClick={handleSendOtp} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">
-                      {loading ? 'Checking...' : 'Verify Code & Send OTP'}
-                    </button>
-                    <ModeSwitcher accentColor="blue" />
-                  </>
-                ) : (
-                  <>
-                    <input type="text" placeholder="Enter 6-digit OTP" value={otp} onChange={(e) => setOtp(e.target.value)} className={inputClass} maxLength={6} />
-                    <input type="text" placeholder="Full Name*" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
-                    <input type="password" placeholder="Create Password*" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
-                    <input type="text" placeholder="College Name" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} className={inputClass} />
-                    <input
-                      type="tel"
-                      placeholder="Mobile (e.g. +919876543210)"
-                      value={mobile}
-                      onChange={(e) => setMobile(e.target.value)}
-                      className={inputClass}
-                    />
-                    <button onClick={handleRegister} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">
-                      {loading ? 'Creating Account...' : 'Verify & Create Account'}
-                    </button>
-                    <ModeSwitcher accentColor="blue" />
+                    {!otpSent ? (
+                      <>
+                        <button onClick={handleSendOtp} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">
+                          {loading ? 'Checking...' : 'Verify Code & Send OTP'}
+                        </button>
+                        <ModeSwitcher accentColor="blue" />
+                      </>
+                    ) : (
+                      <>
+                        <input type="text" placeholder="Enter 6-digit OTP" value={otp} onChange={(e) => setOtp(e.target.value)} className={inputClass} maxLength={6} />
+                        <input type="text" placeholder="Full Name*" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
+                        <input type="password" placeholder="Create Password*" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+                        <input type="text" placeholder="College Name" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} className={inputClass} />
+                        <input
+                          type="tel"
+                          placeholder="Mobile (e.g. +919876543210)"
+                          value={mobile}
+                          onChange={(e) => setMobile(e.target.value)}
+                          className={inputClass}
+                        />
+                        <button onClick={handleRegister} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">
+                          {loading ? 'Creating Account...' : 'Verify & Create Account'}
+                        </button>
+                        <ModeSwitcher accentColor="blue" />
+                      </>
+                    )}
                   </>
                 )}
               </>
