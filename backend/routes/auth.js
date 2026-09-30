@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db');
-const { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification } = require('../utils/email');
+const { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification } = require('../utils/email');
 
 const router = express.Router();
 
@@ -332,6 +332,42 @@ router.post('/request-college', async (req, res) => {
     res.status(200).json({ message: 'Request submitted successfully. We will notify you by email once approved.' });
   } catch (err) {
     console.error('Request college error:', err);
+    res.status(500).json({ error: 'Server error while submitting request' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4b. Request Faculty / Department Code
+//     Faculty fills: name, college, their college email, department, message
+//     Admin receives a rich email and replies with the code manually
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/request-faculty-code', async (req, res) => {
+  const { facultyName, facultyEmail, collegeName, department, message } = req.body;
+
+  if (!facultyName || !facultyEmail || !collegeName || !department) {
+    return res.status(400).json({ error: 'Name, email, college name and department are required' });
+  }
+
+  // Extract domain from the provided faculty email
+  const lowerEmail = facultyEmail.toLowerCase().trim();
+  const domain = lowerEmail.split('@')[1];
+  if (!domain || !domain.includes('.')) {
+    return res.status(400).json({ error: 'Enter a valid institutional email address' });
+  }
+
+  // Block personal / disposable emails
+  const classification = classifyEmail(lowerEmail);
+  if (classification === 'personal' || classification === 'disposable') {
+    return res.status(400).json({ error: 'Please use your institutional / college email address' });
+  }
+
+  try {
+    await sendFacultyCodeRequestNotification({
+      facultyName, facultyEmail, collegeName, department, domain, message: message || null,
+    });
+    res.status(200).json({ message: 'Request submitted! We will email you your department code within 24 hours.' });
+  } catch (err) {
+    console.error('Request faculty code error:', err);
     res.status(500).json({ error: 'Server error while submitting request' });
   }
 });

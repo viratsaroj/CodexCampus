@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Building2, Send, CheckCircle, KeyRound } from 'lucide-react';
+import { X, Building2, Send, CheckCircle, GraduationCap } from 'lucide-react';
 import BASE_URL from '../utils/api';
 import { api } from '../utils/api';
 
@@ -36,7 +36,7 @@ const LoginModal = ({ isOpen, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Request Access state
+  // Student request access state
   const [showRequestForm, setShowRequestForm] = useState(false);
   const [blockedDomain, setBlockedDomain] = useState('');
   const [reqName, setReqName] = useState('');
@@ -44,6 +44,17 @@ const LoginModal = ({ isOpen, onClose }) => {
   const [reqMessage, setReqMessage] = useState('');
   const [reqLoading, setReqLoading] = useState(false);
   const [reqSuccess, setReqSuccess] = useState(false);
+
+  // Faculty "Request Department Code" state
+  const [showFacultyReqForm, setShowFacultyReqForm] = useState(false);
+  const [facReqName, setFacReqName] = useState('');
+  const [facReqEmail, setFacReqEmail] = useState('');
+  const [facReqCollege, setFacReqCollege] = useState('');
+  const [facReqDept, setFacReqDept] = useState('');
+  const [facReqMessage, setFacReqMessage] = useState('');
+  const [facReqLoading, setFacReqLoading] = useState(false);
+  const [facReqSuccess, setFacReqSuccess] = useState(false);
+  const [facReqError, setFacReqError] = useState('');
 
   if (!isOpen) return null;
 
@@ -72,6 +83,14 @@ const LoginModal = ({ isOpen, onClose }) => {
     setReqCollege('');
     setReqMessage('');
     setReqSuccess(false);
+    setShowFacultyReqForm(false);
+    setFacReqName('');
+    setFacReqEmail('');
+    setFacReqCollege('');
+    setFacReqDept('');
+    setFacReqMessage('');
+    setFacReqSuccess(false);
+    setFacReqError('');
   };
 
   const handleClose = () => {
@@ -180,6 +199,31 @@ const LoginModal = ({ isOpen, onClose }) => {
       setError(err.message || 'Failed to submit request');
     } finally {
       setReqLoading(false);
+    }
+  };
+
+  // ── Faculty Request Department Code ───────────────────
+  const handleFacultyCodeRequest = async () => {
+    if (!facReqName || !facReqEmail || !facReqCollege || !facReqDept) {
+      setFacReqError('Name, email, college and department are all required');
+      return;
+    }
+    setFacReqLoading(true);
+    setFacReqError('');
+    try {
+      const data = await api.publicPost('/api/auth/request-faculty-code', {
+        facultyName: facReqName,
+        facultyEmail: facReqEmail,
+        collegeName: facReqCollege,
+        department: facReqDept,
+        message: facReqMessage,
+      });
+      if (data.error) throw new Error(data.error);
+      setFacReqSuccess(true);
+    } catch (err) {
+      setFacReqError(err.message || 'Failed to submit request');
+    } finally {
+      setFacReqLoading(false);
     }
   };
 
@@ -549,13 +593,54 @@ const LoginModal = ({ isOpen, onClose }) => {
                 <p className="text-gray-400 text-xs">Enter your college's unique department code</p>
                 <input type="text" placeholder="Department Code (e.g. VBSPU-IT-2024)" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} className={inputClass} />
 
-                {/* Help text */}
+                {/* "Don't have a code?" — opens inline request panel */}
                 <p className="text-xs text-blue-300/70 -mt-1">
                   Don't have a code?{' '}
-                  <a href="mailto:codexcampushq@gmail.com" className="underline hover:text-blue-300 transition">
-                    Get your college's department code
-                  </a>
+                  <button
+                    type="button"
+                    className="underline hover:text-blue-300 transition font-medium"
+                    onClick={() => { setShowFacultyReqForm((v) => !v); setFacReqError(''); }}
+                  >
+                    Request your college's department code
+                  </button>
                 </p>
+
+                {/* ── Faculty Code Request Panel ── */}
+                {showFacultyReqForm && (
+                  <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4 space-y-3">
+                    {facReqSuccess ? (
+                      <div className="text-center py-2 space-y-2">
+                        <CheckCircle size={32} className="text-emerald-400 mx-auto" />
+                        <p className="text-emerald-400 font-semibold text-sm">Request submitted!</p>
+                        <p className="text-gray-400 text-xs">
+                          We'll email your department code to <span className="text-white">{facReqEmail}</span> within 24 hours.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center space-x-2">
+                          <GraduationCap size={16} className="text-indigo-400 flex-shrink-0" />
+                          <p className="text-indigo-300 text-sm font-medium">Request a Department Code</p>
+                        </div>
+                        <p className="text-gray-400 text-xs">Fill in your details and we'll issue a unique code for your department within 24 hours.</p>
+                        {facReqError && <p className="text-red-400 text-xs bg-red-500/10 p-2 rounded">{facReqError}</p>}
+                        <input type="text" placeholder="Your Full Name*" value={facReqName} onChange={(e) => setFacReqName(e.target.value)} className={inputClass} />
+                        <input type="email" placeholder="Your College / Institutional Email*" value={facReqEmail} onChange={(e) => setFacReqEmail(e.target.value)} className={inputClass} />
+                        <input type="text" placeholder="College / University Name*" value={facReqCollege} onChange={(e) => setFacReqCollege(e.target.value)} className={inputClass} />
+                        <input type="text" placeholder="Department (e.g. Information Technology)*" value={facReqDept} onChange={(e) => setFacReqDept(e.target.value)} className={inputClass} />
+                        <textarea rows={2} placeholder="Any message for us? (optional)" value={facReqMessage} onChange={(e) => setFacReqMessage(e.target.value)} className={inputClass} />
+                        <button
+                          onClick={handleFacultyCodeRequest}
+                          disabled={facReqLoading}
+                          className="w-full py-2.5 rounded-lg bg-gradient-to-r from-indigo-500 to-blue-600 font-semibold text-sm hover:opacity-90 transition disabled:opacity-50 flex items-center justify-center gap-2"
+                        >
+                          <Send size={14} />
+                          {facReqLoading ? 'Submitting...' : 'Request Department Code'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
 
                 <input type="email" placeholder="Faculty Email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
 

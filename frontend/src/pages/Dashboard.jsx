@@ -200,7 +200,7 @@ const Dashboard = () => {
         <MetricCard icon={Bookmark} color="text-purple-400" bg="from-purple-500/10 to-purple-600/5 border-purple-500/20"
           value={stats.savedCount} label="Saved for Reference" />
         <MetricCard icon={BarChart2} color="text-cyan-400" bg="from-cyan-500/10 to-cyan-600/5 border-cyan-500/20"
-          value={profile?.role === 'faculty' ? '∞' : (profile?.grad_year || '—')} label={profile?.role === 'faculty' ? 'Faculty Access' : 'Grad Year'} />
+          value={profile?.role === 'faculty' ? '∞' : (profile?.grad_year || '—')} label={profile?.role === 'faculty' ? 'Faculty Access' : 'Graduation Year'} />
       </div>
 
       <div className="flex flex-col md:flex-row gap-8">
@@ -270,10 +270,6 @@ const Dashboard = () => {
                 )}
               </div>
 
-              <div className="glass rounded-2xl p-5 border border-yellow-500/20 bg-yellow-500/5">
-                <p className="text-sm text-yellow-300 font-medium mb-1">Editing email or mobile?</p>
-                <p className="text-xs text-gray-400">Click the <span className="text-white">pencil icon</span> next to those fields above. An OTP will be sent to your current email for verification before the change is committed.</p>
-              </div>
             </div>
           )}
 
