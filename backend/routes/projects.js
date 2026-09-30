@@ -1,18 +1,51 @@
 const express = require('express');
+const { createClient } = require('@supabase/supabase-js');
+const { fileTypeFromBuffer } = require('file-type');
+const { randomUUID } = require('crypto');
 const db = require('../db');
 const { requireAuth } = require('../middleware/authMiddleware');
+const upload = require('../middleware/upload');
 
 const router = express.Router();
 
-// 1. Explore Vault (Public/Protected depending on requirement, PRD says vault requires login)
+// Supabase storage client (service role — can read/write private bucket)
+const supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_KEY
+);
+
+const BUCKET = 'project-docs';
+
+// Allowed MIME types (second layer of validation — checks actual buffer, not just header)
+const ALLOWED_MIME = new Set([
+  'application/pdf',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/markdown',
+  'text/plain',
+]);
+
+// Extension map for building the storage path
+const MIME_TO_EXT = {
+  'application/pdf': 'pdf',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'text/markdown': 'md',
+  'text/plain': 'md',
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 1. Explore Vault
+// ─────────────────────────────────────────────────────────────────────────────
 router.get('/', requireAuth, async (req, res) => {
   const { search, tech, status, college, department, gradYear } = req.query;
 
   try {
-    // Base query using parameterized inputs to prevent SQLi
     let queryText = `
-      SELECT p.id, p.title, p.description, p.status, p.is_group_project, p.created_at,
-             u.full_name as author_name, u.college_name, u.branch as author_branch, u.grad_year as author_grad_year,
+      SELECT p.id, p.title, p.description, p.status, p.is_group_project,
+             p.live_link, p.doc_url, p.created_at,
+             u.full_name as author_name, u.college_name, u.branch as author_branch,
+             u.grad_year as author_grad_year,
              array_agg(DISTINCT ts.name) as tech_stacks
       FROM projects p
       JOIN users u ON p.lead_author_id = u.id
@@ -22,31 +55,26 @@ router.get('/', requireAuth, async (req, res) => {
     const queryParams = [];
     let paramIndex = 1;
 
-    // Filters
     if (search) {
       queryText += ` AND (p.title ILIKE $${paramIndex} OR p.description ILIKE $${paramIndex})`;
       queryParams.push(`%${search}%`);
       paramIndex++;
     }
-
     if (status) {
       queryText += ` AND p.status = $${paramIndex}`;
       queryParams.push(status);
       paramIndex++;
     }
-
     if (college) {
       queryText += ` AND u.college_name ILIKE $${paramIndex}`;
       queryParams.push(`%${college}%`);
       paramIndex++;
     }
-
     if (department) {
       queryText += ` AND u.branch ILIKE $${paramIndex}`;
       queryParams.push(`%${department}%`);
       paramIndex++;
     }
-
     if (gradYear) {
       const yr = parseInt(gradYear, 10);
       if (!isNaN(yr)) {
@@ -59,12 +87,12 @@ router.get('/', requireAuth, async (req, res) => {
     queryText += ` GROUP BY p.id, u.full_name, u.college_name, u.branch, u.grad_year ORDER BY p.created_at DESC`;
 
     const { rows } = await db.query(queryText, queryParams);
-    
-    // In-memory filter for tech stack (since array_agg filtering in SQL requires complex HAVING clauses)
+
+    // In-memory filter for tech stack (array_agg filtering in SQL requires complex HAVING)
     let filteredRows = rows;
     if (tech) {
       const targetTech = tech.toLowerCase();
-      filteredRows = rows.filter(row => 
+      filteredRows = rows.filter(row =>
         row.tech_stacks && row.tech_stacks.some(t => t && t.toLowerCase() === targetTech)
       );
     }
@@ -76,7 +104,9 @@ router.get('/', requireAuth, async (req, res) => {
   }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
 // 2. My Handovers (Dashboard)
+// ─────────────────────────────────────────────────────────────────────────────
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const queryText = `
@@ -96,48 +126,92 @@ router.get('/me', requireAuth, async (req, res) => {
   }
 });
 
-// 3. Add to Vault
-router.post('/', requireAuth, async (req, res) => {
-  const { 
-    title, description, coreProblem, whatWorks, knownBugs, 
-    status, liveLink, isGroupProject, teamEmails, techStacks 
+// ─────────────────────────────────────────────────────────────────────────────
+// 3. Signed URL for a project document
+//    GET /api/projects/:id/doc
+//    Generates a fresh 60-minute signed URL so the raw storage path is never exposed.
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/:id/doc', requireAuth, async (req, res) => {
+  const projectId = parseInt(req.params.id, 10);
+  if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid project id' });
+
+  try {
+    const { rows } = await db.query('SELECT doc_url FROM projects WHERE id = $1', [projectId]);
+    if (!rows.length || !rows[0].doc_url) {
+      return res.status(404).json({ error: 'No document attached to this project' });
+    }
+
+    const storagePath = rows[0].doc_url; // e.g. "project-docs/42/uuid.pdf"
+
+    const { data, error } = await supabase.storage
+      .from(BUCKET)
+      .createSignedUrl(storagePath, 60 * 60); // 60 minutes
+
+    if (error) {
+      console.error('Signed URL error:', error);
+      return res.status(500).json({ error: 'Could not generate document link' });
+    }
+
+    res.json({ url: data.signedUrl });
+  } catch (err) {
+    console.error('Doc URL Error:', err);
+    res.status(500).json({ error: 'Failed to retrieve document' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4. Add to Vault  (multipart/form-data — multer parses file + text fields)
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
+  const {
+    title, description, coreProblem, whatWorks, knownBugs,
+    status, liveLink, isGroupProject, teamEmails, techStacks,
   } = req.body;
 
+  // Arrays arrive as JSON strings from FormData
+  let techStacksArr = [];
+  let teamEmailsArr = [];
+  try {
+    techStacksArr = techStacks ? JSON.parse(techStacks) : [];
+    teamEmailsArr = teamEmails ? JSON.parse(teamEmails) : [];
+  } catch {
+    // fallback: comma-separated plain strings (shouldn't happen with new frontend)
+    techStacksArr = techStacks ? String(techStacks).split(',').map(t => t.trim()).filter(Boolean) : [];
+    teamEmailsArr = teamEmails ? String(teamEmails).split(',').map(e => e.trim()).filter(Boolean) : [];
+  }
+
+  const isGroup = isGroupProject === 'true' || isGroupProject === true;
   const leadAuthorId = req.user.userId;
-  
-  // Use a transaction since we insert into multiple tables (projects, members, tech_stacks)
   const client = await db.pool.connect();
 
   try {
     await client.query('BEGIN');
 
-    // 1. Insert Project
+    // 1. Insert project row (doc_url populated after upload if file present)
     const insertProjectQuery = `
-      INSERT INTO projects 
+      INSERT INTO projects
       (title, description, core_problem, what_works, known_bugs, status, live_link, is_group_project, lead_author_id)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id
     `;
     const projectValues = [
-      title, description, coreProblem, whatWorks, knownBugs, 
-      status, liveLink, isGroupProject, leadAuthorId
+      title, description, coreProblem, whatWorks, knownBugs,
+      status, liveLink || null, isGroup, leadAuthorId,
     ];
     const { rows: projectRows } = await client.query(insertProjectQuery, projectValues);
     const projectId = projectRows[0].id;
 
-    // 2. Insert Lead Author into Project Members
+    // 2. Lead author → project_members
     await client.query(
       'INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)',
       [projectId, leadAuthorId]
     );
 
-    // 3. Handle Group Members
-    if (isGroupProject && Array.isArray(teamEmails) && teamEmails.length > 0) {
-      for (const email of teamEmails) {
-        // Find user by email
+    // 3. Group members
+    if (isGroup && Array.isArray(teamEmailsArr) && teamEmailsArr.length > 0) {
+      for (const email of teamEmailsArr) {
         const { rows: userRows } = await client.query('SELECT id FROM users WHERE email = $1', [email]);
         if (userRows.length > 0) {
           const memberId = userRows[0].id;
-          // Avoid duplicate insert if they somehow added the lead author's email
           if (memberId !== leadAuthorId) {
             await client.query(
               'INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)',
@@ -148,9 +222,9 @@ router.post('/', requireAuth, async (req, res) => {
       }
     }
 
-    // 4. Handle Tech Stacks
-    if (Array.isArray(techStacks) && techStacks.length > 0) {
-      for (const tech of techStacks) {
+    // 4. Tech stacks
+    if (Array.isArray(techStacksArr) && techStacksArr.length > 0) {
+      for (const tech of techStacksArr) {
         if (tech.trim()) {
           await client.query(
             'INSERT INTO tech_stacks (name, project_id) VALUES ($1, $2)',
@@ -161,7 +235,40 @@ router.post('/', requireAuth, async (req, res) => {
     }
 
     await client.query('COMMIT');
-    res.status(201).json({ message: 'Project added to vault successfully', projectId });
+
+    // 5. Upload document to Supabase Storage (outside transaction — storage is not transactional)
+    let docUrl = null;
+    if (req.file) {
+      // Validate actual buffer MIME (prevents extension spoofing)
+      const detected = await fileTypeFromBuffer(req.file.buffer);
+      const mimeToCheck = detected ? detected.mime : req.file.mimetype;
+
+      if (!ALLOWED_MIME.has(mimeToCheck)) {
+        // Project already committed — clean it up then reject
+        await db.query('DELETE FROM projects WHERE id = $1', [projectId]);
+        return res.status(400).json({ error: 'File type not allowed. Only PDF, PPT, PPTX, or Markdown.' });
+      }
+
+      const ext = MIME_TO_EXT[mimeToCheck] || 'bin';
+      const storagePath = `${projectId}/${randomUUID()}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from(BUCKET)
+        .upload(storagePath, req.file.buffer, {
+          contentType: mimeToCheck,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        console.error('Supabase upload error:', uploadError);
+        // Project created but doc failed — still succeed, just without doc_url
+      } else {
+        docUrl = storagePath;
+        await db.query('UPDATE projects SET doc_url = $1 WHERE id = $2', [docUrl, projectId]);
+      }
+    }
+
+    res.status(201).json({ message: 'Project added to vault successfully', projectId, docUrl });
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('Add Project Error:', err);

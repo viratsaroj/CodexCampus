@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, ChevronDown, ChevronUp } from 'lucide-react';
 import { api } from '../utils/api';
+import BASE_URL from '../utils/api';
 
 const TECH_OPTIONS = ['React', 'Python', 'Node.js', 'MongoDB', 'PostgreSQL', 'Django', 'Flutter', 'Java', 'IoT', 'AI/ML'];
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
-const DEPARTMENT_OPTIONS = ['CSE', 'IT', 'AI/ML', 'ECE', 'EEE', 'Mechanical', 'Civil', 'MCA', 'MBA', 'Other'];
+const DEPARTMENT_OPTIONS = ['CSE', 'IT', 'AI/ML', 'ECE', 'MCA', 'MBA', 'Other'];
 const CURRENT_YEAR = new Date().getFullYear();
 const GRAD_YEAR_OPTIONS = Array.from({ length: 8 }, (_, i) => CURRENT_YEAR - 2 + i); // ±2 from current year
 
@@ -373,6 +374,23 @@ const ExploreVault = () => {
                   {p.live_link && (
                     <a href={p.live_link} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center space-x-1 text-xs text-cyan-400 hover:underline">
                       <ExternalLink size={12} /><span>View Project</span>
+                    </a>
+                  )}
+                  {p.doc_url && (
+                    <a
+                      href="#"
+                      className="mt-1 flex items-center space-x-1 text-xs text-blue-400 hover:underline"
+                      onClick={async (e) => {
+                        e.preventDefault();
+                        const token = localStorage.getItem('token');
+                        const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
+                          headers: { Authorization: `Bearer ${token}` },
+                        });
+                        const { url } = await res.json();
+                        if (url) window.open(url, '_blank');
+                      }}
+                    >
+                      <span>📄</span><span>View Report</span>
                     </a>
                   )}
                 </div>

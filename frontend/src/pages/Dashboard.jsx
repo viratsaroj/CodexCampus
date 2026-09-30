@@ -6,7 +6,7 @@ import {
   Edit2, X, Send, CheckCircle, LogOut,
 } from 'lucide-react';
 import { api } from '../utils/api';
-import BASE_URL from '../utils/api';
+import BASE_URL from '../utils/api';  // used for signed doc URL fetch
 
 // ── Mobile regex (matches backend) ────────────────────────────────────────────
 const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
@@ -433,6 +433,23 @@ const ProjectCard = ({ project: p }) => (
     {p.live_link && (
       <a href={p.live_link} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center space-x-1 text-xs text-cyan-400 hover:underline">
         <ExternalLink size={11} /><span>View</span>
+      </a>
+    )}
+    {p.doc_url && (
+      <a
+        href="#"
+        className="mt-1 flex items-center space-x-1 text-xs text-blue-400 hover:underline"
+        onClick={async (e) => {
+          e.preventDefault();
+          const token = localStorage.getItem('token');
+          const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const { url } = await res.json();
+          if (url) window.open(url, '_blank');
+        }}
+      >
+        <span>📄</span><span>View Report</span>
       </a>
     )}
   </div>

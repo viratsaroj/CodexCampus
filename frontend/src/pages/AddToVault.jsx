@@ -2,12 +2,16 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/api';
 
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+
 const AddToVault = () => {
   const navigate = useNavigate();
   const [isGroup, setIsGroup] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [docFile, setDocFile] = useState(null);
+  const [docError, setDocError] = useState('');
 
   const [form, setForm] = useState({
     title: '',
@@ -24,6 +28,19 @@ const AddToVault = () => {
 
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
 
+  const handleFileChange = (e) => {
+    const file = e.target.files[0];
+    setDocError('');
+    if (!file) { setDocFile(null); return; }
+    if (file.size > MAX_FILE_SIZE) {
+      setDocError('File exceeds 5 MB limit. Please choose a smaller file.');
+      e.target.value = '';
+      setDocFile(null);
+      return;
+    }
+    setDocFile(file);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.title || !form.description || !form.techStacks) {
@@ -33,26 +50,29 @@ const AddToVault = () => {
     setLoading(true);
     setError('');
     try {
-      const payload = {
-        title: form.title.trim(),
-        description: form.description.trim(),
-        coreProblem: form.coreProblem.trim(),
-        whatWorks: form.whatWorks.trim(),
-        knownBugs: form.knownBugs.trim(),
-        status: form.status,
-        liveLink: form.liveLink.trim() || null,
-        isGroupProject: isGroup,
-        teamEmails: isGroup
-          ? form.teamEmails.split(',').map((e) => e.trim()).filter(Boolean)
-          : [],
-        techStacks: form.techStacks.split(',').map((t) => t.trim()).filter(Boolean),
-      };
+      const techStacksArr = form.techStacks.split(',').map((t) => t.trim()).filter(Boolean);
+      const teamEmailsArr = isGroup
+        ? form.teamEmails.split(',').map((e) => e.trim()).filter(Boolean)
+        : [];
 
-      const data = await api.post('/api/projects', payload);
+      // Build FormData so we can include the optional file
+      const fd = new FormData();
+      fd.append('title', form.title.trim());
+      fd.append('description', form.description.trim());
+      fd.append('coreProblem', form.coreProblem.trim());
+      fd.append('whatWorks', form.whatWorks.trim());
+      fd.append('knownBugs', form.knownBugs.trim());
+      fd.append('status', form.status);
+      fd.append('liveLink', form.liveLink.trim());
+      fd.append('isGroupProject', String(isGroup));
+      fd.append('techStacks', JSON.stringify(techStacksArr));
+      fd.append('teamEmails', JSON.stringify(teamEmailsArr));
+      if (docFile) fd.append('docFile', docFile);
+
+      const data = await api.postForm('/api/projects', fd);
       if (data.error) throw new Error(data.error);
 
       setSuccess(true);
-      // Redirect to dashboard handovers tab after short delay
       setTimeout(() => navigate('/dashboard?tab=handovers'), 1800);
     } catch (err) {
       setError(err.message || 'Failed to submit project. Please try again.');
@@ -166,6 +186,46 @@ const AddToVault = () => {
           <div>
             <label className="block text-sm text-gray-300 mb-1">Known bugs (comma separated)</label>
             <input type="text" placeholder="Search filter crashes, CSS breaks on mobile" className={inputClass} value={form.knownBugs} onChange={set('knownBugs')} />
+          </div>
+        </div>
+
+        {/* 4. Project Documentation */}
+        <div className="space-y-4">
+          <h3 className="text-xl font-semibold border-b border-slate-700 pb-2">
+            4. Project Documentation
+            <span className="ml-2 text-sm font-normal text-gray-500">(optional)</span>
+          </h3>
+
+          <div>
+            <label className="block text-sm text-gray-300 mb-2">
+              Attach a report or presentation
+              <span className="ml-1 text-gray-500 text-xs">(PDF, PPT, PPTX, or .md — max 5 MB)</span>
+            </label>
+
+            <label className="flex flex-col items-center justify-center w-full border-2 border-dashed border-slate-600 rounded-xl p-6 cursor-pointer hover:border-cyan-500/60 hover:bg-cyan-500/5 transition group">
+              <input
+                type="file"
+                accept=".pdf,.ppt,.pptx,.md"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              {docFile ? (
+                <div className="text-center">
+                  <p className="text-cyan-400 font-medium text-sm">📄 {docFile.name}</p>
+                  <p className="text-gray-500 text-xs mt-1">{(docFile.size / 1024).toFixed(1)} KB</p>
+                  <p className="text-gray-600 text-xs mt-2">Click to change file</p>
+                </div>
+              ) : (
+                <div className="text-center">
+                  <p className="text-gray-400 text-sm group-hover:text-gray-300 transition">Click to upload a file</p>
+                  <p className="text-gray-600 text-xs mt-1">PDF · PPT · PPTX · Markdown</p>
+                </div>
+              )}
+            </label>
+
+            {docError && (
+              <p className="text-red-400 text-xs mt-2">{docError}</p>
+            )}
           </div>
         </div>
 

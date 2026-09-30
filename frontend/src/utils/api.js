@@ -36,6 +36,16 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }).then((r) => r.json()),
+
+  // Multipart form upload — Bearer token but NO Content-Type (browser sets multipart boundary)
+  postForm: (path, formData) => {
+    const token = localStorage.getItem('token');
+    return fetch(`${BASE_URL}${path}`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    }).then((r) => r.json());
+  },
 };
 
 export default BASE_URL;
