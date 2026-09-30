@@ -3,11 +3,11 @@ import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, Ch
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
 
-const TECH_OPTIONS = ['React', 'Python', 'Node.js', 'MongoDB', 'PostgreSQL', 'Django', 'Flutter', 'Java', 'IoT', 'AI/ML'];
+const TECH_OPTIONS = ['React', 'Python', 'Node.js', 'MongoDB', 'PostgreSQL', 'Django', 'Flutter', 'Java', 'C++'];
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 const DEPARTMENT_OPTIONS = ['CSE', 'IT', 'AI/ML', 'ECE', 'MCA', 'MBA', 'Other'];
 const CURRENT_YEAR = new Date().getFullYear();
-const GRAD_YEAR_OPTIONS = Array.from({ length: 8 }, (_, i) => CURRENT_YEAR - 2 + i); // ±2 from current year
+const GRAD_YEAR_OPTIONS = Array.from({ length: 4 }, (_, i) => CURRENT_YEAR + 1 + i); // 2026–2029
 
 const ExploreVault = () => {
   // Get user's college for college-specific empty state message
