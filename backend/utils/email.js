@@ -3,7 +3,10 @@ require('dotenv').config();
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-const FROM = 'CodexCampus <onboarding@resend.dev>';
+// Use RESEND_FROM_EMAIL env var once you verify a sending domain in Resend.
+// Until then Resend sandbox only delivers to the account owner's email.
+// Set on Render: RESEND_FROM_EMAIL=noreply@yourdomain.com
+const FROM = process.env.RESEND_FROM_EMAIL || 'CodexCampus <onboarding@resend.dev>';
 
 // ── Send OTP ─────────────────────────────────────────────────────────────────
 const sendOTP = async (email, otp) => {
