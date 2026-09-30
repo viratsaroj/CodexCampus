@@ -1,8 +1,12 @@
 const express = require('express');
+const bcrypt = require('bcryptjs');
 const db = require('../db');
 const { requireAuth } = require('../middleware/authMiddleware');
 
 const router = express.Router();
+
+// Mobile validation (same rule as register)
+const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
 
 // GET /api/users/me — fresh profile data
 router.get('/me', requireAuth, async (req, res) => {
@@ -69,6 +73,82 @@ router.delete('/saved/:projectId', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Unsave project error:', err);
     res.status(500).json({ error: 'Failed to unsave project' });
+  }
+});
+
+// PUT /api/users/me — update mobile or email (OTP-verified before calling this)
+// Body: { field: 'mobile'|'email', value, otp }
+router.put('/me', requireAuth, async (req, res) => {
+  const { field, value, otp } = req.body;
+
+  if (!field || !value || !otp) {
+    return res.status(400).json({ error: 'field, value and otp are required' });
+  }
+  if (!['mobile', 'email'].includes(field)) {
+    return res.status(400).json({ error: 'Only mobile or email can be updated' });
+  }
+
+  // Validate mobile format
+  if (field === 'mobile') {
+    const normalised = value.replace(/[\s\-()]/g, '');
+    if (!MOBILE_REGEX.test(normalised)) {
+      return res.status(400).json({
+        error: 'Invalid mobile number. Enter a 10-digit number (optionally with country code, e.g. +919876543210).',
+      });
+    }
+  }
+
+  try {
+    // Verify OTP against the user's current email
+    const { rows: userRows } = await db.query('SELECT email FROM users WHERE id = $1', [req.user.userId]);
+    if (userRows.length === 0) return res.status(404).json({ error: 'User not found' });
+
+    const currentEmail = userRows[0].email;
+    const { rows: otpRows } = await db.query(
+      'SELECT * FROM otps WHERE email = $1 AND otp = $2',
+      [currentEmail, otp]
+    );
+    if (otpRows.length === 0) return res.status(400).json({ error: 'Invalid or expired OTP' });
+    if (new Date() > new Date(otpRows[0].expires_at)) {
+      return res.status(400).json({ error: 'OTP has expired' });
+    }
+
+    // If email change, ensure no duplicate
+    if (field === 'email') {
+      const { rows: dupRows } = await db.query('SELECT id FROM users WHERE email = $1', [value]);
+      if (dupRows.length > 0) return res.status(400).json({ error: 'Email already in use by another account' });
+    }
+
+    const col = field === 'mobile' ? 'mobile' : 'email';
+    await db.query(`UPDATE users SET ${col} = $1 WHERE id = $2`, [value, req.user.userId]);
+    await db.query('DELETE FROM otps WHERE email = $1', [currentEmail]);
+
+    res.status(200).json({ message: `${field === 'mobile' ? 'Mobile number' : 'Email'} updated successfully` });
+  } catch (err) {
+    console.error('Update profile error:', err);
+    res.status(500).json({ error: 'Failed to update profile' });
+  }
+});
+
+// GET /api/users/stats — project counts for dashboard metrics panel
+router.get('/stats', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await db.query(
+      `SELECT
+        COUNT(DISTINCT pm.project_id) FILTER (WHERE pm.user_id = $1) AS handed_over,
+        COUNT(DISTINCT sp.project_id) AS saved_count
+       FROM project_members pm
+       FULL OUTER JOIN saved_projects sp ON sp.user_id = $1
+       WHERE pm.user_id = $1 OR sp.user_id = $1`,
+      [req.user.userId]
+    );
+    res.status(200).json({
+      handedOver: parseInt(rows[0].handed_over) || 0,
+      savedCount: parseInt(rows[0].saved_count) || 0,
+    });
+  } catch (err) {
+    console.error('Stats error:', err);
+    res.status(500).json({ error: 'Failed to fetch stats' });
   }
 });
 

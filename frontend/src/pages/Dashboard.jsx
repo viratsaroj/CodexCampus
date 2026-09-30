@@ -1,21 +1,62 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { User, Mail, Phone, GraduationCap, Building2, GitBranch, Calendar, FolderOpen, Bookmark, ChevronRight, ExternalLink } from 'lucide-react';
+import {
+  User, Mail, Phone, GraduationCap, Building2, GitBranch,
+  Calendar, FolderOpen, Bookmark, ChevronRight, ExternalLink,
+  BarChart2, Edit2, X, Send, CheckCircle,
+} from 'lucide-react';
 import { api } from '../utils/api';
+import BASE_URL from '../utils/api';
+
+// ── Mobile regex (matches backend) ────────────────────────────────────────────
+const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
 
 const Dashboard = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab') || 'profile';
   const [activeTab, setActiveTab] = useState(tabParam);
 
+  // Profile data fetched fresh from /api/users/me
+  const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+
+  // Stats
+  const [stats, setStats] = useState({ handedOver: 0, savedCount: 0 });
+
+  // Handovers / saved lists
   const [handovers, setHandovers] = useState([]);
   const [saved, setSaved] = useState([]);
   const [loadingHandovers, setLoadingHandovers] = useState(false);
   const [loadingSaved, setLoadingSaved] = useState(false);
 
-  const user = (() => {
-    try { return JSON.parse(localStorage.getItem('user')); } catch { return null; }
-  })();
+  // Edit modal state
+  const [editField, setEditField] = useState(null); // 'mobile' | 'email' | null
+  const [editValue, setEditValue] = useState('');
+  const [editOtp, setEditOtp] = useState('');
+  const [editOtpSent, setEditOtpSent] = useState(false);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [editSuccess, setEditSuccess] = useState('');
+
+  // On mount: fetch profile + stats
+  useEffect(() => {
+    setProfileLoading(true);
+    api.get('/api/users/me')
+      .then((d) => {
+        if (d.user) {
+          setProfile(d.user);
+          // Also refresh localStorage so Navbar shows correct name
+          const stored = (() => { try { return JSON.parse(localStorage.getItem('user')); } catch { return {}; } })();
+          localStorage.setItem('user', JSON.stringify({ ...stored, ...d.user, fullName: d.user.full_name }));
+        }
+      })
+      .catch(() => {})
+      .finally(() => setProfileLoading(false));
+
+    api.get('/api/users/stats')
+      .then((d) => { if (!d.error) setStats(d); })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setActiveTab(searchParams.get('tab') || 'profile');
@@ -43,8 +84,9 @@ const Dashboard = () => {
     setSearchParams(tab === 'profile' ? {} : { tab });
   };
 
-  const initials = user?.fullName
-    ? user.fullName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
+  const displayName = profile?.full_name || '';
+  const initials = displayName
+    ? displayName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
     : '?';
 
   const tabs = [
@@ -53,16 +95,95 @@ const Dashboard = () => {
     { id: 'saved', label: 'Saved Projects', icon: Bookmark, color: 'text-purple-400' },
   ];
 
+  // ── Edit handlers ────────────────────────────────────────────────────────────
+  const openEdit = (field) => {
+    setEditField(field);
+    setEditValue(field === 'mobile' ? (profile?.mobile || '') : (profile?.email || ''));
+    setEditOtp('');
+    setEditOtpSent(false);
+    setEditError('');
+    setEditSuccess('');
+  };
+
+  const closeEdit = () => {
+    setEditField(null);
+    setEditValue('');
+    setEditOtp('');
+    setEditOtpSent(false);
+    setEditError('');
+    setEditSuccess('');
+    setEditLoading(false);
+  };
+
+  const handleSendEditOtp = async () => {
+    if (!profile?.email) return;
+    if (editField === 'mobile') {
+      const norm = editValue.replace(/[\s\-()]/g, '');
+      if (!MOBILE_REGEX.test(norm)) {
+        setEditError('Enter a valid 10-digit mobile (e.g. +919876543210 or 9876543210)');
+        return;
+      }
+    }
+    setEditLoading(true);
+    setEditError('');
+    try {
+      const res = await fetch(`${BASE_URL}/api/auth/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: profile.email }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setEditOtpSent(true);
+    } catch (err) {
+      setEditError(err.message || 'Failed to send OTP');
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  const handleConfirmEdit = async () => {
+    if (!editOtp) { setEditError('Enter the OTP sent to your email'); return; }
+    setEditLoading(true);
+    setEditError('');
+    try {
+      const data = await api.post('/api/users/me', { field: editField, value: editValue.trim(), otp: editOtp });
+      if (data.error) throw new Error(data.error);
+      setEditSuccess(data.message || 'Updated successfully');
+      // Refresh profile
+      const fresh = await api.get('/api/users/me');
+      if (fresh.user) {
+        setProfile(fresh.user);
+        const stored = (() => { try { return JSON.parse(localStorage.getItem('user')); } catch { return {}; } })();
+        localStorage.setItem('user', JSON.stringify({ ...stored, ...fresh.user, fullName: fresh.user.full_name }));
+      }
+      setTimeout(closeEdit, 1500);
+    } catch (err) {
+      setEditError(err.message || 'Update failed');
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  if (profileLoading) {
+    return (
+      <div className="max-w-5xl mx-auto space-y-6 animate-pulse">
+        <div className="h-10 bg-slate-800 rounded w-1/3"></div>
+        <div className="h-48 bg-slate-800 rounded-2xl"></div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8 max-w-5xl mx-auto">
 
       {/* Faculty Banner */}
-      {user?.role === 'faculty' && (
+      {profile?.role === 'faculty' && (
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-blue-900 to-indigo-900 p-8 border border-blue-700/50">
           <div className="relative z-10">
             <p className="text-blue-300 text-sm font-semibold uppercase tracking-widest mb-1">Faculty Admin</p>
-            <h2 className="text-3xl font-extrabold text-white">{user?.collegeName || 'Your Institution'}</h2>
-            {user?.branch && <p className="text-blue-200 mt-1 text-lg">{user.branch} Department</p>}
+            <h2 className="text-3xl font-extrabold text-white">{profile?.college_name || 'Your Institution'}</h2>
+            {profile?.branch && <p className="text-blue-200 mt-1 text-lg">{profile.branch} Department</p>}
           </div>
           <div className="absolute -right-20 -top-20 opacity-10 pointer-events-none">
             <svg width="400" height="400" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
@@ -72,6 +193,16 @@ const Dashboard = () => {
         </div>
       )}
 
+      {/* ── Metrics Strip ─────────────────────────────────────────────────────── */}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+        <MetricCard icon={FolderOpen} color="text-blue-400" bg="from-blue-500/10 to-blue-600/5 border-blue-500/20"
+          value={stats.handedOver} label="Projects Handed Over" />
+        <MetricCard icon={Bookmark} color="text-purple-400" bg="from-purple-500/10 to-purple-600/5 border-purple-500/20"
+          value={stats.savedCount} label="Saved for Reference" />
+        <MetricCard icon={BarChart2} color="text-cyan-400" bg="from-cyan-500/10 to-cyan-600/5 border-cyan-500/20"
+          value={profile?.role === 'faculty' ? '∞' : (profile?.grad_year || '—')} label={profile?.role === 'faculty' ? 'Faculty Access' : 'Grad Year'} />
+      </div>
+
       <div className="flex flex-col md:flex-row gap-8">
         {/* Sidebar */}
         <div className="w-full md:w-64 flex-shrink-0">
@@ -79,9 +210,9 @@ const Dashboard = () => {
             <div className="w-20 h-20 bg-gradient-to-tr from-cyan-400 to-blue-500 rounded-full flex items-center justify-center text-2xl font-bold text-white mb-3 shadow-lg shadow-cyan-500/20">
               {initials}
             </div>
-            <h2 className="text-lg font-bold leading-tight">{user?.fullName || 'Unknown User'}</h2>
-            <p className="text-cyan-400 text-xs mt-1 capitalize">{user?.role === 'faculty' ? 'Faculty Admin' : 'Student'}</p>
-            {user?.collegeName && <p className="text-gray-400 text-xs mt-1">{user.collegeName}</p>}
+            <h2 className="text-lg font-bold leading-tight">{displayName || 'Unknown User'}</h2>
+            <p className="text-cyan-400 text-xs mt-1 capitalize">{profile?.role === 'faculty' ? 'Faculty Admin' : 'Student'}</p>
+            {profile?.college_name && <p className="text-gray-400 text-xs mt-1">{profile.college_name}</p>}
           </div>
 
           <div className="mt-4 glass rounded-2xl overflow-hidden">
@@ -113,29 +244,35 @@ const Dashboard = () => {
             <div className="space-y-6">
               <h3 className="text-xl font-bold">Profile Overview</h3>
 
-              <div className="glass rounded-2xl p-6 space-y-4">
-                <InfoRow icon={User} label="Full Name" value={user?.fullName} />
-                <InfoRow icon={Mail} label="College Email" value={user?.email} />
-                <InfoRow icon={Phone} label="Mobile Number" value={user?.mobile} />
-                {user?.role === 'student' && (
+              <div className="glass rounded-2xl p-6 space-y-2">
+                <InfoRow icon={User} label="Full Name" value={profile?.full_name} />
+                <InfoRow
+                  icon={Mail} label="College Email" value={profile?.email}
+                  onEdit={() => openEdit('email')}
+                />
+                <InfoRow
+                  icon={Phone} label="Mobile Number" value={profile?.mobile}
+                  onEdit={() => openEdit('mobile')}
+                />
+                {profile?.role === 'student' && (
                   <>
-                    <InfoRow icon={Building2} label="College Name" value={user?.collegeName} />
-                    <InfoRow icon={GraduationCap} label="Course" value={user?.course} />
-                    <InfoRow icon={GitBranch} label="Branch" value={user?.branch} />
-                    <InfoRow icon={Calendar} label="Graduation Year" value={user?.gradYear} />
+                    <InfoRow icon={Building2} label="College Name" value={profile?.college_name} />
+                    <InfoRow icon={GraduationCap} label="Course" value={profile?.course} />
+                    <InfoRow icon={GitBranch} label="Branch / Department" value={profile?.branch} />
+                    <InfoRow icon={Calendar} label="Graduation Year" value={profile?.grad_year} />
                   </>
                 )}
-                {user?.role === 'faculty' && (
+                {profile?.role === 'faculty' && (
                   <>
-                    <InfoRow icon={Building2} label="Institution" value={user?.collegeName} />
-                    <InfoRow icon={GitBranch} label="Department" value={user?.branch} />
+                    <InfoRow icon={Building2} label="Institution" value={profile?.college_name} />
+                    <InfoRow icon={GitBranch} label="Department" value={profile?.branch} />
                   </>
                 )}
               </div>
 
               <div className="glass rounded-2xl p-5 border border-yellow-500/20 bg-yellow-500/5">
-                <p className="text-sm text-yellow-300 font-medium mb-1">Want to update your contact details?</p>
-                <p className="text-xs text-gray-400">Email and mobile number changes require OTP verification. Other profile details cannot be edited after registration.</p>
+                <p className="text-sm text-yellow-300 font-medium mb-1">Editing email or mobile?</p>
+                <p className="text-xs text-gray-400">Click the <span className="text-white">pencil icon</span> next to those fields above. An OTP will be sent to your current email for verification before the change is committed.</p>
               </div>
             </div>
           )}
@@ -146,11 +283,14 @@ const Dashboard = () => {
               <h3 className="text-xl font-bold">Handed Over Projects</h3>
               {loadingHandovers && <ProjectSkeleton />}
               {!loadingHandovers && handovers.length === 0 && (
-                <div className="glass rounded-2xl p-8 text-center">
-                  <FolderOpen size={40} className="text-blue-400 mx-auto mb-3 opacity-50" />
-                  <p className="text-gray-400 text-sm">No handed over projects yet.</p>
-                  <p className="text-gray-500 text-xs mt-1">Projects you add to the vault will appear here.</p>
-                </div>
+                <EmptyState
+                  icon={FolderOpen}
+                  color="text-blue-400"
+                  title="No handed over projects yet"
+                  subtitle="Projects you add to the vault will appear here. Be the first to preserve a codebase!"
+                  ctaLabel="Add to Vault →"
+                  ctaHref="/add-to-vault"
+                />
               )}
               {!loadingHandovers && handovers.length > 0 && (
                 <div className="space-y-4">
@@ -166,11 +306,14 @@ const Dashboard = () => {
               <h3 className="text-xl font-bold">Saved Projects</h3>
               {loadingSaved && <ProjectSkeleton />}
               {!loadingSaved && saved.length === 0 && (
-                <div className="glass rounded-2xl p-8 text-center">
-                  <Bookmark size={40} className="text-purple-400 mx-auto mb-3 opacity-50" />
-                  <p className="text-gray-400 text-sm">No saved projects yet.</p>
-                  <p className="text-gray-500 text-xs mt-1">Bookmark projects from the Explore Vault and they will show up here.</p>
-                </div>
+                <EmptyState
+                  icon={Bookmark}
+                  color="text-purple-400"
+                  title="Nothing saved yet"
+                  subtitle="Bookmark projects from the Explore Vault and they will appear here for quick reference."
+                  ctaLabel="Explore Vault →"
+                  ctaHref="/explore"
+                />
               )}
               {!loadingSaved && saved.length > 0 && (
                 <div className="space-y-4">
@@ -182,9 +325,109 @@ const Dashboard = () => {
 
         </div>
       </div>
+
+      {/* ── Edit Modal ─────────────────────────────────────────────────────────── */}
+      {editField && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4"
+          onClick={closeEdit}>
+          <div className="glass bg-slate-900/95 w-full max-w-sm rounded-2xl p-8 relative"
+            onClick={(e) => e.stopPropagation()}>
+            <button onClick={closeEdit} className="absolute top-4 right-4 text-gray-400 hover:text-white transition">
+              <X size={18} />
+            </button>
+
+            {editSuccess ? (
+              <div className="text-center py-4 space-y-3">
+                <CheckCircle size={36} className="text-emerald-400 mx-auto" />
+                <p className="text-emerald-400 font-semibold">{editSuccess}</p>
+              </div>
+            ) : (
+              <>
+                <h3 className="text-xl font-bold mb-1">
+                  Update {editField === 'mobile' ? 'Mobile Number' : 'Email Address'}
+                </h3>
+                <p className="text-gray-400 text-xs mb-5">
+                  An OTP will be sent to your <span className="text-white">current email</span> to verify this change.
+                </p>
+
+                {editError && (
+                  <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded mb-4">{editError}</p>
+                )}
+
+                <input
+                  type={editField === 'email' ? 'email' : 'tel'}
+                  placeholder={editField === 'mobile' ? 'e.g. +919876543210' : 'new@college.edu'}
+                  value={editValue}
+                  onChange={(e) => setEditValue(e.target.value)}
+                  className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition mb-3"
+                />
+
+                {!editOtpSent ? (
+                  <button
+                    onClick={handleSendEditOtp}
+                    disabled={editLoading}
+                    className="w-full py-3 rounded-lg bg-cyan-500 hover:bg-cyan-600 font-semibold transition disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    <Send size={14} />
+                    {editLoading ? 'Sending OTP...' : 'Send OTP to Current Email'}
+                  </button>
+                ) : (
+                  <>
+                    <input
+                      type="text"
+                      placeholder="Enter 6-digit OTP"
+                      value={editOtp}
+                      onChange={(e) => setEditOtp(e.target.value)}
+                      maxLength={6}
+                      className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition mb-3"
+                    />
+                    <button
+                      onClick={handleConfirmEdit}
+                      disabled={editLoading}
+                      className="w-full py-3 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition disabled:opacity-50"
+                    >
+                      {editLoading ? 'Confirming...' : 'Confirm Update'}
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+
+// ── Sub-components ─────────────────────────────────────────────────────────────
+
+const MetricCard = ({ icon: Icon, color, bg, value, label }) => (
+  <div className={`glass rounded-xl p-5 bg-gradient-to-br ${bg} border flex items-center gap-4`}>
+    <div className={`${color} opacity-80`}>
+      <Icon size={28} strokeWidth={1.5} />
+    </div>
+    <div>
+      <p className="text-2xl font-extrabold leading-none">{value ?? '—'}</p>
+      <p className="text-xs text-gray-400 mt-1">{label}</p>
+    </div>
+  </div>
+);
+
+const EmptyState = ({ icon: Icon, color, title, subtitle, ctaLabel, ctaHref }) => (
+  <div className="glass rounded-2xl p-10 text-center flex flex-col items-center gap-3">
+    <div className={`${color} opacity-30 mb-1`}>
+      <Icon size={56} strokeWidth={1} />
+    </div>
+    <p className="text-white font-semibold text-base">{title}</p>
+    <p className="text-gray-500 text-sm max-w-xs">{subtitle}</p>
+    {ctaLabel && ctaHref && (
+      <a href={ctaHref}
+        className="mt-2 inline-block px-5 py-2 rounded-lg bg-cyan-500/20 text-cyan-300 text-sm font-medium hover:bg-cyan-500/30 transition">
+        {ctaLabel}
+      </a>
+    )}
+  </div>
+);
 
 const ProjectCard = ({ project: p }) => (
   <div className="glass rounded-xl p-5">
@@ -220,7 +463,7 @@ const ProjectSkeleton = () => (
   </div>
 );
 
-const InfoRow = ({ icon: Icon, label, value }) => (
+const InfoRow = ({ icon: Icon, label, value, onEdit }) => (
   <div className="flex items-start space-x-3 py-2 border-b border-slate-700/40 last:border-0">
     <div className="mt-0.5 flex-shrink-0">
       <Icon size={15} className="text-gray-400" />
@@ -229,6 +472,12 @@ const InfoRow = ({ icon: Icon, label, value }) => (
       <p className="text-xs text-gray-500 mb-0.5">{label}</p>
       <p className="text-sm font-medium text-white break-all">{value || <span className="text-gray-600 italic">Not provided</span>}</p>
     </div>
+    {onEdit && (
+      <button onClick={onEdit} title={`Edit ${label}`}
+        className="flex-shrink-0 text-gray-500 hover:text-cyan-400 transition mt-0.5">
+        <Edit2 size={13} />
+      </button>
+    )}
   </div>
 );
 

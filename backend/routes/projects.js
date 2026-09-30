@@ -6,13 +6,13 @@ const router = express.Router();
 
 // 1. Explore Vault (Public/Protected depending on requirement, PRD says vault requires login)
 router.get('/', requireAuth, async (req, res) => {
-  const { search, tech, status, college } = req.query;
+  const { search, tech, status, college, department, gradYear } = req.query;
 
   try {
     // Base query using parameterized inputs to prevent SQLi
     let queryText = `
       SELECT p.id, p.title, p.description, p.status, p.is_group_project, p.created_at,
-             u.full_name as author_name, u.college_name,
+             u.full_name as author_name, u.college_name, u.branch as author_branch, u.grad_year as author_grad_year,
              array_agg(DISTINCT ts.name) as tech_stacks
       FROM projects p
       JOIN users u ON p.lead_author_id = u.id
@@ -41,7 +41,22 @@ router.get('/', requireAuth, async (req, res) => {
       paramIndex++;
     }
 
-    queryText += ` GROUP BY p.id, u.full_name, u.college_name ORDER BY p.created_at DESC`;
+    if (department) {
+      queryText += ` AND u.branch ILIKE $${paramIndex}`;
+      queryParams.push(`%${department}%`);
+      paramIndex++;
+    }
+
+    if (gradYear) {
+      const yr = parseInt(gradYear, 10);
+      if (!isNaN(yr)) {
+        queryText += ` AND u.grad_year = $${paramIndex}`;
+        queryParams.push(yr);
+        paramIndex++;
+      }
+    }
+
+    queryText += ` GROUP BY p.id, u.full_name, u.college_name, u.branch, u.grad_year ORDER BY p.created_at DESC`;
 
     const { rows } = await db.query(queryText, queryParams);
     

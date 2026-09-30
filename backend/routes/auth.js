@@ -152,6 +152,9 @@ router.post('/send-otp', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // 2. Register
 // ─────────────────────────────────────────────────────────────────────────────
+// Validates: optional country code (+91, +1, …) followed by exactly 10 digits
+const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
+
 router.post('/register', async (req, res) => {
   const {
     fullName, email, password, mobile, collegeName,
@@ -160,6 +163,16 @@ router.post('/register', async (req, res) => {
 
   if (!email || !password || !otp || !fullName) {
     return res.status(400).json({ error: 'Missing required fields' });
+  }
+
+  // Validate mobile if provided
+  if (mobile) {
+    const normalised = mobile.replace(/[\s\-()]/g, '');
+    if (!MOBILE_REGEX.test(normalised)) {
+      return res.status(400).json({
+        error: 'Invalid mobile number. Enter a 10-digit number (optionally with country code, e.g. +919876543210).',
+      });
+    }
   }
 
   try {
@@ -425,5 +438,89 @@ const renderPage = (title, body, color) => `
   </div>
 </body>
 </html>`;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 6. Check if email is already registered (used by signup pre-check)
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/check-email', async (req, res) => {
+  const { email } = req.body;
+  if (!email) return res.status(400).json({ error: 'Email is required' });
+  try {
+    const { rows } = await db.query('SELECT id FROM users WHERE email = $1', [email.toLowerCase().trim()]);
+    res.status(200).json({ exists: rows.length > 0 });
+  } catch (err) {
+    console.error('Check email error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 7. Forgot Password — send OTP to registered email
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/forgot-password', async (req, res) => {
+  const { email } = req.body;
+  if (!email) return res.status(400).json({ error: 'Email is required' });
+
+  try {
+    const { rows } = await db.query('SELECT id FROM users WHERE email = $1', [email.toLowerCase().trim()]);
+    if (rows.length === 0) {
+      // Don't reveal whether email exists — send generic success to prevent enumeration
+      return res.status(200).json({ message: 'If that email is registered, an OTP has been sent.' });
+    }
+
+    const otp = require('crypto').randomInt(100000, 999999).toString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await db.query('DELETE FROM otps WHERE email = $1 OR expires_at < NOW()', [email]);
+    await db.query('INSERT INTO otps (email, otp, expires_at) VALUES ($1, $2, $3)', [email, otp, expiresAt]);
+
+    const emailResult = await sendOTP(email, otp);
+    if (!emailResult.success) {
+      return res.status(500).json({ error: 'Failed to send OTP email' });
+    }
+
+    res.status(200).json({ message: 'If that email is registered, an OTP has been sent.' });
+  } catch (err) {
+    console.error('Forgot password error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 8. Reset Password — verify OTP + set new password
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/reset-password', async (req, res) => {
+  const { email, otp, newPassword } = req.body;
+  if (!email || !otp || !newPassword) {
+    return res.status(400).json({ error: 'Email, OTP and new password are required' });
+  }
+  if (newPassword.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  }
+
+  try {
+    const { rows: otpRows } = await db.query(
+      'SELECT * FROM otps WHERE email = $1 AND otp = $2', [email, otp]
+    );
+    if (otpRows.length === 0) return res.status(400).json({ error: 'Invalid or expired OTP' });
+    if (new Date() > new Date(otpRows[0].expires_at)) {
+      return res.status(400).json({ error: 'OTP has expired' });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(newPassword, salt);
+
+    const { rowCount } = await db.query(
+      'UPDATE users SET password_hash = $1 WHERE email = $2', [passwordHash, email]
+    );
+    if (rowCount === 0) return res.status(404).json({ error: 'Account not found' });
+
+    await db.query('DELETE FROM otps WHERE email = $1', [email]);
+    res.status(200).json({ message: 'Password reset successfully. You can now log in.' });
+  } catch (err) {
+    console.error('Reset password error:', err);
+    res.status(500).json({ error: 'Server error during password reset' });
+  }
+});
 
 module.exports = router;

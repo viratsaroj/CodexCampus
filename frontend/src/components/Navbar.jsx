@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Menu, X, ChevronDown, User, BookOpen, LogOut, FolderOpen, Bookmark } from 'lucide-react';
+import { Menu, X, BookOpen, LogOut, FolderOpen, Bookmark, User } from 'lucide-react';
 import LoginModal from './LoginModal';
 import ContactModal from './ContactModal';
 
@@ -8,14 +8,16 @@ const Navbar = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem('token');
   const user = (() => {
-    try { return JSON.parse(localStorage.getItem('user')); } catch { return null; }
+    try {
+      const u = JSON.parse(localStorage.getItem('user'));
+      if (!u) return null;
+      return { ...u, fullName: u.fullName || u.full_name || '' };
+    } catch { return null; }
   })();
 
   const [showLogin, setShowLogin] = useState(false);
   const [showContact, setShowContact] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const profileRef = useRef(null);
 
   // Listen for custom event from Home cards / ProtectedRoute
   useEffect(() => {
@@ -24,21 +26,9 @@ const Navbar = () => {
     return () => window.removeEventListener('open-login-modal', handler);
   }, []);
 
-  // Close profile dropdown on outside click
-  useEffect(() => {
-    const handler = (e) => {
-      if (profileRef.current && !profileRef.current.contains(e.target)) {
-        setProfileOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    setProfileOpen(false);
     setMobileOpen(false);
     navigate('/');
     window.location.reload();
@@ -73,61 +63,17 @@ const Navbar = () => {
                 <Link to="/explore" className="hover:text-cyan-400 transition text-sm font-medium">Explore Vault</Link>
                 <Link to="/add-to-vault" className="hover:text-cyan-400 transition text-sm font-medium">Add to Vault</Link>
 
-                {/* Profile dropdown */}
-                <div className="relative" ref={profileRef}>
-                  <button
-                    onClick={() => setProfileOpen((p) => !p)}
-                    className="flex items-center space-x-2 bg-slate-800/60 hover:bg-slate-700/60 border border-slate-700 rounded-full pl-1 pr-3 py-1 transition"
-                  >
-                    <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-cyan-400 to-blue-500 flex items-center justify-center text-xs font-bold text-white">
-                      {initials}
-                    </div>
-                    <span className="text-sm font-medium max-w-[100px] truncate">{user?.fullName?.split(' ')[0] || 'Me'}</span>
-                    <ChevronDown size={14} className={`transition-transform ${profileOpen ? 'rotate-180' : ''}`} />
-                  </button>
-
-                  {profileOpen && (
-                    <div className="absolute right-0 mt-2 w-52 glass bg-slate-900/95 rounded-xl border border-slate-700 shadow-xl overflow-hidden z-50">
-                      <div className="px-4 py-3 border-b border-slate-700">
-                        <p className="text-sm font-semibold truncate">{user?.fullName}</p>
-                        <p className="text-xs text-gray-400 truncate">{user?.email}</p>
-                      </div>
-                      <Link
-                        to="/dashboard"
-                        onClick={() => setProfileOpen(false)}
-                        className="flex items-center space-x-2 px-4 py-2.5 text-sm hover:bg-white/5 transition"
-                      >
-                        <User size={15} className="text-cyan-400" />
-                        <span>My Dashboard</span>
-                      </Link>
-                      <Link
-                        to="/dashboard?tab=handovers"
-                        onClick={() => setProfileOpen(false)}
-                        className="flex items-center space-x-2 px-4 py-2.5 text-sm hover:bg-white/5 transition"
-                      >
-                        <FolderOpen size={15} className="text-blue-400" />
-                        <span>Handed Over Projects</span>
-                      </Link>
-                      <Link
-                        to="/dashboard?tab=saved"
-                        onClick={() => setProfileOpen(false)}
-                        className="flex items-center space-x-2 px-4 py-2.5 text-sm hover:bg-white/5 transition"
-                      >
-                        <Bookmark size={15} className="text-purple-400" />
-                        <span>Saved Projects</span>
-                      </Link>
-                      <div className="border-t border-slate-700">
-                        <button
-                          onClick={handleLogout}
-                          className="flex items-center space-x-2 w-full px-4 py-2.5 text-sm text-red-400 hover:bg-red-500/10 transition"
-                        >
-                          <LogOut size={15} />
-                          <span>Logout</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                {/* Avatar → direct link to dashboard (no dropdown) */}
+                <Link
+                  to="/dashboard"
+                  title="My Dashboard"
+                  className="flex items-center space-x-2 bg-slate-800/60 hover:bg-slate-700/60 border border-slate-700 rounded-full pl-1 pr-3 py-1 transition"
+                >
+                  <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-cyan-400 to-blue-500 flex items-center justify-center text-xs font-bold text-white">
+                    {initials}
+                  </div>
+                  <span className="text-sm font-medium max-w-[100px] truncate">{user?.fullName?.split(' ')[0] || 'Me'}</span>
+                </Link>
               </>
             ) : (
               <>
@@ -161,8 +107,12 @@ const Navbar = () => {
           <div className="md:hidden mt-3 border-t border-slate-700/50 pt-4 pb-2 space-y-1">
             {token ? (
               <>
-                {/* Profile header */}
-                <div className="flex items-center space-x-3 px-3 py-2 mb-2">
+                {/* Profile header — tapping goes to dashboard */}
+                <Link
+                  to="/dashboard"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center space-x-3 px-3 py-2 mb-2 rounded-lg hover:bg-white/5 transition"
+                >
                   <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-cyan-400 to-blue-500 flex items-center justify-center text-sm font-bold text-white flex-shrink-0">
                     {initials}
                   </div>
@@ -170,7 +120,8 @@ const Navbar = () => {
                     <p className="text-sm font-semibold truncate">{user?.fullName}</p>
                     <p className="text-xs text-gray-400 truncate">{user?.email}</p>
                   </div>
-                </div>
+                </Link>
+
                 <Link to="/explore" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
                   <BookOpen size={15} className="text-cyan-400" /><span>Explore Vault</span>
                 </Link>

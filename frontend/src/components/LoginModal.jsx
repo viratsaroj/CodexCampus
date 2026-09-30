@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { X, Building2, Send, CheckCircle } from 'lucide-react';
+import { X, Building2, Send, CheckCircle, KeyRound } from 'lucide-react';
 import BASE_URL from '../utils/api';
 import { api } from '../utils/api';
 
+// Mobile regex — 10-digit Indian number with optional country code
+const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
+
 const LoginModal = ({ isOpen, onClose }) => {
   // step: 'choose' | 'student' | 'faculty'
-  // mode: 'login' | 'signup'
+  // mode: 'login' | 'signup' | 'forgot'
   const [step, setStep] = useState('choose');
   const [mode, setMode] = useState('signup');
 
@@ -23,6 +26,12 @@ const LoginModal = ({ isOpen, onClose }) => {
   const [gradYear, setGradYear] = useState('');
   const [mobile, setMobile] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+
+  // forgot password fields
+  const [forgotOtpSent, setForgotOtpSent] = useState(false);
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [forgotDone, setForgotDone] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -52,6 +61,10 @@ const LoginModal = ({ isOpen, onClose }) => {
     setGradYear('');
     setMobile('');
     setOtpSent(false);
+    setForgotOtpSent(false);
+    setForgotOtp('');
+    setNewPassword('');
+    setForgotDone(false);
     setError('');
     setShowRequestForm(false);
     setBlockedDomain('');
@@ -72,6 +85,10 @@ const LoginModal = ({ isOpen, onClose }) => {
     setOtpSent(false);
     setOtp('');
     setPassword('');
+    setForgotOtpSent(false);
+    setForgotOtp('');
+    setNewPassword('');
+    setForgotDone(false);
   };
 
   // ── LOGIN ──────────────────────────────────────────────
@@ -98,13 +115,27 @@ const LoginModal = ({ isOpen, onClose }) => {
     }
   };
 
-  // ── SIGNUP: Send OTP ───────────────────────────────────
+  // ── SIGNUP: Send OTP (with pre-check for existing account) ───────────────
   const handleSendOtp = async () => {
     if (!email) { setError('Email is required'); return; }
     setLoading(true);
     setError('');
     setShowRequestForm(false);
+
     try {
+      // Pre-check: if the email is already registered, tell the user immediately
+      const checkRes = await fetch(`${BASE_URL}/api/auth/check-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const checkData = await checkRes.json();
+      if (checkData.exists) {
+        setError('An account with this email already exists. Please log in instead.');
+        setLoading(false);
+        return;
+      }
+
       const body = { email };
       if (step === 'faculty') body.departmentCode = deptCode;
 
@@ -155,11 +186,20 @@ const LoginModal = ({ isOpen, onClose }) => {
   // ── SIGNUP: Register ───────────────────────────────────
   const handleRegister = async () => {
     if (!otp || !password || !fullName) { setError('Fill all required fields'); return; }
+
+    if (mobile) {
+      const norm = mobile.replace(/[\s\-()]/g, '');
+      if (!MOBILE_REGEX.test(norm)) {
+        setError('Enter a valid 10-digit mobile number (e.g. 9876543210 or +919876543210)');
+        return;
+      }
+    }
+
     setLoading(true);
     setError('');
     try {
       const body = {
-        fullName, email, password, mobile, collegeName, course, branch,
+        fullName, email, password, mobile: mobile || undefined, collegeName, course, branch,
         gradYear: gradYear ? parseInt(gradYear) : null,
         otp,
       };
@@ -183,6 +223,49 @@ const LoginModal = ({ isOpen, onClose }) => {
     }
   };
 
+  // ── FORGOT PASSWORD: send OTP ──────────────────────────
+  const handleForgotSendOtp = async () => {
+    if (!email) { setError('Enter your registered email address'); return; }
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setForgotOtpSent(true);
+    } catch (err) {
+      setError(err.message || 'Failed to send OTP');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ── FORGOT PASSWORD: reset ─────────────────────────────
+  const handleResetPassword = async () => {
+    if (!forgotOtp || !newPassword) { setError('Enter the OTP and your new password'); return; }
+    if (newPassword.length < 6) { setError('Password must be at least 6 characters'); return; }
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch(`${BASE_URL}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, otp: forgotOtp, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setForgotDone(true);
+    } catch (err) {
+      setError(err.message || 'Password reset failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const inputClass = "w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition";
 
   // ── Mode toggle pill ───────────────────────────────────
@@ -198,14 +281,93 @@ const LoginModal = ({ isOpen, onClose }) => {
               Login here
             </button>
           </>
-        ) : (
+        ) : mode === 'login' ? (
           <>New user?{' '}
             <button className={btnClass} onClick={() => switchMode('signup')}>
               Sign up here
             </button>
           </>
-        )}
+        ) : null}
       </div>
+    );
+  };
+
+  // ── Forgot Password UI (shared by student + faculty) ──
+  const ForgotPasswordForm = ({ accentClass }) => {
+    if (forgotDone) {
+      return (
+        <div className="text-center space-y-3 py-4">
+          <CheckCircle size={36} className="text-emerald-400 mx-auto" />
+          <p className="text-emerald-400 font-semibold">Password reset successfully!</p>
+          <p className="text-gray-400 text-sm">You can now log in with your new password.</p>
+          <button className={`text-sm ${accentClass} hover:underline`} onClick={() => switchMode('login')}>
+            Go to Login →
+          </button>
+        </div>
+      );
+    }
+    return (
+      <>
+        <p className="text-gray-400 text-xs mb-3">
+          Enter your registered email. We'll send a 6-digit OTP to reset your password.
+        </p>
+        {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded mb-3">{error}</p>}
+        <input
+          type="email"
+          placeholder="Your registered email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className={inputClass}
+        />
+        {!forgotOtpSent ? (
+          <button
+            onClick={handleForgotSendOtp}
+            disabled={loading}
+            className={`w-full py-3 mt-3 rounded-lg font-semibold transition disabled:opacity-50 flex items-center justify-center gap-2 ${
+              accentClass.includes('blue')
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:opacity-90'
+                : 'bg-cyan-500 hover:bg-cyan-600'
+            }`}
+          >
+            <Send size={14} />
+            {loading ? 'Sending...' : 'Send Reset OTP'}
+          </button>
+        ) : (
+          <>
+            <input
+              type="text"
+              placeholder="Enter 6-digit OTP"
+              value={forgotOtp}
+              onChange={(e) => setForgotOtp(e.target.value)}
+              maxLength={6}
+              className={`${inputClass} mt-3`}
+            />
+            <input
+              type="password"
+              placeholder="New Password (min 6 chars)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className={`${inputClass} mt-3`}
+            />
+            <button
+              onClick={handleResetPassword}
+              disabled={loading}
+              className={`w-full py-3 mt-3 rounded-lg font-semibold transition disabled:opacity-50 ${
+                accentClass.includes('blue')
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:opacity-90'
+                  : 'bg-gradient-to-r from-cyan-500 to-blue-500 hover:opacity-90'
+              }`}
+            >
+              {loading ? 'Resetting...' : 'Reset Password'}
+            </button>
+          </>
+        )}
+        <div className="text-center mt-3">
+          <button className={`text-sm ${accentClass} hover:underline`} onClick={() => switchMode('login')}>
+            ← Back to Login
+          </button>
+        </div>
+      </>
     );
   };
 
@@ -235,17 +397,32 @@ const LoginModal = ({ isOpen, onClose }) => {
           <div className="space-y-4">
             <button onClick={() => setStep('choose')} className="text-sm text-cyan-400 hover:underline">← Back</button>
             <h2 className="text-2xl font-bold">
-              {mode === 'login' ? 'Student Login' : 'Student Sign Up'}
+              {mode === 'forgot' ? 'Reset Password' : mode === 'login' ? 'Student Login' : 'Student Sign Up'}
             </h2>
 
-            {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
+            {/* ── FORGOT PASSWORD mode ── */}
+            {mode === 'forgot' && (
+              <ForgotPasswordForm accentClass="text-cyan-400" />
+            )}
 
             {/* ── LOGIN mode ── */}
             {mode === 'login' && (
               <>
+                {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Use the email and password you registered with</p>
                 <input type="email" placeholder="your@college.edu" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
                 <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+
+                {/* Forgot password link */}
+                <div className="text-right -mt-1">
+                  <button
+                    className="text-xs text-cyan-400/70 hover:text-cyan-400 transition hover:underline"
+                    onClick={() => switchMode('forgot')}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+
                 <button onClick={handleLogin} disabled={loading} className="w-full py-3 rounded-lg bg-cyan-500 hover:bg-cyan-600 font-semibold transition disabled:opacity-50">
                   {loading ? 'Logging in...' : 'Login'}
                 </button>
@@ -256,6 +433,7 @@ const LoginModal = ({ isOpen, onClose }) => {
             {/* ── SIGNUP mode ── */}
             {mode === 'signup' && (
               <>
+                {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Use your college or institutional email address</p>
                 <input type="email" placeholder="your@college.edu" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
 
@@ -278,27 +456,9 @@ const LoginModal = ({ isOpen, onClose }) => {
                         </div>
                         <p className="text-gray-400 text-xs">Fill the form below and we'll review your college and notify you by email.</p>
                         {error && <p className="text-red-400 text-xs bg-red-500/10 p-2 rounded">{error}</p>}
-                        <input
-                          type="text"
-                          placeholder="Your Full Name*"
-                          value={reqName}
-                          onChange={(e) => setReqName(e.target.value)}
-                          className={inputClass}
-                        />
-                        <input
-                          type="text"
-                          placeholder="College / University Name*"
-                          value={reqCollege}
-                          onChange={(e) => setReqCollege(e.target.value)}
-                          className={inputClass}
-                        />
-                        <textarea
-                          rows={2}
-                          placeholder="Any message for us? (optional)"
-                          value={reqMessage}
-                          onChange={(e) => setReqMessage(e.target.value)}
-                          className={inputClass}
-                        />
+                        <input type="text" placeholder="Your Full Name*" value={reqName} onChange={(e) => setReqName(e.target.value)} className={inputClass} />
+                        <input type="text" placeholder="College / University Name*" value={reqCollege} onChange={(e) => setReqCollege(e.target.value)} className={inputClass} />
+                        <textarea rows={2} placeholder="Any message for us? (optional)" value={reqMessage} onChange={(e) => setReqMessage(e.target.value)} className={inputClass} />
                         <button
                           onClick={handleRequestAccess}
                           disabled={reqLoading}
@@ -315,7 +475,7 @@ const LoginModal = ({ isOpen, onClose }) => {
                 {!otpSent && !showRequestForm ? (
                   <>
                     <button onClick={handleSendOtp} disabled={loading} className="w-full py-3 rounded-lg bg-cyan-500 hover:bg-cyan-600 font-semibold transition disabled:opacity-50">
-                      {loading ? 'Sending...' : 'Send OTP'}
+                      {loading ? 'Checking...' : 'Send OTP'}
                     </button>
                     <ModeSwitcher accentColor="cyan" />
                   </>
@@ -331,7 +491,7 @@ const LoginModal = ({ isOpen, onClose }) => {
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <input type="number" placeholder="Grad Year" value={gradYear} onChange={(e) => setGradYear(e.target.value)} className={inputClass} />
-                      <input type="tel" placeholder="Mobile" value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
+                      <input type="tel" placeholder="Mobile (+91...)" value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
                     </div>
                     <button onClick={handleRegister} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition disabled:opacity-50">
                       {loading ? 'Creating Account...' : 'Verify & Create Account'}
@@ -349,17 +509,32 @@ const LoginModal = ({ isOpen, onClose }) => {
           <div className="space-y-4">
             <button onClick={() => setStep('choose')} className="text-sm text-cyan-400 hover:underline">← Back</button>
             <h2 className="text-2xl font-bold">
-              {mode === 'login' ? 'Faculty / Department Login' : 'Faculty / Department Sign Up'}
+              {mode === 'forgot' ? 'Reset Password' : mode === 'login' ? 'Faculty / Department Login' : 'Faculty / Department Sign Up'}
             </h2>
 
-            {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
+            {/* ── FORGOT PASSWORD mode ── */}
+            {mode === 'forgot' && (
+              <ForgotPasswordForm accentClass="text-blue-400" />
+            )}
 
             {/* ── LOGIN mode ── */}
             {mode === 'login' && (
               <>
+                {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Use the email and password you registered with</p>
                 <input type="email" placeholder="Faculty Email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
                 <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+
+                {/* Forgot password link */}
+                <div className="text-right -mt-1">
+                  <button
+                    className="text-xs text-blue-400/70 hover:text-blue-400 transition hover:underline"
+                    onClick={() => switchMode('forgot')}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+
                 <button onClick={handleLogin} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">
                   {loading ? 'Logging in...' : 'Login'}
                 </button>
@@ -370,14 +545,24 @@ const LoginModal = ({ isOpen, onClose }) => {
             {/* ── SIGNUP mode ── */}
             {mode === 'signup' && (
               <>
+                {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Enter your college's unique department code</p>
                 <input type="text" placeholder="Department Code (e.g. VBSPU-IT-2024)" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} className={inputClass} />
+
+                {/* Help text */}
+                <p className="text-xs text-blue-300/70 -mt-1">
+                  Don't have a code?{' '}
+                  <a href="mailto:codexcampushq@gmail.com" className="underline hover:text-blue-300 transition">
+                    Get your college's department code
+                  </a>
+                </p>
+
                 <input type="email" placeholder="Faculty Email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
 
                 {!otpSent ? (
                   <>
                     <button onClick={handleSendOtp} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">
-                      {loading ? 'Verifying...' : 'Verify Code & Send OTP'}
+                      {loading ? 'Checking...' : 'Verify Code & Send OTP'}
                     </button>
                     <ModeSwitcher accentColor="blue" />
                   </>
@@ -387,7 +572,13 @@ const LoginModal = ({ isOpen, onClose }) => {
                     <input type="text" placeholder="Full Name*" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
                     <input type="password" placeholder="Create Password*" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
                     <input type="text" placeholder="College Name" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} className={inputClass} />
-                    <input type="tel" placeholder="Mobile" value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
+                    <input
+                      type="tel"
+                      placeholder="Mobile (e.g. +919876543210)"
+                      value={mobile}
+                      onChange={(e) => setMobile(e.target.value)}
+                      className={inputClass}
+                    />
                     <button onClick={handleRegister} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">
                       {loading ? 'Creating Account...' : 'Verify & Create Account'}
                     </button>
