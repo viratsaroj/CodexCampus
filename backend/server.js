@@ -18,14 +18,19 @@ app.use(helmet());
 
 // CORS — restrict to frontend origin in production
 const allowedOrigins = process.env.FRONTEND_URL
-  ? [process.env.FRONTEND_URL]
-  : ['http://localhost:5173', 'http://localhost:3000']; // dev fallback
+  ? [process.env.FRONTEND_URL.trim().replace(/\/$/, '')]
+  : ['http://localhost:5173', 'http://localhost:3000'];
 
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow requests with no origin (e.g. curl, Postman, server-to-server)
     if (!origin) return callback(null, true);
-    if (allowedOrigins.includes(origin)) return callback(null, true);
+
+    const normalizedOrigin = origin.trim().replace(/\/$/, '');
+
+    if (allowedOrigins.includes(normalizedOrigin)) {
+      return callback(null, true);
+    }
+
     callback(new Error(`CORS: origin '${origin}' not allowed`));
   },
   credentials: true,
