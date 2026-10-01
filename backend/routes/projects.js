@@ -204,6 +204,7 @@ router.get('/department', requireAuth, async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 3. Get Single Project by ID
+//    author_email included only when requester is faculty from same college.
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/:id', requireAuth, async (req, res) => {
   const projectId = parseInt(req.params.id, 10);
@@ -213,21 +214,81 @@ router.get('/:id', requireAuth, async (req, res) => {
     const { rows } = await db.query(
       `SELECT p.id, p.title, p.description, p.core_problem, p.what_works, p.known_bugs,
               p.status, p.is_group_project, p.live_link, p.doc_url, p.created_at,
-              u.full_name as author_name, u.college_name, u.branch as author_branch,
+              u.full_name as author_name, u.email as author_email,
+              u.college_name, u.branch as author_branch,
               u.grad_year as author_grad_year,
               array_agg(DISTINCT ts.name) as tech_stacks
        FROM projects p
        JOIN users u ON p.lead_author_id = u.id
        LEFT JOIN tech_stacks ts ON p.id = ts.project_id
        WHERE p.id = $1
-       GROUP BY p.id, u.full_name, u.college_name, u.branch, u.grad_year`,
+       GROUP BY p.id, u.full_name, u.email, u.college_name, u.branch, u.grad_year`,
       [projectId]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Project not found' });
-    res.status(200).json({ project: rows[0] });
+
+    const project = { ...rows[0] };
+
+    // Expose author_email only to faculty from the same college
+    if (req.user.role === 'faculty') {
+      const { rows: facRows } = await db.query(
+        'SELECT college_name FROM users WHERE id = $1', [req.user.userId]
+      );
+      const facCollege = (facRows[0]?.college_name || '').toLowerCase().trim();
+      const projCollege = (project.college_name || '').toLowerCase().trim();
+      if (!facCollege || facCollege !== projCollege) {
+        delete project.author_email;
+      }
+    } else {
+      delete project.author_email; // never expose to students
+    }
+
+    res.status(200).json({ project });
   } catch (err) {
     console.error('Get project error:', err);
     res.status(500).json({ error: 'Failed to fetch project' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4. Similar Projects  GET /api/projects/similar?title=...&college=...
+//    Used by AddToVault for proactive duplicate detection.
+//    Returns up to 5 projects from the same college with similar titles.
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/similar', requireAuth, async (req, res) => {
+  const { title, college } = req.query;
+  if (!title || title.trim().length < 4) return res.status(200).json({ projects: [] });
+
+  // Strip common stop-words and split into meaningful keywords
+  const STOP = new Set(['the','a','an','of','in','on','for','using','with','based','system',
+    'management','application','app','project','platform','portal','tool','web','online']);
+  const keywords = title.trim().toLowerCase()
+    .split(/\s+/)
+    .map(w => w.replace(/[^a-z0-9]/g, ''))
+    .filter(w => w.length > 2 && !STOP.has(w));
+
+  if (keywords.length === 0) return res.status(200).json({ projects: [] });
+
+  // Build OR conditions — any keyword match is enough to surface a candidate
+  const conditions = keywords.map((_, i) => `p.title ILIKE $${i + 2}`).join(' OR ');
+  const params = [`%${college || ''}%`, ...keywords.map(k => `%${k}%`)];
+
+  try {
+    const { rows } = await db.query(
+      `SELECT p.id, p.title, p.status, p.created_at,
+              u.full_name as author_name, u.branch as author_branch, u.grad_year as author_grad_year
+       FROM projects p
+       JOIN users u ON p.lead_author_id = u.id
+       WHERE u.college_name ILIKE $1 AND (${conditions})
+         AND p.lead_author_id != $${params.length + 1}
+       ORDER BY p.created_at DESC
+       LIMIT 5`,
+      [...params, req.user.userId]
+    );
+    res.status(200).json({ projects: rows });
+  } catch (err) {
+    console.error('Similar projects error:', err);
+    res.status(200).json({ projects: [] }); // fail silently — never block submission
   }
 });
 

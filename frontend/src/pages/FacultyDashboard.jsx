@@ -21,10 +21,11 @@ const statusColors = {
 
 // ── CSV export helper ─────────────────────────────────────────────────────────
 const exportCSV = (projects, college, department) => {
-  const headers = ['Title', 'Author', 'Branch', 'Grad Year', 'Status', 'Tech Stacks', 'Live Link', 'Submitted On'];
+  const headers = ['Title', 'Author', 'Author Email', 'Branch', 'Grad Year', 'Status', 'Tech Stacks', 'Live Link', 'Submitted On'];
   const rows = projects.map(p => [
     `"${(p.title || '').replace(/"/g, '""')}"`,
     `"${(p.author_name || '').replace(/"/g, '""')}"`,
+    `"${(p.author_email || '').replace(/"/g, '""')}"`,
     `"${(p.author_branch || '').replace(/"/g, '""')}"`,
     p.author_grad_year || '',
     `"${(p.status || '').replace(/"/g, '""')}"`,

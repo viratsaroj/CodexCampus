@@ -1,8 +1,15 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, ExternalLink, X } from 'lucide-react';
 import { api } from '../utils/api';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+
+// Get user college from localStorage — set at login/register
+const getUserCollege = () => {
+  try { return JSON.parse(localStorage.getItem('user'))?.college_name || ''; }
+  catch { return ''; }
+};
 
 const AddToVault = () => {
   const navigate = useNavigate();
@@ -12,6 +19,11 @@ const AddToVault = () => {
   const [success, setSuccess] = useState(false);
   const [docFile, setDocFile] = useState(null);
   const [docError, setDocError] = useState('');
+
+  // Duplicate detection state
+  const [similarProjects, setSimilarProjects] = useState([]);
+  const [dupDismissed, setDupDismissed] = useState(false);
+  const debounceRef = useRef(null);
 
   const [form, setForm] = useState({
     title: '',
@@ -26,7 +38,34 @@ const AddToVault = () => {
     techStacks: '',
   });
 
-  const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
+  const set = (field) => (e) => {
+    const value = e.target.value;
+    setForm((f) => ({ ...f, [field]: value }));
+
+    // Trigger duplicate check when title changes
+    if (field === 'title') {
+      setDupDismissed(false);
+      clearTimeout(debounceRef.current);
+      if (value.trim().split(/\s+/).length < 3) {
+        setSimilarProjects([]);
+        return;
+      }
+      debounceRef.current = setTimeout(async () => {
+        try {
+          const college = getUserCollege();
+          const data = await api.get(
+            `/api/projects/similar?title=${encodeURIComponent(value.trim())}&college=${encodeURIComponent(college)}`
+          );
+          setSimilarProjects(data.projects || []);
+        } catch {
+          setSimilarProjects([]);
+        }
+      }, 600);
+    }
+  };
+
+  // Cleanup debounce on unmount
+  useEffect(() => () => clearTimeout(debounceRef.current), []);
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
@@ -129,6 +168,53 @@ const AddToVault = () => {
           <div>
             <label className="block text-sm text-gray-300 mb-1">Project Title <span className="text-red-400">*</span></label>
             <input type="text" placeholder="e.g. Smart Library System" className={inputClass} value={form.title} onChange={set('title')} />
+
+            {/* ── Duplicate warning panel ── */}
+            {similarProjects.length > 0 && !dupDismissed && (
+              <div className="mt-3 rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-4">
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle size={15} className="text-yellow-400 shrink-0 mt-0.5" />
+                    <p className="text-yellow-300 text-sm font-medium">
+                      Similar projects already exist in your college's vault
+                    </p>
+                  </div>
+                  <button onClick={() => setDupDismissed(true)} className="text-gray-500 hover:text-gray-300 transition shrink-0">
+                    <X size={14} />
+                  </button>
+                </div>
+                <p className="text-gray-400 text-xs mb-3 ml-5">
+                  Check these before submitting — you may want to build an improved version instead of a duplicate.
+                </p>
+                <div className="space-y-2 ml-5">
+                  {similarProjects.map(p => (
+                    <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-800/60 rounded-lg px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="text-sm text-white font-medium truncate">{p.title}</p>
+                        <p className="text-xs text-gray-500">
+                          {p.author_name}
+                          {p.author_branch ? ` · ${p.author_branch}` : ''}
+                          {p.author_grad_year ? ` · ${p.author_grad_year}` : ''}
+                          {p.status ? ` · ${p.status}` : ''}
+                        </p>
+                      </div>
+                      <a
+                        href={`/project/${p.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-cyan-400 hover:text-cyan-300 transition shrink-0"
+                        title="View project"
+                      >
+                        <ExternalLink size={13} />
+                      </a>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-gray-600 mt-3 ml-5">
+                  You can still submit your project — this is a warning, not a block.
+                </p>
+              </div>
+            )}
           </div>
 
           {isGroup && (

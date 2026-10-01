@@ -2,10 +2,16 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ExternalLink, User, Building2, GitBranch,
-  Calendar, Bookmark, BookmarkCheck, Zap, Bug, CheckCircle2,
+  Calendar, Bookmark, BookmarkCheck, Zap, Bug, CheckCircle2, Mail,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
+
+// Read role from localStorage — avoids an extra API call
+const getUserRole = () => {
+  try { return JSON.parse(localStorage.getItem('user'))?.role || ''; }
+  catch { return ''; }
+};
 
 const statusColors = {
   'Handover Ready':  'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
@@ -182,6 +188,22 @@ const ProjectDetail = () => {
             </button>
           )}
         </div>
+
+        {/* Contact student — visible only to faculty from the same college */}
+        {p.author_email && getUserRole() === 'faculty' && (
+          <div className="mt-5 flex items-center gap-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl px-4 py-3">
+            <Mail size={15} className="text-indigo-400 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs text-gray-400 mb-0.5">Contact Student</p>
+              <a
+                href={`mailto:${p.author_email}`}
+                className="text-sm text-indigo-300 hover:text-indigo-200 hover:underline break-all transition"
+              >
+                {p.author_email}
+              </a>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Detail sections */}

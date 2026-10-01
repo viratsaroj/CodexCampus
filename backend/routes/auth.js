@@ -192,6 +192,23 @@ router.post('/register', async (req, res) => {
     }
 
     const role = departmentCode ? 'faculty' : 'student';
+    const domain = email.toLowerCase().split('@')[1];
+
+    // ── Canonical college name ─────────────────────────────────────────────
+    // Look up the institutions table by domain so both students and faculty
+    // always store the same canonical college name regardless of what they typed.
+    let canonicalCollegeName = collegeName || null;
+    const { rows: instRows } = await db.query(
+      `SELECT name FROM institutions WHERE domain_regex = $1 OR domain_regex ILIKE $2 LIMIT 1`,
+      [domain, `%${domain}%`]
+    );
+    if (instRows.length > 0) canonicalCollegeName = instRows[0].name;
+
+    // ── Canonical branch / department ─────────────────────────────────────
+    // Run the same normalization used for faculty code generation so
+    // "Information Technology", "IT", "Info Tech" all store as "IT".
+    const canonicalBranch = branch ? normalizeDept(branch) : null;
+
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
@@ -199,19 +216,18 @@ router.post('/register', async (req, res) => {
       `INSERT INTO users
        (full_name, email, password_hash, mobile, college_name, course, branch, grad_year, role, department_code)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, full_name, email, role`,
-      [fullName, email, passwordHash, mobile, collegeName, course, branch, gradYear, role, departmentCode || null]
+      [fullName, email, passwordHash, mobile, canonicalCollegeName, course, canonicalBranch, gradYear, role, departmentCode || null]
     );
 
     await db.query('DELETE FROM otps WHERE email = $1', [email]);
 
     // If faculty registered, store their domain in institutions for future student lookups
-    if (role === 'faculty' && collegeName) {
-      const domain = email.toLowerCase().split('@')[1];
+    if (role === 'faculty' && canonicalCollegeName) {
       await db.query(
         `INSERT INTO institutions (name, domain_regex, unique_code)
          VALUES ($1, $2, $3)
          ON CONFLICT (unique_code) DO UPDATE SET domain_regex = EXCLUDED.domain_regex`,
-        [collegeName, domain, departmentCode]
+        [canonicalCollegeName, domain, departmentCode]
       );
     }
 
