@@ -15,7 +15,10 @@ const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
 const Dashboard = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = searchParams.get('tab') || 'profile';
+  // Read role from localStorage at init so faculty lands on Department Projects by default
+  const _storedRole = (() => { try { return JSON.parse(localStorage.getItem('user'))?.role || ''; } catch { return ''; } })();
+  const _defaultTab = (t) => t || (_storedRole === 'faculty' ? 'department' : 'profile');
+  const tabParam = _defaultTab(searchParams.get('tab'));
   const [activeTab, setActiveTab] = useState(tabParam);
 
   const handleLogout = () => {
@@ -39,6 +42,9 @@ const Dashboard = () => {
   const [editingProject, setEditingProject] = useState(null);
   const [projEditLoading, setProjEditLoading] = useState(false);
   const [projEditError, setProjEditError] = useState('');
+
+  // Project delete state
+  const [deletingProjectId, setDeletingProjectId] = useState(null);
 
   // Profile edit modal state
   const [editField, setEditField] = useState(null); // 'mobile' | 'email' | null
@@ -77,7 +83,7 @@ const Dashboard = () => {
   }, []);
 
   useEffect(() => {
-    setActiveTab(searchParams.get('tab') || 'profile');
+    setActiveTab(_defaultTab(searchParams.get('tab')));
   }, [searchParams]);
 
   const refreshHandovers = () => {
@@ -422,7 +428,7 @@ const Dashboard = () => {
                     <ProjectCard
                       key={p.id}
                       project={p}
-                      onEdit={() => {
+                      onEdit={p.lead_author_id === profile?.id ? () => {
                         setProjEditError('');
                         setEditingProject({
                           id: p.id,
@@ -432,7 +438,21 @@ const Dashboard = () => {
                           live_link: p.live_link || '',
                           tech_stacks: (p.tech_stacks || []).filter(Boolean),
                         });
-                      }}
+                      } : undefined}
+                      onDelete={p.lead_author_id === profile?.id ? async () => {
+                        if (!window.confirm('Delete this project permanently? This cannot be undone.')) return;
+                        setDeletingProjectId(p.id);
+                        try {
+                          const data = await api.delete(`/api/projects/${p.id}`);
+                          if (data.error) throw new Error(data.error);
+                          setHandovers(prev => prev.filter(x => x.id !== p.id));
+                        } catch (err) {
+                          alert(err.message || 'Delete failed');
+                        } finally {
+                          setDeletingProjectId(null);
+                        }
+                      } : undefined}
+                      deleteLoading={deletingProjectId === p.id}
                     />
                   ))}
                 </div>
@@ -592,7 +612,7 @@ const EmptyState = ({ icon: Icon, color, title, subtitle, ctaLabel, ctaHref }) =
 
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 
-const ProjectCard = ({ project: p, onEdit }) => {
+const ProjectCard = ({ project: p, onEdit, onDelete, deleteLoading }) => {
   const nav = useNavigate();
   return (
     <div
@@ -612,6 +632,16 @@ const ProjectCard = ({ project: p, onEdit }) => {
               className="text-gray-500 hover:text-cyan-400 transition p-1 rounded-lg hover:bg-slate-700/50"
             >
               <Edit2 size={13} />
+            </button>
+          )}
+          {onDelete && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onDelete(); }}
+              title="Delete project"
+              disabled={deleteLoading}
+              className="text-gray-500 hover:text-red-400 transition p-1 rounded-lg hover:bg-red-500/10 disabled:opacity-40"
+            >
+              <Trash2 size={13} />
             </button>
           )}
         </div>

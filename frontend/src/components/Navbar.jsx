@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Menu, X, BookOpen, LogOut, FolderOpen, Bookmark, User } from 'lucide-react';
+import { Menu, X, BookOpen, LogOut, FolderOpen, Bookmark, User, BarChart3 } from 'lucide-react';
 import LoginModal from './LoginModal';
 import ContactModal from './ContactModal';
 
@@ -61,7 +61,11 @@ const Navbar = () => {
             {token ? (
               <>
                 <Link to="/explore" className="hover:text-cyan-400 transition text-sm font-medium">Explore Vault</Link>
-                <Link to="/add-to-vault" className="hover:text-cyan-400 transition text-sm font-medium">Add to Vault</Link>
+                {user?.role === 'faculty' ? (
+                  <Link to="/dashboard?tab=department" className="hover:text-cyan-400 transition text-sm font-medium">Department Projects</Link>
+                ) : (
+                  <Link to="/add-to-vault" className="hover:text-cyan-400 transition text-sm font-medium">Add to Vault</Link>
+                )}
 
                 {/* Avatar → direct link to dashboard */}
                 <Link
@@ -126,15 +130,23 @@ const Navbar = () => {
                 <Link to="/explore" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
                   <BookOpen size={15} className="text-cyan-400" /><span>Explore Vault</span>
                 </Link>
-                <Link to="/add-to-vault" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
-                  <FolderOpen size={15} className="text-blue-400" /><span>Add to Vault</span>
-                </Link>
+                {user?.role === 'faculty' ? (
+                  <Link to="/dashboard?tab=department" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
+                    <BarChart3 size={15} className="text-indigo-400" /><span>Department Projects</span>
+                  </Link>
+                ) : (
+                  <Link to="/add-to-vault" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
+                    <FolderOpen size={15} className="text-blue-400" /><span>Add to Vault</span>
+                  </Link>
+                )}
                 <Link to="/dashboard" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
                   <User size={15} className="text-cyan-400" /><span>My Dashboard</span>
                 </Link>
-                <Link to="/dashboard?tab=handovers" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
-                  <FolderOpen size={15} className="text-blue-400" /><span>Handed Over Projects</span>
-                </Link>
+                {user?.role !== 'faculty' && (
+                  <Link to="/dashboard?tab=handovers" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
+                    <FolderOpen size={15} className="text-blue-400" /><span>Handed Over Projects</span>
+                  </Link>
+                )}
                 <Link to="/dashboard?tab=saved" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
                   <Bookmark size={15} className="text-purple-400" /><span>Saved Projects</span>
                 </Link>

@@ -10,7 +10,7 @@ import BASE_URL from '../utils/api';
 
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 const CURRENT_YEAR = new Date().getFullYear();
-const GRAD_YEARS = Array.from({ length: 6 }, (_, i) => CURRENT_YEAR - i);
+const GRAD_YEARS = [2027, 2028, 2029, 2030];
 
 const statusColors = {
   'Handover Ready':   { bar: 'bg-emerald-500', badge: 'bg-emerald-500/20 text-emerald-300' },
@@ -232,7 +232,7 @@ const FacultyDashboard = ({ profile }) => {
 
           {/* Graduation Year */}
           <div className="flex-1 min-w-[130px]">
-            <label className="text-xs text-gray-400 mb-1 block">Grad Year</label>
+            <label className="text-xs text-gray-400 mb-1 block">Graduation Year</label>
             <select
               value={filterYear}
               onChange={(e) => setFilterYear(e.target.value)}

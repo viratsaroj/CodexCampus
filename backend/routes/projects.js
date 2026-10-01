@@ -35,7 +35,7 @@ const MIME_TO_EXT = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 1. Explore Vault
+// 1. Explore Vault  GET /api/projects/
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/', requireAuth, async (req, res) => {
   const { search, tech, status, college, department, gradYear } = req.query;
@@ -106,8 +106,8 @@ router.get('/', requireAuth, async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 2. Faculty Department Projects  GET /api/projects/department
-//    Returns all projects from the faculty's college + department.
-//    Supports: search, status, tech, gradYear filters + stats summary.
+//    Matches students by email domain (from institutions table) — immune to
+//    college_name spelling differences between faculty and student accounts.
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/department', requireAuth, async (req, res) => {
   if (req.user.role !== 'faculty') {
@@ -117,15 +117,37 @@ router.get('/department', requireAuth, async (req, res) => {
   const { search, status, tech, gradYear } = req.query;
 
   try {
-    // Get faculty profile to know their college + department
+    // Get faculty profile
     const { rows: facultyRows } = await db.query(
       'SELECT college_name, branch, department_code FROM users WHERE id = $1',
       [req.user.userId]
     );
     if (!facultyRows.length) return res.status(404).json({ error: 'Faculty profile not found' });
 
-    const { college_name, branch } = facultyRows[0];
-    if (!college_name) return res.status(400).json({ error: 'No college associated with your account' });
+    const { college_name, branch, department_code } = facultyRows[0];
+
+    // Look up domain from institutions table using the faculty's department_code.
+    // This is the reliable way to match students regardless of how they typed college_name.
+    let domainFilter = null;
+    if (department_code) {
+      const { rows: instRows } = await db.query(
+        'SELECT domain_regex FROM institutions WHERE unique_code = $1',
+        [department_code]
+      );
+      if (instRows.length > 0) domainFilter = instRows[0].domain_regex;
+    }
+
+    // Build college filter — domain match is preferred over name string match
+    let collegeCondition;
+    let collegeParam;
+    if (domainFilter) {
+      collegeCondition = `u.email ILIKE $1`;
+      collegeParam = `%@${domainFilter}`;
+    } else {
+      // Fallback: college_name ILIKE (for faculty accounts without a dept code)
+      collegeCondition = `u.college_name ILIKE $1`;
+      collegeParam = `%${college_name || ''}%`;
+    }
 
     let queryText = `
       SELECT p.id, p.title, p.description, p.core_problem, p.what_works, p.known_bugs,
@@ -137,9 +159,9 @@ router.get('/department', requireAuth, async (req, res) => {
       FROM projects p
       JOIN users u ON p.lead_author_id = u.id
       LEFT JOIN tech_stacks ts ON p.id = ts.project_id
-      WHERE u.college_name ILIKE $1
+      WHERE ${collegeCondition}
     `;
-    const params = [`%${college_name}%`];
+    const params = [collegeParam];
     let idx = 2;
 
     // Filter by branch only if faculty has one set
@@ -165,7 +187,7 @@ router.get('/department', requireAuth, async (req, res) => {
 
     const { rows } = await db.query(queryText, params);
 
-    // Client-side tech filter (same pattern as explore vault)
+    // Client-side tech filter
     let projects = rows;
     if (tech) {
       const t = tech.toLowerCase();
@@ -203,8 +225,73 @@ router.get('/department', requireAuth, async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 3. Get Single Project by ID
-//    author_email included only when requester is faculty from same college.
+// 3. My Handed Over Projects  GET /api/projects/me
+//    ⚠️  MUST be declared BEFORE /:id — Express matches top-to-bottom.
+//    If /:id comes first, Express treats "me" as an id, parseInt('me') = NaN → 400.
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/me', requireAuth, async (req, res) => {
+  try {
+    const queryText = `
+      SELECT p.*, array_agg(DISTINCT ts.name) as tech_stacks
+      FROM projects p
+      JOIN project_members pm ON p.id = pm.project_id
+      LEFT JOIN tech_stacks ts ON p.id = ts.project_id
+      WHERE pm.user_id = $1
+      GROUP BY p.id
+      ORDER BY p.created_at DESC
+    `;
+    const { rows } = await db.query(queryText, [req.user.userId]);
+    res.status(200).json({ projects: rows });
+  } catch (err) {
+    console.error('My Handovers Error:', err);
+    res.status(500).json({ error: 'Failed to fetch your projects' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4. Similar Projects  GET /api/projects/similar
+//    ⚠️  MUST be declared BEFORE /:id — same reason as /me above.
+//    Used by AddToVault for proactive duplicate detection.
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/similar', requireAuth, async (req, res) => {
+  const { title, college } = req.query;
+  if (!title || title.trim().length < 4) return res.status(200).json({ projects: [] });
+
+  const STOP = new Set(['the','a','an','of','in','on','for','using','with','based','system',
+    'management','application','app','project','platform','portal','tool','web','online']);
+  const keywords = title.trim().toLowerCase()
+    .split(/\s+/)
+    .map(w => w.replace(/[^a-z0-9]/g, ''))
+    .filter(w => w.length > 2 && !STOP.has(w));
+
+  if (keywords.length === 0) return res.status(200).json({ projects: [] });
+
+  const conditions = keywords.map((_, i) => `p.title ILIKE $${i + 2}`).join(' OR ');
+  const params = [`%${college || ''}%`, ...keywords.map(k => `%${k}%`)];
+
+  try {
+    const { rows } = await db.query(
+      `SELECT p.id, p.title, p.status, p.created_at,
+              u.full_name as author_name, u.branch as author_branch, u.grad_year as author_grad_year
+       FROM projects p
+       JOIN users u ON p.lead_author_id = u.id
+       WHERE u.college_name ILIKE $1 AND (${conditions})
+         AND p.lead_author_id != $${params.length + 1}
+       ORDER BY p.created_at DESC
+       LIMIT 5`,
+      [...params, req.user.userId]
+    );
+    res.status(200).json({ projects: rows });
+  } catch (err) {
+    console.error('Similar projects error:', err);
+    res.status(200).json({ projects: [] }); // fail silently — never block submission
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 5. Get Single Project by ID  GET /api/projects/:id
+//    author_email included only when requester is faculty from the same college.
+//    lead_author_id is included so frontend can show edit/delete only to owner.
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/:id', requireAuth, async (req, res) => {
   const projectId = parseInt(req.params.id, 10);
@@ -214,6 +301,7 @@ router.get('/:id', requireAuth, async (req, res) => {
     const { rows } = await db.query(
       `SELECT p.id, p.title, p.description, p.core_problem, p.what_works, p.known_bugs,
               p.status, p.is_group_project, p.live_link, p.doc_url, p.created_at,
+              p.lead_author_id,
               u.full_name as author_name, u.email as author_email,
               u.college_name, u.branch as author_branch,
               u.grad_year as author_grad_year,
@@ -251,73 +339,7 @@ router.get('/:id', requireAuth, async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 4. Similar Projects  GET /api/projects/similar?title=...&college=...
-//    Used by AddToVault for proactive duplicate detection.
-//    Returns up to 5 projects from the same college with similar titles.
-// ─────────────────────────────────────────────────────────────────────────────
-router.get('/similar', requireAuth, async (req, res) => {
-  const { title, college } = req.query;
-  if (!title || title.trim().length < 4) return res.status(200).json({ projects: [] });
-
-  // Strip common stop-words and split into meaningful keywords
-  const STOP = new Set(['the','a','an','of','in','on','for','using','with','based','system',
-    'management','application','app','project','platform','portal','tool','web','online']);
-  const keywords = title.trim().toLowerCase()
-    .split(/\s+/)
-    .map(w => w.replace(/[^a-z0-9]/g, ''))
-    .filter(w => w.length > 2 && !STOP.has(w));
-
-  if (keywords.length === 0) return res.status(200).json({ projects: [] });
-
-  // Build OR conditions — any keyword match is enough to surface a candidate
-  const conditions = keywords.map((_, i) => `p.title ILIKE $${i + 2}`).join(' OR ');
-  const params = [`%${college || ''}%`, ...keywords.map(k => `%${k}%`)];
-
-  try {
-    const { rows } = await db.query(
-      `SELECT p.id, p.title, p.status, p.created_at,
-              u.full_name as author_name, u.branch as author_branch, u.grad_year as author_grad_year
-       FROM projects p
-       JOIN users u ON p.lead_author_id = u.id
-       WHERE u.college_name ILIKE $1 AND (${conditions})
-         AND p.lead_author_id != $${params.length + 1}
-       ORDER BY p.created_at DESC
-       LIMIT 5`,
-      [...params, req.user.userId]
-    );
-    res.status(200).json({ projects: rows });
-  } catch (err) {
-    console.error('Similar projects error:', err);
-    res.status(200).json({ projects: [] }); // fail silently — never block submission
-  }
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 3. My Handovers (Dashboard)
-// ─────────────────────────────────────────────────────────────────────────────
-router.get('/me', requireAuth, async (req, res) => {
-  try {
-    const queryText = `
-      SELECT p.*, array_agg(DISTINCT ts.name) as tech_stacks
-      FROM projects p
-      JOIN project_members pm ON p.id = pm.project_id
-      LEFT JOIN tech_stacks ts ON p.id = ts.project_id
-      WHERE pm.user_id = $1
-      GROUP BY p.id
-      ORDER BY p.created_at DESC
-    `;
-    const { rows } = await db.query(queryText, [req.user.userId]);
-    res.status(200).json({ projects: rows });
-  } catch (err) {
-    console.error('My Handovers Error:', err);
-    res.status(500).json({ error: 'Failed to fetch your projects' });
-  }
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 3. Signed URL for a project document
-//    GET /api/projects/:id/doc
-//    Generates a fresh 60-minute signed URL so the raw storage path is never exposed.
+// 6. Signed URL for a project document  GET /api/projects/:id/doc
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/:id/doc', requireAuth, async (req, res) => {
   const projectId = parseInt(req.params.id, 10);
@@ -329,7 +351,7 @@ router.get('/:id/doc', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'No document attached to this project' });
     }
 
-    const storagePath = rows[0].doc_url; // e.g. "project-docs/42/uuid.pdf"
+    const storagePath = rows[0].doc_url;
 
     const { data, error } = await supabase.storage
       .from(BUCKET)
@@ -348,7 +370,7 @@ router.get('/:id/doc', requireAuth, async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 4. Add to Vault  (multipart/form-data — multer parses file + text fields)
+// 7. Add to Vault  POST /api/projects/
 // ─────────────────────────────────────────────────────────────────────────────
 router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
   const {
@@ -363,7 +385,6 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
     techStacksArr = techStacks ? JSON.parse(techStacks) : [];
     teamEmailsArr = teamEmails ? JSON.parse(teamEmails) : [];
   } catch {
-    // fallback: comma-separated plain strings (shouldn't happen with new frontend)
     techStacksArr = techStacks ? String(techStacks).split(',').map(t => t.trim()).filter(Boolean) : [];
     teamEmailsArr = teamEmails ? String(teamEmails).split(',').map(e => e.trim()).filter(Boolean) : [];
   }
@@ -375,7 +396,6 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
   try {
     await client.query('BEGIN');
 
-    // 1. Insert project row (doc_url populated after upload if file present)
     const insertProjectQuery = `
       INSERT INTO projects
       (title, description, core_problem, what_works, known_bugs, status, live_link, is_group_project, lead_author_id)
@@ -388,13 +408,13 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
     const { rows: projectRows } = await client.query(insertProjectQuery, projectValues);
     const projectId = projectRows[0].id;
 
-    // 2. Lead author → project_members
+    // Lead author → project_members
     await client.query(
       'INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)',
       [projectId, leadAuthorId]
     );
 
-    // 3. Group members
+    // Group members
     if (isGroup && Array.isArray(teamEmailsArr) && teamEmailsArr.length > 0) {
       for (const email of teamEmailsArr) {
         const { rows: userRows } = await client.query('SELECT id FROM users WHERE email = $1', [email]);
@@ -410,7 +430,7 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
       }
     }
 
-    // 4. Tech stacks
+    // Tech stacks
     if (Array.isArray(techStacksArr) && techStacksArr.length > 0) {
       for (const tech of techStacksArr) {
         if (tech.trim()) {
@@ -424,15 +444,13 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
 
     await client.query('COMMIT');
 
-    // 5. Upload document to Supabase Storage (outside transaction — storage is not transactional)
+    // Upload document to Supabase Storage (outside transaction — storage is not transactional)
     let docUrl = null;
     if (req.file) {
-      // Validate actual buffer MIME (prevents extension spoofing)
       const detected = await fileTypeFromBuffer(req.file.buffer);
       const mimeToCheck = detected ? detected.mime : req.file.mimetype;
 
       if (!ALLOWED_MIME.has(mimeToCheck)) {
-        // Project already committed — clean it up then reject
         await db.query('DELETE FROM projects WHERE id = $1', [projectId]);
         return res.status(400).json({ error: 'File type not allowed. Only PDF, PPT, PPTX, or Markdown.' });
       }
@@ -467,9 +485,8 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 5. Edit Project  PUT /api/projects/:id
-//    Only the lead author can edit. Updates title, description, status,
-//    liveLink, and tech stacks.
+// 8. Edit Project  PUT /api/projects/:id
+//    Only the lead author can edit.
 // ─────────────────────────────────────────────────────────────────────────────
 router.put('/:id', requireAuth, async (req, res) => {
   const projectId = parseInt(req.params.id, 10);
@@ -477,7 +494,6 @@ router.put('/:id', requireAuth, async (req, res) => {
 
   const { title, description, status, liveLink, techStacks } = req.body;
 
-  // Resolve tech stacks — may arrive as JSON string or plain array
   let techStacksArr = [];
   if (techStacks) {
     try {
@@ -489,7 +505,6 @@ router.put('/:id', requireAuth, async (req, res) => {
 
   const client = await db.pool.connect();
   try {
-    // Verify ownership — only lead author may edit
     const { rows: ownerRows } = await client.query(
       'SELECT lead_author_id FROM projects WHERE id = $1',
       [projectId]
@@ -501,7 +516,6 @@ router.put('/:id', requireAuth, async (req, res) => {
 
     await client.query('BEGIN');
 
-    // Build dynamic SET clause for only provided fields
     const updates = [];
     const values = [];
     let idx = 1;
@@ -518,7 +532,6 @@ router.put('/:id', requireAuth, async (req, res) => {
       );
     }
 
-    // Replace tech stacks if provided
     if (techStacks !== undefined) {
       await client.query('DELETE FROM tech_stacks WHERE project_id = $1', [projectId]);
       for (const tech of techStacksArr) {
@@ -537,6 +550,52 @@ router.put('/:id', requireAuth, async (req, res) => {
     await client.query('ROLLBACK');
     console.error('Edit Project Error:', err);
     res.status(500).json({ error: 'Failed to update project' });
+  } finally {
+    client.release();
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 9. Delete Project  DELETE /api/projects/:id
+//    Only the lead author can delete. Cleans up all related rows and
+//    the Supabase Storage document if one was attached.
+// ─────────────────────────────────────────────────────────────────────────────
+router.delete('/:id', requireAuth, async (req, res) => {
+  const projectId = parseInt(req.params.id, 10);
+  if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid project id' });
+
+  const client = await db.pool.connect();
+  try {
+    const { rows: ownerRows } = await client.query(
+      'SELECT lead_author_id, doc_url FROM projects WHERE id = $1',
+      [projectId]
+    );
+    if (ownerRows.length === 0) return res.status(404).json({ error: 'Project not found' });
+    if (ownerRows[0].lead_author_id !== req.user.userId) {
+      return res.status(403).json({ error: 'Only the lead author can delete this project' });
+    }
+
+    const docUrl = ownerRows[0].doc_url;
+
+    await client.query('BEGIN');
+    await client.query('DELETE FROM saved_projects WHERE project_id = $1', [projectId]);
+    await client.query('DELETE FROM tech_stacks WHERE project_id = $1', [projectId]);
+    await client.query('DELETE FROM project_members WHERE project_id = $1', [projectId]);
+    await client.query('DELETE FROM projects WHERE id = $1', [projectId]);
+    await client.query('COMMIT');
+
+    // Delete storage file best-effort — do not fail the response if this errors
+    if (docUrl) {
+      supabase.storage.from(BUCKET).remove([docUrl]).catch(err =>
+        console.error('Storage delete error (non-fatal):', err)
+      );
+    }
+
+    res.status(200).json({ message: 'Project deleted successfully' });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('Delete Project Error:', err);
+    res.status(500).json({ error: 'Failed to delete project' });
   } finally {
     client.release();
   }
