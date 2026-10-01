@@ -6,6 +6,111 @@ import { api } from '../utils/api';
 // Mobile regex — 10-digit Indian number with optional country code
 const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
 
+// ── Defined OUTSIDE LoginModal so React never remounts them on re-render ──────
+// If defined inside, every keystroke creates a new component type → unmount/remount → keyboard dismisses on mobile.
+
+const ModeSwitcher = ({ mode, accentColor, onSwitch }) => {
+  const btnClass = accentColor === 'blue'
+    ? 'text-blue-400 hover:underline font-medium'
+    : 'text-cyan-400 hover:underline font-medium';
+  return (
+    <div className="text-center text-sm text-gray-400 mt-2">
+      {mode === 'signup' ? (
+        <>Already have an account?{' '}
+          <button className={btnClass} onClick={() => onSwitch('login')}>Login here</button>
+        </>
+      ) : mode === 'login' ? (
+        <>New user?{' '}
+          <button className={btnClass} onClick={() => onSwitch('signup')}>Sign up here</button>
+        </>
+      ) : null}
+    </div>
+  );
+};
+
+const ForgotPasswordForm = ({
+  accentClass, error, loading, email, setEmail,
+  forgotOtpSent, forgotOtp, setForgotOtp,
+  newPassword, setNewPassword, forgotDone,
+  onSendOtp, onReset, onBackToLogin, inputClass,
+}) => {
+  if (forgotDone) {
+    return (
+      <div className="text-center space-y-3 py-4">
+        <CheckCircle size={36} className="text-emerald-400 mx-auto" />
+        <p className="text-emerald-400 font-semibold">Password reset successfully!</p>
+        <p className="text-gray-400 text-sm">You can now log in with your new password.</p>
+        <button className={`text-sm ${accentClass} hover:underline`} onClick={onBackToLogin}>
+          Go to Login →
+        </button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <p className="text-gray-400 text-xs mb-3">
+        Enter your registered email. We'll send a 6-digit OTP to reset your password.
+      </p>
+      {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded mb-3">{error}</p>}
+      <input
+        type="email"
+        placeholder="Your registered email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        className={inputClass}
+      />
+      {!forgotOtpSent ? (
+        <button
+          onClick={onSendOtp}
+          disabled={loading}
+          className={`w-full py-3 mt-3 rounded-lg font-semibold transition disabled:opacity-50 flex items-center justify-center gap-2 ${
+            accentClass.includes('blue')
+              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:opacity-90'
+              : 'bg-cyan-500 hover:bg-cyan-600'
+          }`}
+        >
+          <Send size={14} />
+          {loading ? 'Sending...' : 'Send Reset OTP'}
+        </button>
+      ) : (
+        <>
+          <input
+            type="text"
+            placeholder="Enter 6-digit OTP"
+            value={forgotOtp}
+            onChange={(e) => setForgotOtp(e.target.value)}
+            maxLength={6}
+            className={`${inputClass} mt-3`}
+          />
+          <input
+            type="password"
+            placeholder="New Password (min 6 chars)"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            className={`${inputClass} mt-3`}
+          />
+          <button
+            onClick={onReset}
+            disabled={loading}
+            className={`w-full py-3 mt-3 rounded-lg font-semibold transition disabled:opacity-50 ${
+              accentClass.includes('blue')
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:opacity-90'
+                : 'bg-gradient-to-r from-cyan-500 to-blue-500 hover:opacity-90'
+            }`}
+          >
+            {loading ? 'Resetting...' : 'Reset Password'}
+          </button>
+        </>
+      )}
+      <div className="text-center mt-3">
+        <button className={`text-sm ${accentClass} hover:underline`} onClick={onBackToLogin}>
+          ← Back to Login
+        </button>
+      </div>
+    </>
+  );
+};
+
 const LoginModal = ({ isOpen, onClose }) => {
   // step: 'choose' | 'student' | 'faculty'
   // mode: 'login' | 'signup' | 'forgot'
@@ -312,109 +417,6 @@ const LoginModal = ({ isOpen, onClose }) => {
 
   const inputClass = "w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition";
 
-  // ── Mode toggle pill ───────────────────────────────────
-  const ModeSwitcher = ({ accentColor = 'cyan' }) => {
-    const btnClass = accentColor === 'blue'
-      ? 'text-blue-400 hover:underline font-medium'
-      : 'text-cyan-400 hover:underline font-medium';
-    return (
-      <div className="text-center text-sm text-gray-400 mt-2">
-        {mode === 'signup' ? (
-          <>Already have an account?{' '}
-            <button className={btnClass} onClick={() => switchMode('login')}>
-              Login here
-            </button>
-          </>
-        ) : mode === 'login' ? (
-          <>New user?{' '}
-            <button className={btnClass} onClick={() => switchMode('signup')}>
-              Sign up here
-            </button>
-          </>
-        ) : null}
-      </div>
-    );
-  };
-
-  // ── Forgot Password UI (shared by student + faculty) ──
-  const ForgotPasswordForm = ({ accentClass }) => {
-    if (forgotDone) {
-      return (
-        <div className="text-center space-y-3 py-4">
-          <CheckCircle size={36} className="text-emerald-400 mx-auto" />
-          <p className="text-emerald-400 font-semibold">Password reset successfully!</p>
-          <p className="text-gray-400 text-sm">You can now log in with your new password.</p>
-          <button className={`text-sm ${accentClass} hover:underline`} onClick={() => switchMode('login')}>
-            Go to Login →
-          </button>
-        </div>
-      );
-    }
-    return (
-      <>
-        <p className="text-gray-400 text-xs mb-3">
-          Enter your registered email. We'll send a 6-digit OTP to reset your password.
-        </p>
-        {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded mb-3">{error}</p>}
-        <input
-          type="email"
-          placeholder="Your registered email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className={inputClass}
-        />
-        {!forgotOtpSent ? (
-          <button
-            onClick={handleForgotSendOtp}
-            disabled={loading}
-            className={`w-full py-3 mt-3 rounded-lg font-semibold transition disabled:opacity-50 flex items-center justify-center gap-2 ${
-              accentClass.includes('blue')
-                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:opacity-90'
-                : 'bg-cyan-500 hover:bg-cyan-600'
-            }`}
-          >
-            <Send size={14} />
-            {loading ? 'Sending...' : 'Send Reset OTP'}
-          </button>
-        ) : (
-          <>
-            <input
-              type="text"
-              placeholder="Enter 6-digit OTP"
-              value={forgotOtp}
-              onChange={(e) => setForgotOtp(e.target.value)}
-              maxLength={6}
-              className={`${inputClass} mt-3`}
-            />
-            <input
-              type="password"
-              placeholder="New Password (min 6 chars)"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className={`${inputClass} mt-3`}
-            />
-            <button
-              onClick={handleResetPassword}
-              disabled={loading}
-              className={`w-full py-3 mt-3 rounded-lg font-semibold transition disabled:opacity-50 ${
-                accentClass.includes('blue')
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:opacity-90'
-                  : 'bg-gradient-to-r from-cyan-500 to-blue-500 hover:opacity-90'
-              }`}
-            >
-              {loading ? 'Resetting...' : 'Reset Password'}
-            </button>
-          </>
-        )}
-        <div className="text-center mt-3">
-          <button className={`text-sm ${accentClass} hover:underline`} onClick={() => switchMode('login')}>
-            ← Back to Login
-          </button>
-        </div>
-      </>
-    );
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={handleClose}>
       <div className="glass bg-slate-900/90 w-full max-w-md rounded-2xl p-8 relative mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
@@ -446,7 +448,14 @@ const LoginModal = ({ isOpen, onClose }) => {
 
             {/* ── FORGOT PASSWORD mode ── */}
             {mode === 'forgot' && (
-              <ForgotPasswordForm accentClass="text-cyan-400" />
+              <ForgotPasswordForm
+                accentClass="text-cyan-400" error={error} loading={loading}
+                email={email} setEmail={setEmail}
+                forgotOtpSent={forgotOtpSent} forgotOtp={forgotOtp} setForgotOtp={setForgotOtp}
+                newPassword={newPassword} setNewPassword={setNewPassword} forgotDone={forgotDone}
+                onSendOtp={handleForgotSendOtp} onReset={handleResetPassword}
+                onBackToLogin={() => switchMode('login')} inputClass={inputClass}
+              />
             )}
 
             {/* ── LOGIN mode ── */}
@@ -470,7 +479,7 @@ const LoginModal = ({ isOpen, onClose }) => {
                 <button onClick={handleLogin} disabled={loading} className="w-full py-3 rounded-lg bg-cyan-500 hover:bg-cyan-600 font-semibold transition disabled:opacity-50">
                   {loading ? 'Logging in...' : 'Login'}
                 </button>
-                <ModeSwitcher accentColor="cyan" />
+                <ModeSwitcher mode={mode} accentColor="cyan" onSwitch={switchMode} />
               </>
             )}
 
@@ -521,7 +530,7 @@ const LoginModal = ({ isOpen, onClose }) => {
                     <button onClick={handleSendOtp} disabled={loading} className="w-full py-3 rounded-lg bg-cyan-500 hover:bg-cyan-600 font-semibold transition disabled:opacity-50">
                       {loading ? 'Checking...' : 'Send OTP'}
                     </button>
-                    <ModeSwitcher accentColor="cyan" />
+                    <ModeSwitcher mode={mode} accentColor="cyan" onSwitch={switchMode} />
                   </>
                 ) : !otpSent && showRequestForm ? null : (
                   <>
@@ -540,7 +549,7 @@ const LoginModal = ({ isOpen, onClose }) => {
                     <button onClick={handleRegister} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition disabled:opacity-50">
                       {loading ? 'Creating Account...' : 'Verify & Create Account'}
                     </button>
-                    <ModeSwitcher accentColor="cyan" />
+                    <ModeSwitcher mode={mode} accentColor="cyan" onSwitch={switchMode} />
                   </>
                 )}
               </>
@@ -558,7 +567,14 @@ const LoginModal = ({ isOpen, onClose }) => {
 
             {/* ── FORGOT PASSWORD mode ── */}
             {mode === 'forgot' && (
-              <ForgotPasswordForm accentClass="text-blue-400" />
+              <ForgotPasswordForm
+                accentClass="text-blue-400" error={error} loading={loading}
+                email={email} setEmail={setEmail}
+                forgotOtpSent={forgotOtpSent} forgotOtp={forgotOtp} setForgotOtp={setForgotOtp}
+                newPassword={newPassword} setNewPassword={setNewPassword} forgotDone={forgotDone}
+                onSendOtp={handleForgotSendOtp} onReset={handleResetPassword}
+                onBackToLogin={() => switchMode('login')} inputClass={inputClass}
+              />
             )}
 
             {/* ── LOGIN mode ── */}
@@ -582,7 +598,7 @@ const LoginModal = ({ isOpen, onClose }) => {
                 <button onClick={handleLogin} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">
                   {loading ? 'Logging in...' : 'Login'}
                 </button>
-                <ModeSwitcher accentColor="blue" />
+                <ModeSwitcher mode={mode} accentColor="blue" onSwitch={switchMode} />
               </>
             )}
 
@@ -663,7 +679,7 @@ const LoginModal = ({ isOpen, onClose }) => {
                         <button onClick={handleSendOtp} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">
                           {loading ? 'Checking...' : 'Verify Code & Send OTP'}
                         </button>
-                        <ModeSwitcher accentColor="blue" />
+                        <ModeSwitcher mode={mode} accentColor="blue" onSwitch={switchMode} />
                       </>
                     ) : (
                       <>
@@ -681,7 +697,7 @@ const LoginModal = ({ isOpen, onClose }) => {
                         <button onClick={handleRegister} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">
                           {loading ? 'Creating Account...' : 'Verify & Create Account'}
                         </button>
-                        <ModeSwitcher accentColor="blue" />
+                        <ModeSwitcher mode={mode} accentColor="blue" onSwitch={switchMode} />
                       </>
                     )}
                   </>
