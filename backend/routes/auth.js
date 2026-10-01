@@ -435,13 +435,18 @@ const normalizeDept = (department) => {
 };
 
 // Helper: derive a unique code from college name + normalized department + year
-// e.g. "JSSATE Noida" + "Information Technology" → "JSSATE-IT-2025"
+// Appends a 4-char random alphanumeric suffix so codes are unguessable.
+// e.g. "JSSATE Noida" + "Information Technology" → "JSSATE-IT-2026-K4X9"
 const deriveCode = (collegeName, department) => {
   const year = new Date().getFullYear();
   const collegeCode = (collegeName || '').trim().split(/\s+/)[0]
     .replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 6);
   const deptCode = normalizeDept(department);
-  return `${collegeCode}-${deptCode}-${year}`;
+  // 4-char random suffix from uppercase letters + digits (excludes 0/O/I/1 for readability)
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const suffix = Array.from(crypto.randomBytes(4))
+    .map(b => chars[b % chars.length]).join('');
+  return `${collegeCode}-${deptCode}-${year}-${suffix}`;
 };
 
 router.post('/request-faculty-code', async (req, res) => {

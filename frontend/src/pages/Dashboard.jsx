@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   User, Mail, Phone, GraduationCap, Building2, GitBranch,
   Calendar, FolderOpen, Bookmark, ChevronRight, ExternalLink,
-  Edit2, X, Send, CheckCircle, LogOut, Save, Plus, Trash2, BarChart3,
+  Edit2, X, Send, CheckCircle, LogOut, Save, Plus, Trash2, BarChart3, KeyRound,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';  // used for signed doc URL fetch
@@ -36,12 +36,22 @@ const Dashboard = () => {
   const [loadingSaved, setLoadingSaved] = useState(false);
 
   // Project edit modal state
-  const [editingProject, setEditingProject] = useState(null); // project object being edited
+  const [editingProject, setEditingProject] = useState(null);
   const [projEditLoading, setProjEditLoading] = useState(false);
   const [projEditError, setProjEditError] = useState('');
 
   // Profile edit modal state
   const [editField, setEditField] = useState(null); // 'mobile' | 'email' | null
+
+  // Change password state
+  const [showChangePwd, setShowChangePwd] = useState(false);
+  const [pwdOtp, setPwdOtp] = useState('');
+  const [pwdOtpSent, setPwdOtpSent] = useState(false);
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [pwdLoading, setPwdLoading] = useState(false);
+  const [pwdError, setPwdError] = useState('');
+  const [pwdSuccess, setPwdSuccess] = useState('');
   const [editValue, setEditValue] = useState('');
   const [editOtp, setEditOtp] = useState('');
   const [editOtpSent, setEditOtpSent] = useState(false);
@@ -79,10 +89,11 @@ const Dashboard = () => {
   };
 
   useEffect(() => {
-    if (activeTab === 'handovers' && handovers.length === 0) {
+    // Always re-fetch handovers when tab is visited — never use stale cache
+    if (activeTab === 'handovers') {
       refreshHandovers();
     }
-    if (activeTab === 'saved' && saved.length === 0) {
+    if (activeTab === 'saved') {
       setLoadingSaved(true);
       api.get('/api/users/saved')
         .then((d) => setSaved(d.projects || []))
@@ -111,6 +122,46 @@ const Dashboard = () => {
     ),
     { id: 'saved',      label: 'Saved Projects',          icon: Bookmark,    color: 'text-purple-400' },
   ];
+
+  // ── Change password handlers ─────────────────────────────────────────────────
+  const handleSendPwdOtp = async () => {
+    setPwdLoading(true); setPwdError('');
+    try {
+      const res = await fetch(`${BASE_URL}/api/auth/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: profile.email }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setPwdOtpSent(true);
+    } catch (err) { setPwdError(err.message || 'Failed to send OTP'); }
+    finally { setPwdLoading(false); }
+  };
+
+  const handleConfirmPwd = async () => {
+    if (!pwdOtp) { setPwdError('Enter the OTP sent to your email'); return; }
+    if (!newPwd || newPwd.length < 6) { setPwdError('Password must be at least 6 characters'); return; }
+    if (newPwd !== confirmPwd) { setPwdError('Passwords do not match'); return; }
+    setPwdLoading(true); setPwdError('');
+    try {
+      const res = await fetch(`${BASE_URL}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: profile.email, otp: pwdOtp, newPassword: newPwd }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setPwdSuccess('Password changed successfully!');
+      setTimeout(() => {
+        setShowChangePwd(false);
+        setPwdOtp(''); setPwdOtpSent(false);
+        setNewPwd(''); setConfirmPwd('');
+        setPwdSuccess(''); setPwdError('');
+      }, 1800);
+    } catch (err) { setPwdError(err.message || 'Failed to change password'); }
+    finally { setPwdLoading(false); }
+  };
 
   // ── Edit handlers ────────────────────────────────────────────────────────────
   const openEdit = (field) => {
@@ -285,6 +336,60 @@ const Dashboard = () => {
                     <InfoRow icon={Building2} label="Institution" value={profile?.college_name} />
                     <InfoRow icon={GitBranch} label="Department" value={profile?.branch} />
                   </>
+                )}
+              </div>
+
+              {/* ── Change Password card ── */}
+              <div className="glass rounded-2xl p-6">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <KeyRound size={15} className="text-gray-400" />
+                    <div>
+                      <p className="text-xs text-gray-500 mb-0.5">Password</p>
+                      <p className="text-sm font-medium text-white">••••••••</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => { setShowChangePwd(v => !v); setPwdError(''); setPwdOtpSent(false); setPwdOtp(''); setNewPwd(''); setConfirmPwd(''); setPwdSuccess(''); }}
+                    className="text-gray-500 hover:text-cyan-400 transition"
+                    title="Change password"
+                  >
+                    <Edit2 size={13} />
+                  </button>
+                </div>
+
+                {showChangePwd && (
+                  <div className="mt-4 space-y-3">
+                    {pwdSuccess ? (
+                      <div className="flex items-center gap-2 text-emerald-400 text-sm">
+                        <CheckCircle size={16} /> {pwdSuccess}
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-xs text-gray-400">An OTP will be sent to <span className="text-white">{profile?.email}</span> to verify this change.</p>
+                        {pwdError && <p className="text-red-400 text-xs bg-red-500/10 p-2 rounded">{pwdError}</p>}
+                        {!pwdOtpSent ? (
+                          <button onClick={handleSendPwdOtp} disabled={pwdLoading}
+                            className="w-full py-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-600 font-semibold text-sm transition disabled:opacity-50 flex items-center justify-center gap-2">
+                            <Send size={13} /> {pwdLoading ? 'Sending OTP...' : 'Send OTP to Email'}
+                          </button>
+                        ) : (
+                          <>
+                            <input type="text" placeholder="Enter 6-digit OTP" value={pwdOtp} onChange={(e) => setPwdOtp(e.target.value)} maxLength={6}
+                              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-sm" />
+                            <input type="password" placeholder="New Password (min 6 chars)" value={newPwd} onChange={(e) => setNewPwd(e.target.value)}
+                              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-sm" />
+                            <input type="password" placeholder="Confirm New Password" value={confirmPwd} onChange={(e) => setConfirmPwd(e.target.value)}
+                              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-sm" />
+                            <button onClick={handleConfirmPwd} disabled={pwdLoading}
+                              className="w-full py-2.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold text-sm hover:opacity-90 transition disabled:opacity-50">
+                              {pwdLoading ? 'Changing...' : 'Change Password'}
+                            </button>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -487,55 +592,61 @@ const EmptyState = ({ icon: Icon, color, title, subtitle, ctaLabel, ctaHref }) =
 
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 
-const ProjectCard = ({ project: p, onEdit }) => (
-  <div className="glass rounded-xl p-5">
-    <div className="flex justify-between items-start gap-2">
-      <h4 className="font-semibold text-base leading-tight flex-1">{p.title}</h4>
-      <div className="flex items-center gap-2 flex-shrink-0">
-        {p.status && (
-          <span className="text-xs px-2 py-1 rounded-full bg-slate-700 text-gray-300">{p.status}</span>
-        )}
-        {onEdit && (
-          <button
-            onClick={onEdit}
-            title="Edit project"
-            className="text-gray-500 hover:text-cyan-400 transition p-1 rounded-lg hover:bg-slate-700/50"
-          >
-            <Edit2 size={13} />
-          </button>
-        )}
+const ProjectCard = ({ project: p, onEdit }) => {
+  const nav = useNavigate();
+  return (
+    <div
+      onClick={() => nav(`/project/${p.id}`)}
+      className="glass rounded-xl p-5 cursor-pointer hover:border-cyan-500/40 transition group"
+    >
+      <div className="flex justify-between items-start gap-2">
+        <h4 className="font-semibold text-base leading-tight flex-1 group-hover:text-cyan-300 transition">{p.title}</h4>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {p.status && (
+            <span className="text-xs px-2 py-1 rounded-full bg-slate-700 text-gray-300">{p.status}</span>
+          )}
+          {onEdit && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onEdit(); }}
+              title="Edit project"
+              className="text-gray-500 hover:text-cyan-400 transition p-1 rounded-lg hover:bg-slate-700/50"
+            >
+              <Edit2 size={13} />
+            </button>
+          )}
+        </div>
       </div>
+      <p className="text-sm text-gray-400 mt-1 line-clamp-2">{p.description}</p>
+      <div className="flex flex-wrap gap-2 mt-3">
+        {p.tech_stacks && p.tech_stacks.filter(Boolean).slice(0, 4).map((t) => (
+          <span key={t} className="bg-slate-700 px-2 py-1 rounded text-xs">{t}</span>
+        ))}
+      </div>
+      {p.live_link && (
+        <a href={p.live_link} target="_blank" rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          className="mt-2 flex items-center space-x-1 text-xs text-cyan-400 hover:underline">
+          <ExternalLink size={11} /><span>View</span>
+        </a>
+      )}
+      {p.doc_url && (
+        <a href="#" className="mt-1 flex items-center space-x-1 text-xs text-blue-400 hover:underline"
+          onClick={async (e) => {
+            e.preventDefault(); e.stopPropagation();
+            const token = localStorage.getItem('token');
+            const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            const { url } = await res.json();
+            if (url) window.open(url, '_blank');
+          }}
+        >
+          <span>📄</span><span>View Report</span>
+        </a>
+      )}
     </div>
-    <p className="text-sm text-gray-400 mt-1 line-clamp-2">{p.description}</p>
-    <div className="flex flex-wrap gap-2 mt-3">
-      {p.tech_stacks && p.tech_stacks.filter(Boolean).slice(0, 4).map((t) => (
-        <span key={t} className="bg-slate-700 px-2 py-1 rounded text-xs">{t}</span>
-      ))}
-    </div>
-    {p.live_link && (
-      <a href={p.live_link} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center space-x-1 text-xs text-cyan-400 hover:underline">
-        <ExternalLink size={11} /><span>View</span>
-      </a>
-    )}
-    {p.doc_url && (
-      <a
-        href="#"
-        className="mt-1 flex items-center space-x-1 text-xs text-blue-400 hover:underline"
-        onClick={async (e) => {
-          e.preventDefault();
-          const token = localStorage.getItem('token');
-          const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          const { url } = await res.json();
-          if (url) window.open(url, '_blank');
-        }}
-      >
-        <span>📄</span><span>View Report</span>
-      </a>
-    )}
-  </div>
-);
+  );
+};
 
 // ── Project Edit Modal ────────────────────────────────────────────────────────
 const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }) => {

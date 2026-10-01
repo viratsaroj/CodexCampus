@@ -57,6 +57,16 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Department Code Limiter: 5 attempts per hour per IP
+// Prevents brute-force guessing of department codes
+const codeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'Too many code validation attempts. Please try again after an hour.',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // Basic Health Check Route
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok', message: 'CodexCampus API is running securely.' });
@@ -79,6 +89,8 @@ const projectRoutes = require('./routes/projects');
 const userRoutes = require('./routes/users');
 
 app.use('/api/auth', authLimiter, authRoutes);
+// Extra tight limit specifically on send-otp when used for dept code validation
+app.use('/api/auth/send-otp', codeLimiter);
 app.use('/api/projects', projectRoutes);
 app.use('/api/users', userRoutes);
 
