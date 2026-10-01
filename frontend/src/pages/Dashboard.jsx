@@ -461,7 +461,7 @@ const Dashboard = () => {
           )}
 
           {/* ── Saved Projects ── */}
-          {activeTab === 'saved' && !isFaculty && (
+          {activeTab === 'saved' && (
             <div className="space-y-6">
               <h3 className="text-xl font-bold">Saved Projects</h3>
               {loadingSaved && <ProjectSkeleton />}
