@@ -62,6 +62,17 @@ app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok', message: 'CodexCampus API is running securely.' });
 });
 
+// DB Keep-Alive ping — public, no auth, used by UptimeRobot to prevent Supabase pause
+const db = require('./db');
+app.get('/api/ping', async (req, res) => {
+  try {
+    await db.query('SELECT 1');
+    res.status(200).json({ db: 'ok' });
+  } catch {
+    res.status(200).json({ db: 'unreachable' });
+  }
+});
+
 // Routes
 const authRoutes = require('./routes/auth');
 const projectRoutes = require('./routes/projects');
