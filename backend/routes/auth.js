@@ -342,17 +342,89 @@ router.post('/request-college', async (req, res) => {
 //     with a one-click "Issue Department Code" button.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Helper: derive a code from college name + department + year
-// e.g. "JSSATE Noida" + "Information Technology" + 2025 → "JSS-IT-2025"
+// ── Department normalization map ──────────────────────────────────────────────
+// Maps every known alias → canonical abbreviation used in the unique_code.
+// Add more rows here as new departments appear.
+const DEPT_ALIASES = {
+  // Information Technology
+  'information technology': 'IT',
+  'info technology': 'IT',
+  'info tech': 'IT',
+  'infotech': 'IT',
+  'it': 'IT',
+
+  // Computer Science
+  'computer science': 'CS',
+  'computer science and engineering': 'CSE',
+  'computer science & engineering': 'CSE',
+  'computer science engineering': 'CSE',
+  'cse': 'CSE',
+  'cs': 'CS',
+
+  // Electronics & Communication
+  'electronics and communication engineering': 'ECE',
+  'electronics & communication engineering': 'ECE',
+  'electronics and communication': 'ECE',
+  'electronics & communication': 'ECE',
+  'ece': 'ECE',
+
+  // Electrical Engineering
+  'electrical engineering': 'EE',
+  'electrical and electronics engineering': 'EEE',
+  'electrical & electronics engineering': 'EEE',
+  'eee': 'EEE',
+  'ee': 'EE',
+
+  // Mechanical Engineering
+  'mechanical engineering': 'ME',
+  'me': 'ME',
+
+  // Civil Engineering
+  'civil engineering': 'CE',
+  'ce': 'CE',
+
+  // Artificial Intelligence & Machine Learning
+  'artificial intelligence and machine learning': 'AIML',
+  'artificial intelligence & machine learning': 'AIML',
+  'ai and ml': 'AIML',
+  'ai & ml': 'AIML',
+  'aiml': 'AIML',
+  'ai/ml': 'AIML',
+
+  // Data Science
+  'data science': 'DS',
+  'ds': 'DS',
+
+  // Master of Computer Applications
+  'master of computer applications': 'MCA',
+  'mca': 'MCA',
+
+  // Master of Business Administration
+  'master of business administration': 'MBA',
+  'mba': 'MBA',
+
+  // Bachelor of Business Administration
+  'bachelor of business administration': 'BBA',
+  'bba': 'BBA',
+};
+
+// Returns the canonical department abbreviation, or derives one from initials
+const normalizeDept = (department) => {
+  const key = (department || '').trim().toLowerCase();
+  if (DEPT_ALIASES[key]) return DEPT_ALIASES[key];
+  // Fallback: take initials of each word, uppercase, max 4 chars
+  return key.split(/\s+/)
+    .map(w => w.replace(/[^a-z]/g, '')[0] || '')
+    .join('').toUpperCase().slice(0, 4) || 'DEPT';
+};
+
+// Helper: derive a unique code from college name + normalized department + year
+// e.g. "JSSATE Noida" + "Information Technology" → "JSSATE-IT-2025"
 const deriveCode = (collegeName, department) => {
   const year = new Date().getFullYear();
-  // Take first word of college name, strip non-alpha, uppercase, max 6 chars
   const collegeCode = (collegeName || '').trim().split(/\s+/)[0]
     .replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 6);
-  // Take initials of each word in department, max 4 chars
-  const deptCode = (department || '').trim().split(/\s+/)
-    .map(w => w.replace(/[^a-zA-Z]/g, '')[0] || '')
-    .join('').toUpperCase().slice(0, 4);
+  const deptCode = normalizeDept(department);
   return `${collegeCode}-${deptCode}-${year}`;
 };
 
@@ -377,17 +449,42 @@ router.post('/request-faculty-code', async (req, res) => {
   }
 
   try {
-    // Check for an already-pending request from this email
-    const { rows: dupRows } = await db.query(
-      `SELECT id, status FROM faculty_requests WHERE faculty_email = $1 ORDER BY created_at DESC LIMIT 1`,
-      [lowerEmail]
+    // Derive normalized code for this college + department
+    const previewCode = deriveCode(collegeName, department);
+
+    // ── Check 1: Code already issued for this domain + department ────────────
+    // If institutions already has this unique_code → the department is live.
+    // Tell the requester to get the code from their colleague instead of re-requesting.
+    const { rows: existingInst } = await db.query(
+      `SELECT unique_code FROM institutions WHERE unique_code = $1`,
+      [previewCode]
     );
-    if (dupRows.length > 0 && dupRows[0].status === 'pending') {
-      return res.status(400).json({ error: 'You already have a pending request. We will email you your code once issued.' });
+    if (existingInst.length > 0) {
+      return res.status(400).json({
+        error: `A department code already exists for this department at your college. Contact your department to get the code — do not request again.`,
+        code: previewCode, // returned so frontend can optionally display it
+      });
     }
 
-    // Auto-derive the code (admin sees it in the email; clicking the button locks it in)
-    const previewCode = deriveCode(collegeName, department);
+    // ── Check 2: Pending request already exists for this same code ──────────
+    const { rows: pendingRows } = await db.query(
+      `SELECT id, status FROM faculty_requests WHERE generated_code = $1 AND status = 'pending'`,
+      [previewCode]
+    );
+    if (pendingRows.length > 0) {
+      return res.status(400).json({
+        error: `A request for this department is already under review. You will receive the code by email once approved.`,
+      });
+    }
+
+    // ── Check 3: This exact email already has a pending request ─────────────
+    const { rows: emailRows } = await db.query(
+      `SELECT id FROM faculty_requests WHERE faculty_email = $1 AND status = 'pending'`,
+      [lowerEmail]
+    );
+    if (emailRows.length > 0) {
+      return res.status(400).json({ error: 'You already have a pending request. We will email you your code once issued.' });
+    }
 
     // Generate secure one-time issue token
     const issueToken = crypto.randomBytes(32).toString('hex');
@@ -396,14 +493,15 @@ router.post('/request-faculty-code', async (req, res) => {
       `INSERT INTO faculty_requests
          (faculty_name, faculty_email, college_name, department, domain, message, issue_token, generated_code)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [facultyName, lowerEmail, collegeName, department, domain, message || null, issueToken, previewCode]
+      [facultyName, lowerEmail, collegeName, normalizeDept(department), domain, message || null, issueToken, previewCode]
     );
 
     const backendUrl = process.env.BACKEND_URL || 'http://localhost:5000';
     const issueUrl = `${backendUrl}/api/auth/issue-faculty-code?token=${issueToken}`;
 
     await sendFacultyCodeRequestNotification({
-      facultyName, facultyEmail: lowerEmail, collegeName, department, domain,
+      facultyName, facultyEmail: lowerEmail, collegeName,
+      department: normalizeDept(department), domain,
       message: message || null, issueUrl, previewCode,
     });
 
