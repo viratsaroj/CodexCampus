@@ -469,31 +469,32 @@ router.post('/request-faculty-code', async (req, res) => {
   }
 
   try {
-    // Derive normalized code for this college + department
-    const previewCode = deriveCode(collegeName, department);
+    const normalizedDept = normalizeDept(department);
 
     // ── Check 1: Code already issued for this domain + department ────────────
-    // If institutions already has this unique_code → the department is live.
-    // Tell the requester to get the code from their colleague instead of re-requesting.
+    // Match by email domain AND normalized department so any alias
+    // ("Electronics and Electrical Engineering" → "ECE") maps to the same row.
     const { rows: existingInst } = await db.query(
-      `SELECT unique_code FROM institutions WHERE unique_code = $1`,
-      [previewCode]
+      `SELECT unique_code FROM institutions
+       WHERE domain_regex = $1 AND unique_code LIKE $2`,
+      [domain, `%-${normalizedDept}-%`]
     );
     if (existingInst.length > 0) {
-      return res.status(400).json({
-        error: `A department code already exists for this department at your college. Contact your department to get the code — do not request again.`,
-        code: previewCode, // returned so frontend can optionally display it
+      return res.status(409).json({
+        error: `A department code already exists for ${normalizedDept} at your college. Contact your department to get the code — do not request again.`,
+        code: existingInst[0].unique_code,
       });
     }
 
-    // ── Check 2: Pending request already exists for this same code ──────────
+    // ── Check 2: Pending request already exists for this domain + department ─
     const { rows: pendingRows } = await db.query(
-      `SELECT id, status FROM faculty_requests WHERE generated_code = $1 AND status = 'pending'`,
-      [previewCode]
+      `SELECT id FROM faculty_requests
+       WHERE domain = $1 AND department = $2 AND status = 'pending'`,
+      [domain, normalizedDept]
     );
     if (pendingRows.length > 0) {
       return res.status(400).json({
-        error: `A request for this department is already under review. You will receive the code by email once approved.`,
+        error: `A request for ${normalizedDept} at your college is already under review. You will receive the code by email once approved.`,
       });
     }
 
@@ -506,14 +507,15 @@ router.post('/request-faculty-code', async (req, res) => {
       return res.status(400).json({ error: 'You already have a pending request. We will email you your code once issued.' });
     }
 
-    // Generate secure one-time issue token
+    // Generate fresh code and secure one-time issue token only after all checks pass
+    const previewCode = deriveCode(collegeName, department);
     const issueToken = crypto.randomBytes(32).toString('hex');
 
     await db.query(
       `INSERT INTO faculty_requests
          (faculty_name, faculty_email, college_name, department, domain, message, issue_token, generated_code)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [facultyName, lowerEmail, collegeName, normalizeDept(department), domain, message || null, issueToken, previewCode]
+      [facultyName, lowerEmail, collegeName, normalizedDept, domain, message || null, issueToken, previewCode]
     );
 
     const backendUrl = process.env.BACKEND_URL || 'http://localhost:5000';
@@ -521,7 +523,7 @@ router.post('/request-faculty-code', async (req, res) => {
 
     await sendFacultyCodeRequestNotification({
       facultyName, facultyEmail: lowerEmail, collegeName,
-      department: normalizeDept(department), domain,
+      department: normalizedDept, domain,
       message: message || null, issueUrl, previewCode,
     });
 
