@@ -105,7 +105,105 @@ router.get('/', requireAuth, async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. Get Single Project by ID
+// 2. Faculty Department Projects  GET /api/projects/department
+//    Returns all projects from the faculty's college + department.
+//    Supports: search, status, tech, gradYear filters + stats summary.
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/department', requireAuth, async (req, res) => {
+  if (req.user.role !== 'faculty') {
+    return res.status(403).json({ error: 'Only faculty can access department projects' });
+  }
+
+  const { search, status, tech, gradYear } = req.query;
+
+  try {
+    // Get faculty profile to know their college + department
+    const { rows: facultyRows } = await db.query(
+      'SELECT college_name, branch, department_code FROM users WHERE id = $1',
+      [req.user.userId]
+    );
+    if (!facultyRows.length) return res.status(404).json({ error: 'Faculty profile not found' });
+
+    const { college_name, branch } = facultyRows[0];
+    if (!college_name) return res.status(400).json({ error: 'No college associated with your account' });
+
+    let queryText = `
+      SELECT p.id, p.title, p.description, p.core_problem, p.what_works, p.known_bugs,
+             p.status, p.is_group_project, p.live_link, p.doc_url, p.created_at,
+             u.full_name as author_name, u.email as author_email,
+             u.branch as author_branch, u.grad_year as author_grad_year,
+             u.college_name,
+             array_agg(DISTINCT ts.name) as tech_stacks
+      FROM projects p
+      JOIN users u ON p.lead_author_id = u.id
+      LEFT JOIN tech_stacks ts ON p.id = ts.project_id
+      WHERE u.college_name ILIKE $1
+    `;
+    const params = [`%${college_name}%`];
+    let idx = 2;
+
+    // Filter by branch only if faculty has one set
+    if (branch) {
+      queryText += ` AND u.branch ILIKE $${idx++}`;
+      params.push(`%${branch}%`);
+    }
+    if (search) {
+      queryText += ` AND (p.title ILIKE $${idx} OR p.description ILIKE $${idx})`;
+      params.push(`%${search}%`);
+      idx++;
+    }
+    if (status) {
+      queryText += ` AND p.status = $${idx++}`;
+      params.push(status);
+    }
+    if (gradYear) {
+      const yr = parseInt(gradYear, 10);
+      if (!isNaN(yr)) { queryText += ` AND u.grad_year = $${idx++}`; params.push(yr); }
+    }
+
+    queryText += ` GROUP BY p.id, u.full_name, u.email, u.branch, u.grad_year, u.college_name ORDER BY p.created_at DESC`;
+
+    const { rows } = await db.query(queryText, params);
+
+    // Client-side tech filter (same pattern as explore vault)
+    let projects = rows;
+    if (tech) {
+      const t = tech.toLowerCase();
+      projects = rows.filter(r => r.tech_stacks && r.tech_stacks.some(x => x && x.toLowerCase() === t));
+    }
+
+    // ── Stats summary ─────────────────────────────────────────────────────────
+    const total = projects.length;
+    const byStatus = projects.reduce((acc, p) => {
+      const s = p.status || 'Unknown';
+      acc[s] = (acc[s] || 0) + 1;
+      return acc;
+    }, {});
+    const techCount = {};
+    projects.forEach(p => (p.tech_stacks || []).filter(Boolean).forEach(t => {
+      techCount[t] = (techCount[t] || 0) + 1;
+    }));
+    const topTechs = Object.entries(techCount).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => ({ name, count }));
+    const byYear = projects.reduce((acc, p) => {
+      const y = p.author_grad_year || 'Unknown';
+      acc[y] = (acc[y] || 0) + 1;
+      return acc;
+    }, {});
+
+    res.status(200).json({
+      projects,
+      stats: { total, byStatus, topTechs, byYear },
+      department: branch || 'All Departments',
+      college: college_name,
+    });
+  } catch (err) {
+    console.error('Department projects error:', err);
+    res.status(500).json({ error: 'Failed to fetch department projects' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 3. Get Single Project by ID
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/:id', requireAuth, async (req, res) => {
   const projectId = parseInt(req.params.id, 10);

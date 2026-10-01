@@ -3,10 +3,11 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   User, Mail, Phone, GraduationCap, Building2, GitBranch,
   Calendar, FolderOpen, Bookmark, ChevronRight, ExternalLink,
-  Edit2, X, Send, CheckCircle, LogOut, Save, Plus, Trash2,
+  Edit2, X, Send, CheckCircle, LogOut, Save, Plus, Trash2, BarChart3,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';  // used for signed doc URL fetch
+import FacultyDashboard from './FacultyDashboard';
 
 // ── Mobile regex (matches backend) ────────────────────────────────────────────
 const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
@@ -100,10 +101,15 @@ const Dashboard = () => {
     ? displayName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
     : '?';
 
+  const isFaculty = profile?.role === 'faculty';
+
   const tabs = [
-    { id: 'profile', label: 'Profile Overview', icon: User, color: 'text-cyan-400' },
-    { id: 'handovers', label: 'Handed Over Projects', icon: FolderOpen, color: 'text-blue-400' },
-    { id: 'saved', label: 'Saved Projects', icon: Bookmark, color: 'text-purple-400' },
+    { id: 'profile',    label: 'Profile Overview',       icon: User,        color: 'text-cyan-400'   },
+    ...(isFaculty
+      ? [{ id: 'department', label: 'Department Projects', icon: BarChart3, color: 'text-indigo-400' }]
+      : [{ id: 'handovers',  label: 'Handed Over Projects', icon: FolderOpen, color: 'text-blue-400' }]
+    ),
+    { id: 'saved',      label: 'Saved Projects',          icon: Bookmark,    color: 'text-purple-400' },
   ];
 
   // ── Edit handlers ────────────────────────────────────────────────────────────
@@ -285,8 +291,13 @@ const Dashboard = () => {
             </div>
           )}
 
-          {/* ── Handed Over Projects ── */}
-          {activeTab === 'handovers' && (
+          {/* ── Department Projects (faculty only) ── */}
+          {activeTab === 'department' && isFaculty && (
+            <FacultyDashboard profile={profile} />
+          )}
+
+          {/* ── Handed Over Projects (student only) ── */}
+          {activeTab === 'handovers' && !isFaculty && (
             <div className="space-y-6">
               <h3 className="text-xl font-bold">Handed Over Projects</h3>
               {loadingHandovers && <ProjectSkeleton />}
@@ -325,7 +336,7 @@ const Dashboard = () => {
           )}
 
           {/* ── Saved Projects ── */}
-          {activeTab === 'saved' && (
+          {activeTab === 'saved' && !isFaculty && (
             <div className="space-y-6">
               <h3 className="text-xl font-bold">Saved Projects</h3>
               {loadingSaved && <ProjectSkeleton />}
