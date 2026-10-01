@@ -105,7 +105,36 @@ router.get('/', requireAuth, async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. My Handovers (Dashboard)
+// 2. Get Single Project by ID
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/:id', requireAuth, async (req, res) => {
+  const projectId = parseInt(req.params.id, 10);
+  if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid project id' });
+
+  try {
+    const { rows } = await db.query(
+      `SELECT p.id, p.title, p.description, p.core_problem, p.what_works, p.known_bugs,
+              p.status, p.is_group_project, p.live_link, p.doc_url, p.created_at,
+              u.full_name as author_name, u.college_name, u.branch as author_branch,
+              u.grad_year as author_grad_year,
+              array_agg(DISTINCT ts.name) as tech_stacks
+       FROM projects p
+       JOIN users u ON p.lead_author_id = u.id
+       LEFT JOIN tech_stacks ts ON p.id = ts.project_id
+       WHERE p.id = $1
+       GROUP BY p.id, u.full_name, u.college_name, u.branch, u.grad_year`,
+      [projectId]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: 'Project not found' });
+    res.status(200).json({ project: rows[0] });
+  } catch (err) {
+    console.error('Get project error:', err);
+    res.status(500).json({ error: 'Failed to fetch project' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 3. My Handovers (Dashboard)
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/me', requireAuth, async (req, res) => {
   try {
@@ -273,6 +302,82 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
     await client.query('ROLLBACK');
     console.error('Add Project Error:', err);
     res.status(500).json({ error: 'Failed to add project' });
+  } finally {
+    client.release();
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 5. Edit Project  PUT /api/projects/:id
+//    Only the lead author can edit. Updates title, description, status,
+//    liveLink, and tech stacks.
+// ─────────────────────────────────────────────────────────────────────────────
+router.put('/:id', requireAuth, async (req, res) => {
+  const projectId = parseInt(req.params.id, 10);
+  if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid project id' });
+
+  const { title, description, status, liveLink, techStacks } = req.body;
+
+  // Resolve tech stacks — may arrive as JSON string or plain array
+  let techStacksArr = [];
+  if (techStacks) {
+    try {
+      techStacksArr = typeof techStacks === 'string' ? JSON.parse(techStacks) : techStacks;
+    } catch {
+      techStacksArr = String(techStacks).split(',').map(t => t.trim()).filter(Boolean);
+    }
+  }
+
+  const client = await db.pool.connect();
+  try {
+    // Verify ownership — only lead author may edit
+    const { rows: ownerRows } = await client.query(
+      'SELECT lead_author_id FROM projects WHERE id = $1',
+      [projectId]
+    );
+    if (ownerRows.length === 0) return res.status(404).json({ error: 'Project not found' });
+    if (ownerRows[0].lead_author_id !== req.user.userId) {
+      return res.status(403).json({ error: 'Only the lead author can edit this project' });
+    }
+
+    await client.query('BEGIN');
+
+    // Build dynamic SET clause for only provided fields
+    const updates = [];
+    const values = [];
+    let idx = 1;
+    if (title !== undefined)       { updates.push(`title = $${idx++}`);       values.push(title); }
+    if (description !== undefined) { updates.push(`description = $${idx++}`); values.push(description); }
+    if (status !== undefined)      { updates.push(`status = $${idx++}`);      values.push(status); }
+    if (liveLink !== undefined)    { updates.push(`live_link = $${idx++}`);   values.push(liveLink || null); }
+
+    if (updates.length > 0) {
+      values.push(projectId);
+      await client.query(
+        `UPDATE projects SET ${updates.join(', ')} WHERE id = $${idx}`,
+        values
+      );
+    }
+
+    // Replace tech stacks if provided
+    if (techStacks !== undefined) {
+      await client.query('DELETE FROM tech_stacks WHERE project_id = $1', [projectId]);
+      for (const tech of techStacksArr) {
+        if (tech.trim()) {
+          await client.query(
+            'INSERT INTO tech_stacks (name, project_id) VALUES ($1, $2)',
+            [tech.trim(), projectId]
+          );
+        }
+      }
+    }
+
+    await client.query('COMMIT');
+    res.status(200).json({ message: 'Project updated successfully' });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('Edit Project Error:', err);
+    res.status(500).json({ error: 'Failed to update project' });
   } finally {
     client.release();
   }

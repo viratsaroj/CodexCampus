@@ -5,6 +5,7 @@ import Home from './pages/Home';
 import ExploreVault from './pages/ExploreVault';
 import Dashboard from './pages/Dashboard';
 import AddToVault from './pages/AddToVault';
+import ProjectDetail from './pages/ProjectDetail';
 import ProtectedRoute from './components/ProtectedRoute';
 import Footer from './components/Footer';
 import LoginModal from './components/LoginModal';
@@ -43,6 +44,7 @@ function App() {
             {/* Protected Routes */}
             <Route element={<ProtectedRoute />}>
               <Route path="/explore" element={<ExploreVault />} />
+              <Route path="/project/:id" element={<ProjectDetail />} />
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/add-to-vault" element={<AddToVault />} />
             </Route>

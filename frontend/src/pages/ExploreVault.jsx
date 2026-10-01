@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, ChevronDown, ChevronUp } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
@@ -10,6 +11,8 @@ const CURRENT_YEAR = new Date().getFullYear();
 const GRAD_YEAR_OPTIONS = Array.from({ length: 4 }, (_, i) => CURRENT_YEAR + 1 + i); // 2026–2029
 
 const ExploreVault = () => {
+  const navigate = useNavigate();
+
   // Get user's college for college-specific empty state message
   const userCollege = (() => {
     try {
@@ -345,11 +348,15 @@ const ExploreVault = () => {
           {!loading && !error && projects.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               {projects.map((p) => (
-                <div key={p.id} className="glass p-6 rounded-xl hover:border-cyan-500/50 transition group relative flex flex-col">
+                <div
+                  key={p.id}
+                  onClick={() => navigate(`/project/${p.id}`)}
+                  className="glass p-6 rounded-xl hover:border-cyan-500/50 transition group relative flex flex-col cursor-pointer"
+                >
                   <div className="flex justify-between items-start mb-1">
                     <h3 className="text-base font-bold group-hover:text-cyan-300 transition leading-tight pr-8">{p.title}</h3>
                     <button
-                      onClick={() => toggleSave(p.id)}
+                      onClick={(e) => { e.stopPropagation(); toggleSave(p.id); }}
                       className="absolute top-4 right-4 text-gray-500 hover:text-cyan-400 transition"
                       title={savedIds.has(p.id) ? 'Unsave' : 'Save project'}
                     >
@@ -372,7 +379,13 @@ const ExploreVault = () => {
                     )}
                   </div>
                   {p.live_link && (
-                    <a href={p.live_link} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center space-x-1 text-xs text-cyan-400 hover:underline">
+                    <a
+                      href={p.live_link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-3 flex items-center space-x-1 text-xs text-cyan-400 hover:underline"
+                    >
                       <ExternalLink size={12} /><span>View Project</span>
                     </a>
                   )}
@@ -382,6 +395,7 @@ const ExploreVault = () => {
                       className="mt-1 flex items-center space-x-1 text-xs text-blue-400 hover:underline"
                       onClick={async (e) => {
                         e.preventDefault();
+                        e.stopPropagation();
                         const token = localStorage.getItem('token');
                         const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
                           headers: { Authorization: `Bearer ${token}` },
@@ -393,6 +407,10 @@ const ExploreVault = () => {
                       <span>📄</span><span>View Report</span>
                     </a>
                   )}
+                  {/* Click hint */}
+                  <p className="mt-3 text-xs text-gray-600 group-hover:text-gray-500 transition">
+                    Click to view full details →
+                  </p>
                 </div>
               ))}
             </div>

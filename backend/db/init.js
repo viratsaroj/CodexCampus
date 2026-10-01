@@ -81,6 +81,20 @@ const createTables = async () => {
         approval_token VARCHAR(100) UNIQUE NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+
+      CREATE TABLE IF NOT EXISTS faculty_requests (
+        id SERIAL PRIMARY KEY,
+        faculty_name  VARCHAR(255) NOT NULL,
+        faculty_email VARCHAR(255) NOT NULL,
+        college_name  VARCHAR(255) NOT NULL,
+        department    VARCHAR(255) NOT NULL,
+        domain        VARCHAR(255) NOT NULL,
+        message       TEXT,
+        status        VARCHAR(20) DEFAULT 'pending',
+        issue_token   VARCHAR(100) UNIQUE NOT NULL,
+        generated_code VARCHAR(100),
+        created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
     `);
 
     // Indexes for query performance
@@ -95,6 +109,8 @@ const createTables = async () => {
       CREATE INDEX IF NOT EXISTS idx_college_requests_token ON college_requests(approval_token);
       CREATE INDEX IF NOT EXISTS idx_college_requests_domain ON college_requests(domain);
       CREATE INDEX IF NOT EXISTS idx_college_requests_status ON college_requests(status);
+      CREATE INDEX IF NOT EXISTS idx_faculty_requests_token ON faculty_requests(issue_token);
+      CREATE INDEX IF NOT EXISTS idx_faculty_requests_email ON faculty_requests(faculty_email);
     `);
 
     await client.query('COMMIT');

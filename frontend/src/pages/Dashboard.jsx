@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   User, Mail, Phone, GraduationCap, Building2, GitBranch,
   Calendar, FolderOpen, Bookmark, ChevronRight, ExternalLink,
-  Edit2, X, Send, CheckCircle, LogOut,
+  Edit2, X, Send, CheckCircle, LogOut, Save, Plus, Trash2,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';  // used for signed doc URL fetch
@@ -34,7 +34,12 @@ const Dashboard = () => {
   const [loadingHandovers, setLoadingHandovers] = useState(false);
   const [loadingSaved, setLoadingSaved] = useState(false);
 
-  // Edit modal state
+  // Project edit modal state
+  const [editingProject, setEditingProject] = useState(null); // project object being edited
+  const [projEditLoading, setProjEditLoading] = useState(false);
+  const [projEditError, setProjEditError] = useState('');
+
+  // Profile edit modal state
   const [editField, setEditField] = useState(null); // 'mobile' | 'email' | null
   const [editValue, setEditValue] = useState('');
   const [editOtp, setEditOtp] = useState('');
@@ -64,13 +69,17 @@ const Dashboard = () => {
     setActiveTab(searchParams.get('tab') || 'profile');
   }, [searchParams]);
 
+  const refreshHandovers = () => {
+    setLoadingHandovers(true);
+    api.get('/api/projects/me')
+      .then((d) => setHandovers(d.projects || []))
+      .catch(() => {})
+      .finally(() => setLoadingHandovers(false));
+  };
+
   useEffect(() => {
     if (activeTab === 'handovers' && handovers.length === 0) {
-      setLoadingHandovers(true);
-      api.get('/api/projects/me')
-        .then((d) => setHandovers(d.projects || []))
-        .catch(() => {})
-        .finally(() => setLoadingHandovers(false));
+      refreshHandovers();
     }
     if (activeTab === 'saved' && saved.length === 0) {
       setLoadingSaved(true);
@@ -293,7 +302,23 @@ const Dashboard = () => {
               )}
               {!loadingHandovers && handovers.length > 0 && (
                 <div className="space-y-4">
-                  {handovers.map((p) => <ProjectCard key={p.id} project={p} />)}
+                  {handovers.map((p) => (
+                    <ProjectCard
+                      key={p.id}
+                      project={p}
+                      onEdit={() => {
+                        setProjEditError('');
+                        setEditingProject({
+                          id: p.id,
+                          title: p.title || '',
+                          description: p.description || '',
+                          status: p.status || '',
+                          live_link: p.live_link || '',
+                          tech_stacks: (p.tech_stacks || []).filter(Boolean),
+                        });
+                      }}
+                    />
+                  ))}
                 </div>
               )}
             </div>
@@ -325,7 +350,40 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* ── Edit Modal ─────────────────────────────────────────────────────────── */}
+      {/* ── Project Edit Modal ──────────────────────────────────────────────────── */}
+      {editingProject && (
+        <ProjectEditModal
+          project={editingProject}
+          loading={projEditLoading}
+          error={projEditError}
+          onChange={(updated) => setEditingProject(updated)}
+          onClose={() => setEditingProject(null)}
+          onSave={async () => {
+            setProjEditLoading(true);
+            setProjEditError('');
+            try {
+              const data = await api.put(`/api/projects/${editingProject.id}`, {
+                title: editingProject.title,
+                description: editingProject.description,
+                status: editingProject.status,
+                liveLink: editingProject.live_link,
+                techStacks: editingProject.tech_stacks,
+              });
+              if (data.error) throw new Error(data.error);
+              setEditingProject(null);
+              // Refresh list so changes show immediately
+              setHandovers([]);
+              refreshHandovers();
+            } catch (err) {
+              setProjEditError(err.message || 'Update failed');
+            } finally {
+              setProjEditLoading(false);
+            }
+          }}
+        />
+      )}
+
+      {/* ── Profile Edit Modal ──────────────────────────────────────────────────── */}
       {editField && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4"
           onClick={closeEdit}>
@@ -416,13 +474,26 @@ const EmptyState = ({ icon: Icon, color, title, subtitle, ctaLabel, ctaHref }) =
   </div>
 );
 
-const ProjectCard = ({ project: p }) => (
+const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
+
+const ProjectCard = ({ project: p, onEdit }) => (
   <div className="glass rounded-xl p-5">
-    <div className="flex justify-between items-start">
-      <h4 className="font-semibold text-base leading-tight">{p.title}</h4>
-      {p.status && (
-        <span className="text-xs px-2 py-1 rounded-full bg-slate-700 text-gray-300 ml-2 flex-shrink-0">{p.status}</span>
-      )}
+    <div className="flex justify-between items-start gap-2">
+      <h4 className="font-semibold text-base leading-tight flex-1">{p.title}</h4>
+      <div className="flex items-center gap-2 flex-shrink-0">
+        {p.status && (
+          <span className="text-xs px-2 py-1 rounded-full bg-slate-700 text-gray-300">{p.status}</span>
+        )}
+        {onEdit && (
+          <button
+            onClick={onEdit}
+            title="Edit project"
+            className="text-gray-500 hover:text-cyan-400 transition p-1 rounded-lg hover:bg-slate-700/50"
+          >
+            <Edit2 size={13} />
+          </button>
+        )}
+      </div>
     </div>
     <p className="text-sm text-gray-400 mt-1 line-clamp-2">{p.description}</p>
     <div className="flex flex-wrap gap-2 mt-3">
@@ -454,6 +525,133 @@ const ProjectCard = ({ project: p }) => (
     )}
   </div>
 );
+
+// ── Project Edit Modal ────────────────────────────────────────────────────────
+const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }) => {
+  const [newTech, setNewTech] = useState('');
+
+  const addTech = () => {
+    const t = newTech.trim();
+    if (!t) return;
+    if (!project.tech_stacks.includes(t)) {
+      onChange({ ...project, tech_stacks: [...project.tech_stacks, t] });
+    }
+    setNewTech('');
+  };
+
+  const removeTech = (t) => onChange({
+    ...project,
+    tech_stacks: project.tech_stacks.filter((x) => x !== t),
+  });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4" onClick={onClose}>
+      <div
+        className="glass bg-slate-900/95 w-full max-w-lg rounded-2xl p-8 relative max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-white transition">
+          <X size={18} />
+        </button>
+        <h3 className="text-xl font-bold mb-1">Edit Project</h3>
+        <p className="text-gray-400 text-xs mb-5">Update your project details. Only you (the lead author) can edit this.</p>
+
+        {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded mb-4">{error}</p>}
+
+        <div className="space-y-4">
+          {/* Title */}
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">Project Title</label>
+            <input
+              type="text"
+              value={project.title}
+              onChange={(e) => onChange({ ...project, title: e.target.value })}
+              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
+            />
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">Description</label>
+            <textarea
+              rows={3}
+              value={project.description}
+              onChange={(e) => onChange({ ...project, description: e.target.value })}
+              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm resize-none"
+            />
+          </div>
+
+          {/* Status */}
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">Status</label>
+            <select
+              value={project.status}
+              onChange={(e) => onChange({ ...project, status: e.target.value })}
+              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
+            >
+              <option value="">— Select Status —</option>
+              {STATUS_OPTIONS.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Live Link */}
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">Live / Repo Link</label>
+            <input
+              type="url"
+              value={project.live_link}
+              onChange={(e) => onChange({ ...project, live_link: e.target.value })}
+              placeholder="https://github.com/..."
+              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
+            />
+          </div>
+
+          {/* Tech Stacks */}
+          <div>
+            <label className="text-xs text-gray-400 mb-2 block">Tech Stack</label>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {project.tech_stacks.map((t) => (
+                <span key={t} className="flex items-center gap-1 bg-slate-700 px-2 py-1 rounded text-xs">
+                  {t}
+                  <button onClick={() => removeTech(t)} className="text-gray-400 hover:text-red-400 transition ml-1">
+                    <Trash2 size={10} />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newTech}
+                onChange={(e) => setNewTech(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addTech())}
+                placeholder="Add technology..."
+                className="flex-1 bg-slate-800/60 border border-slate-700 rounded-lg p-2.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
+              />
+              <button
+                onClick={addTech}
+                className="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition text-sm flex items-center gap-1"
+              >
+                <Plus size={14} /> Add
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button
+          onClick={onSave}
+          disabled={loading}
+          className="w-full mt-6 py-3 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition disabled:opacity-50 flex items-center justify-center gap-2"
+        >
+          <Save size={15} />
+          {loading ? 'Saving...' : 'Save Changes'}
+        </button>
+      </div>
+    </div>
+  );
+};
 
 const ProjectSkeleton = () => (
   <div className="space-y-4">

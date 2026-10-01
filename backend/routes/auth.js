@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db');
-const { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification } = require('../utils/email');
+const { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification, sendFacultyCodeIssuedEmail } = require('../utils/email');
 
 const router = express.Router();
 
@@ -338,9 +338,24 @@ router.post('/request-college', async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 4b. Request Faculty / Department Code
-//     Faculty fills: name, college, their college email, department, message
-//     Admin receives a rich email and replies with the code manually
+//     Stores request in DB, generates a secret issue_token, emails admin
+//     with a one-click "Issue Department Code" button.
 // ─────────────────────────────────────────────────────────────────────────────
+
+// Helper: derive a code from college name + department + year
+// e.g. "JSSATE Noida" + "Information Technology" + 2025 → "JSS-IT-2025"
+const deriveCode = (collegeName, department) => {
+  const year = new Date().getFullYear();
+  // Take first word of college name, strip non-alpha, uppercase, max 6 chars
+  const collegeCode = (collegeName || '').trim().split(/\s+/)[0]
+    .replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 6);
+  // Take initials of each word in department, max 4 chars
+  const deptCode = (department || '').trim().split(/\s+/)
+    .map(w => w.replace(/[^a-zA-Z]/g, '')[0] || '')
+    .join('').toUpperCase().slice(0, 4);
+  return `${collegeCode}-${deptCode}-${year}`;
+};
+
 router.post('/request-faculty-code', async (req, res) => {
   const { facultyName, facultyEmail, collegeName, department, message } = req.body;
 
@@ -362,13 +377,110 @@ router.post('/request-faculty-code', async (req, res) => {
   }
 
   try {
+    // Check for an already-pending request from this email
+    const { rows: dupRows } = await db.query(
+      `SELECT id, status FROM faculty_requests WHERE faculty_email = $1 ORDER BY created_at DESC LIMIT 1`,
+      [lowerEmail]
+    );
+    if (dupRows.length > 0 && dupRows[0].status === 'pending') {
+      return res.status(400).json({ error: 'You already have a pending request. We will email you your code once issued.' });
+    }
+
+    // Auto-derive the code (admin sees it in the email; clicking the button locks it in)
+    const previewCode = deriveCode(collegeName, department);
+
+    // Generate secure one-time issue token
+    const issueToken = crypto.randomBytes(32).toString('hex');
+
+    await db.query(
+      `INSERT INTO faculty_requests
+         (faculty_name, faculty_email, college_name, department, domain, message, issue_token, generated_code)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [facultyName, lowerEmail, collegeName, department, domain, message || null, issueToken, previewCode]
+    );
+
+    const backendUrl = process.env.BACKEND_URL || 'http://localhost:5000';
+    const issueUrl = `${backendUrl}/api/auth/issue-faculty-code?token=${issueToken}`;
+
     await sendFacultyCodeRequestNotification({
-      facultyName, facultyEmail, collegeName, department, domain, message: message || null,
+      facultyName, facultyEmail: lowerEmail, collegeName, department, domain,
+      message: message || null, issueUrl, previewCode,
     });
+
     res.status(200).json({ message: 'Request submitted! We will email you your department code within 24 hours.' });
   } catch (err) {
     console.error('Request faculty code error:', err);
     res.status(500).json({ error: 'Server error while submitting request' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4c. Issue Faculty Code (admin one-click link — no login required)
+//     Registers the domain in institutions, emails the faculty their code.
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/issue-faculty-code', async (req, res) => {
+  const { token } = req.query;
+
+  if (!token) {
+    return res.status(400).send(renderPage('❌ Invalid Link', 'No issue token provided.', '#ef4444'));
+  }
+
+  try {
+    const { rows } = await db.query(
+      `SELECT * FROM faculty_requests WHERE issue_token = $1`,
+      [token]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).send(renderPage('❌ Invalid Token', 'This link is invalid or has already been used.', '#ef4444'));
+    }
+
+    const request = rows[0];
+
+    if (request.status === 'issued') {
+      return res.send(renderPage(
+        '✅ Already Issued',
+        `The department code <strong style="color:#22d3ee">${request.generated_code}</strong> was already issued to ${request.faculty_email}.`,
+        '#22c55e'
+      ));
+    }
+
+    const code = request.generated_code;
+
+    // Register domain + code in institutions
+    await db.query(
+      `INSERT INTO institutions (name, domain_regex, unique_code)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (unique_code) DO UPDATE SET domain_regex = EXCLUDED.domain_regex, name = EXCLUDED.name`,
+      [request.college_name, request.domain, code]
+    );
+
+    // Mark request as issued
+    await db.query(
+      `UPDATE faculty_requests SET status = 'issued' WHERE issue_token = $1`,
+      [token]
+    );
+
+    // Email the faculty their code
+    await sendFacultyCodeIssuedEmail({
+      facultyEmail: request.faculty_email,
+      facultyName: request.faculty_name,
+      collegeName: request.college_name,
+      department: request.department,
+      code,
+    });
+
+    return res.send(renderPage(
+      '✅ Code Issued!',
+      `Department code <strong style="color:#22d3ee">${code}</strong> has been issued for
+       <strong>${request.college_name}</strong> · ${request.department}.<br/><br/>
+       <strong style="color:#818cf8">${request.faculty_email}</strong> has been notified by email
+       and can now register on CodexCampus.`,
+      '#22c55e'
+    ));
+  } catch (err) {
+    console.error('Issue faculty code error:', err);
+    return res.status(500).send(renderPage('❌ Server Error', 'Something went wrong. Please try again.', '#ef4444'));
   }
 });
 

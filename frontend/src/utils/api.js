@@ -23,6 +23,13 @@ export const api = {
       body: JSON.stringify(body),
     }).then((r) => r.json()),
 
+  put: (path, body) =>
+    fetch(`${BASE_URL}${path}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(body),
+    }).then((r) => r.json()),
+
   delete: (path) =>
     fetch(`${BASE_URL}${path}`, {
       method: 'DELETE',
