@@ -767,7 +767,7 @@ const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }
               {project.tech_stacks.map((t) => (
                 <span key={t} className="flex items-center gap-1 bg-slate-700 px-2 py-1 rounded text-xs">
                   {t}
-                  <button onClick={() => removeTech(t)} className="text-gray-400 hover:text-red-400 transition ml-1">
+                  <button type="button" onClick={(e) => { e.stopPropagation(); removeTech(t); }} className="text-gray-400 hover:text-red-400 transition ml-1">
                     <Trash2 size={10} />
                   </button>
                 </span>
@@ -783,6 +783,7 @@ const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }
                 className="flex-1 bg-slate-800/60 border border-slate-700 rounded-lg p-2.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
               />
               <button
+                type="button"
                 onClick={addTech}
                 className="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition text-sm flex items-center gap-1"
               >
