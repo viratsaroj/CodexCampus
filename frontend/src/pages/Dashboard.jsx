@@ -221,7 +221,7 @@ const Dashboard = () => {
     setEditLoading(true);
     setEditError('');
     try {
-      const data = await api.post('/api/users/me', { field: editField, value: editValue.trim(), otp: editOtp });
+      const data = await api.put('/api/users/me', { field: editField, value: editValue.trim(), otp: editOtp });
       if (data.error) throw new Error(data.error);
       setEditSuccess(data.message || 'Updated successfully');
       // Refresh profile
