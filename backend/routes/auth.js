@@ -645,21 +645,27 @@ router.post('/reset-password', async (req, res) => {
   }
 
   try {
+    // Verify the account actually exists before accepting the OTP
+    const { rows: userRows } = await db.query(
+      'SELECT id FROM users WHERE email = $1', [email.toLowerCase().trim()]
+    );
+    if (userRows.length === 0) return res.status(404).json({ error: 'No account found with that email address.' });
+
     const { rows: otpRows } = await db.query(
       'SELECT * FROM otps WHERE email = $1 AND otp = $2', [email, otp]
     );
     if (otpRows.length === 0) return res.status(400).json({ error: 'Invalid or expired OTP' });
     if (new Date() > new Date(otpRows[0].expires_at)) {
-      return res.status(400).json({ error: 'OTP has expired' });
+      await db.query('DELETE FROM otps WHERE email = $1', [email]);
+      return res.status(400).json({ error: 'OTP has expired. Please request a new one.' });
     }
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(newPassword, salt);
 
-    const { rowCount } = await db.query(
-      'UPDATE users SET password_hash = $1 WHERE email = $2', [passwordHash, email]
+    await db.query(
+      'UPDATE users SET password_hash = $1 WHERE email = $2', [passwordHash, email.toLowerCase().trim()]
     );
-    if (rowCount === 0) return res.status(404).json({ error: 'Account not found' });
 
     await db.query('DELETE FROM otps WHERE email = $1', [email]);
     res.status(200).json({ message: 'Password reset successfully. You can now log in.' });

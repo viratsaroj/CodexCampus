@@ -42,7 +42,7 @@ app.use(express.json({ limit: '1mb' }));
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 150,
-  message: 'Too many requests from this IP, please try again after 15 minutes',
+  message: { error: 'Too many requests from this IP, please try again after 15 minutes.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -52,7 +52,7 @@ app.use(globalLimiter);
 const authLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 10,
-  message: 'Too many authentication attempts, please try again after an hour',
+  message: { error: 'Too many authentication attempts, please try again after an hour.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -62,7 +62,7 @@ const authLimiter = rateLimit({
 const codeLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 5,
-  message: 'Too many code validation attempts. Please try again after an hour.',
+  message: { error: 'Too many code validation attempts. Please try again after an hour.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -71,7 +71,7 @@ const codeLimiter = rateLimit({
 const checkEmailLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 20,
-  message: 'Too many requests. Please try again later.',
+  message: { error: 'Too many requests. Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -80,7 +80,7 @@ const checkEmailLimiter = rateLimit({
 const adminLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 60,
-  message: 'Too many admin requests. Please slow down.',
+  message: { error: 'Too many admin requests. Please slow down.' },
   standardHeaders: true,
   legacyHeaders: false,
 });

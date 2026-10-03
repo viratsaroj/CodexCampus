@@ -226,8 +226,10 @@ const LoginModal = ({ isOpen, onClose }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+      const text = await res.text();
+      let data = {};
+      try { data = JSON.parse(text); } catch { data = { error: text || 'Request failed' }; }
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
       localStorage.setItem('token', data.token);
       localStorage.setItem('user', JSON.stringify(data.user));
       handleClose();
@@ -268,7 +270,9 @@ const LoginModal = ({ isOpen, onClose }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
+      const text = await res.text();
+      let data = {};
+      try { data = JSON.parse(text); } catch { data = { error: text || 'Request failed' }; }
 
       // Backend signals domain not registered — show Request Access form
       if (res.status === 403 && data.error === 'DOMAIN_NOT_REGISTERED') {
@@ -277,7 +281,7 @@ const LoginModal = ({ isOpen, onClose }) => {
         return;
       }
 
-      if (!res.ok) throw new Error(data.error);
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
       setOtpSent(true);
     } catch (err) {
       setError(err.message || 'Failed to send OTP');
@@ -383,8 +387,10 @@ const LoginModal = ({ isOpen, onClose }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+      const text = await res.text();
+      let data = {};
+      try { data = JSON.parse(text); } catch { data = { error: text || 'Request failed' }; }
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
       setForgotOtpSent(true);
     } catch (err) {
       setError(err.message || 'Failed to send OTP');
@@ -405,8 +411,10 @@ const LoginModal = ({ isOpen, onClose }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, otp: forgotOtp, newPassword }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+      const text = await res.text();
+      let data = {};
+      try { data = JSON.parse(text); } catch { data = { error: text || 'Request failed' }; }
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
       setForgotDone(true);
     } catch (err) {
       setError(err.message || 'Password reset failed');
