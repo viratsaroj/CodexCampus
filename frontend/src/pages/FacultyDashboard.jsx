@@ -88,10 +88,15 @@ const FacultyDashboard = ({ profile }) => {
   const college    = profile?.college_name || 'Your College';
   const department = profile?.branch || 'Your Department';
 
-  // ── Collect all unique techs from current result for the tech dropdown
-  const allTechs = [...new Set(
-    projects.flatMap(p => (p.tech_stacks || []).filter(Boolean))
-  )].sort();
+  // ── Collect all unique techs (case-insensitive dedup, preserve original casing of first seen)
+  const allTechs = (() => {
+    const seen = new Map();
+    projects.flatMap(p => (p.tech_stacks || []).filter(Boolean)).forEach(t => {
+      const key = t.toLowerCase();
+      if (!seen.has(key)) seen.set(key, t);
+    });
+    return [...seen.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  })();
 
   return (
     <div className="space-y-6">

@@ -429,10 +429,10 @@ const LoginModal = ({ isOpen, onClose }) => {
           <div className="space-y-6 text-center">
             <h2 className="text-2xl font-bold">Welcome to CodexCampus</h2>
             <p className="text-gray-400 text-sm">How would you like to continue?</p>
-            <button onClick={() => setStep('student')} className="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
+            <button onClick={() => { setStep('student'); setEmail(''); setPassword(''); setOtp(''); setOtpSent(false); setError(''); }} className="w-full py-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
               🎓 I'm a Student
             </button>
-            <button onClick={() => setStep('faculty')} className="w-full py-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition shadow-lg shadow-blue-500/20">
+            <button onClick={() => { setStep('faculty'); setEmail(''); setPassword(''); setOtp(''); setDeptCode(''); setOtpSent(false); setError(''); }} className="w-full py-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition shadow-lg shadow-blue-500/20">
               🏫 I'm Faculty / Department
             </button>
           </div>

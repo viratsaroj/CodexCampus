@@ -18,7 +18,7 @@ const Dashboard = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   // Read role from localStorage at init so faculty lands on Department Projects by default
   const _storedRole = (() => { try { return JSON.parse(localStorage.getItem('user'))?.role || ''; } catch { return ''; } })();
-  const _defaultTab = (t) => t || (_storedRole === 'faculty' ? 'department' : 'profile');
+  const _defaultTab = (t) => t || 'profile';
   const tabParam = _defaultTab(searchParams.get('tab'));
   const [activeTab, setActiveTab] = useState(tabParam);
 
@@ -261,19 +261,13 @@ const Dashboard = () => {
         {/* Compact header strip */}
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
-            <p className="text-xs text-indigo-400 font-semibold uppercase tracking-widest mb-0.5">
+            <h2 className="text-lg font-semibold text-white">
               {profile?.college_name || 'Your Institution'}
-            </p>
-            <h2 className="text-2xl font-bold text-white">
-              {profile?.branch ? `${profile.branch} Department` : 'Department Projects'}
             </h2>
+            <p className="text-2xl font-bold text-white">
+              {profile?.branch ? `${profile.branch} Department` : 'Department Projects'}
+            </p>
           </div>
-          <button
-            onClick={() => handleTab('profile')}
-            className="text-sm text-gray-400 hover:text-white transition flex items-center gap-1"
-          >
-            ← Back to Profile
-          </button>
         </div>
         <FacultyDashboard profile={profile} />
       </div>
@@ -312,9 +306,13 @@ const Dashboard = () => {
         {/* Sidebar */}
         <div className="w-full md:w-64 flex-shrink-0">
           <div className="glass p-6 rounded-2xl flex flex-col items-center text-center">
-            <div className="w-20 h-20 bg-gradient-to-tr from-cyan-400 to-blue-500 rounded-full flex items-center justify-center text-2xl font-bold text-white mb-3 shadow-lg shadow-cyan-500/20">
+            <button
+              onClick={() => handleTab('profile')}
+              className="w-20 h-20 bg-gradient-to-tr from-cyan-400 to-blue-500 rounded-full flex items-center justify-center text-2xl font-bold text-white mb-3 shadow-lg shadow-cyan-500/20 hover:opacity-90 transition cursor-pointer"
+              title="Go to Profile"
+            >
               {initials}
-            </div>
+            </button>
             <h2 className="text-lg font-bold leading-tight">{displayName || 'Unknown User'}</h2>
             <p className="text-cyan-400 text-xs mt-1 capitalize">{profile?.role === 'faculty' ? 'Faculty Admin' : 'Student'}</p>
             {profile?.college_name && <p className="text-gray-400 text-xs mt-1">{profile.college_name}</p>}
