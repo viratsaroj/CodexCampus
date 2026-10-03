@@ -5,6 +5,8 @@ const { randomUUID } = require('crypto');
 const db = require('../db');
 const { requireAuth } = require('../middleware/authMiddleware');
 const upload = require('../middleware/upload');
+const { normalizeTech } = require('../utils/techNormalizer');
+const { normalizeDept } = require('../utils/deptNormalizer');
 
 const router = express.Router();
 
@@ -110,26 +112,31 @@ router.get('/', requireAuth, async (req, res) => {
 //    college_name spelling differences between faculty and student accounts.
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/department', requireAuth, async (req, res) => {
-  if (req.user.role !== 'faculty') {
+  if (req.user.role !== 'faculty' && req.user.role !== 'superadmin') {
     return res.status(403).json({ error: 'Only faculty can access department projects' });
   }
 
   const { search, status, tech, gradYear } = req.query;
 
   try {
-    // Get faculty profile
+    const isSuperAdmin = req.user.role === 'superadmin';
+
+    // Get the caller's profile (faculty needs college/branch; superadmin uses query params)
     const { rows: facultyRows } = await db.query(
       'SELECT college_name, branch, department_code FROM users WHERE id = $1',
       [req.user.userId]
     );
-    if (!facultyRows.length) return res.status(404).json({ error: 'Faculty profile not found' });
+    if (!facultyRows.length) return res.status(404).json({ error: 'Profile not found' });
 
-    const { college_name, branch, department_code } = facultyRows[0];
+    const { college_name, branch: facultyBranch, department_code } = facultyRows[0];
 
-    // Look up domain from institutions table using the faculty's department_code.
-    // This is the reliable way to match students regardless of how they typed college_name.
+    // Superadmin can pass ?college=X&branch=Y to filter; without them sees everything
+    const filterCollege = isSuperAdmin ? (search ? null : req.query.college || null) : null;
+    const filterBranch  = isSuperAdmin ? (req.query.branch || null) : facultyBranch;
+
+    // Look up domain from institutions table (faculty only)
     let domainFilter = null;
-    if (department_code) {
+    if (!isSuperAdmin && department_code) {
       const { rows: instRows } = await db.query(
         'SELECT domain_regex FROM institutions WHERE unique_code = $1',
         [department_code]
@@ -137,18 +144,7 @@ router.get('/department', requireAuth, async (req, res) => {
       if (instRows.length > 0) domainFilter = instRows[0].domain_regex;
     }
 
-    // Build college filter — domain match is preferred over name string match
-    let collegeCondition;
-    let collegeParam;
-    if (domainFilter) {
-      collegeCondition = `u.email ILIKE $1`;
-      collegeParam = `%@${domainFilter}`;
-    } else {
-      // Fallback: college_name ILIKE (for faculty accounts without a dept code)
-      collegeCondition = `u.college_name ILIKE $1`;
-      collegeParam = `%${college_name || ''}%`;
-    }
-
+    // Build WHERE clause
     let queryText = `
       SELECT p.id, p.title, p.description, p.core_problem, p.what_works, p.known_bugs,
              p.status, p.is_group_project, p.live_link, p.doc_url, p.created_at,
@@ -159,15 +155,30 @@ router.get('/department', requireAuth, async (req, res) => {
       FROM projects p
       JOIN users u ON p.lead_author_id = u.id
       LEFT JOIN tech_stacks ts ON p.id = ts.project_id
-      WHERE ${collegeCondition}
+      WHERE 1=1
     `;
-    const params = [collegeParam];
-    let idx = 2;
+    const params = [];
+    let idx = 1;
 
-    // Filter by branch only if faculty has one set
+    if (!isSuperAdmin) {
+      // Faculty: scope to own college via domain or college_name
+      if (domainFilter) {
+        queryText += ` AND u.email ILIKE $${idx++}`;
+        params.push(`%@${domainFilter}`);
+      } else {
+        queryText += ` AND u.college_name ILIKE $${idx++}`;
+        params.push(`%${college_name || ''}%`);
+      }
+    } else if (filterCollege) {
+      queryText += ` AND u.college_name ILIKE $${idx++}`;
+      params.push(`%${filterCollege}%`);
+    }
+
+    // Branch filter — normalise both sides
+    const branch = isSuperAdmin ? filterBranch : facultyBranch;
     if (branch) {
-      queryText += ` AND u.branch ILIKE $${idx++}`;
-      params.push(`%${branch}%`);
+      queryText += ` AND u.branch = $${idx++}`;
+      params.push(normalizeDept(branch));
     }
     if (search) {
       queryText += ` AND (p.title ILIKE $${idx} OR p.description ILIKE $${idx})`;
@@ -216,7 +227,7 @@ router.get('/department', requireAuth, async (req, res) => {
       projects,
       stats: { total, byStatus, topTechs, byYear },
       department: branch || 'All Departments',
-      college: college_name,
+      college: isSuperAdmin ? (filterCollege || 'All Colleges') : college_name,
     });
   } catch (err) {
     console.error('Department projects error:', err);
@@ -317,8 +328,8 @@ router.get('/:id', requireAuth, async (req, res) => {
 
     const project = { ...rows[0] };
 
-    // Expose author_email only to faculty from the same college
-    if (req.user.role === 'faculty') {
+    // Expose author_email only to faculty/superadmin from the same college
+    if (req.user.role === 'faculty' || req.user.role === 'superadmin') {
       const { rows: facRows } = await db.query(
         'SELECT college_name FROM users WHERE id = $1', [req.user.userId]
       );
@@ -372,11 +383,26 @@ router.get('/:id/doc', requireAuth, async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // 7. Add to Vault  POST /api/projects/
 // ─────────────────────────────────────────────────────────────────────────────
+// ── URL safety check — only allow http/https links ───────────────────────────
+const isSafeUrl = (url) => {
+  if (!url) return true; // optional field
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch { return false; }
+};
+
 router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
   const {
     title, description, coreProblem, whatWorks, knownBugs,
     status, liveLink, isGroupProject, teamEmails, techStacks,
   } = req.body;
+
+  // Input length limits
+  if (!title || !title.trim()) return res.status(400).json({ error: 'Title is required.' });
+  if (title.trim().length > 200) return res.status(400).json({ error: 'Title must be 200 characters or fewer.' });
+  if (description && description.length > 3000) return res.status(400).json({ error: 'Description must be 3000 characters or fewer.' });
+  if (liveLink && !isSafeUrl(liveLink.trim())) return res.status(400).json({ error: 'Live link must be a valid http/https URL.' });
 
   // Arrays arrive as JSON strings from FormData
   let techStacksArr = [];
@@ -430,13 +456,14 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
       }
     }
 
-    // Tech stacks
+    // Tech stacks — normalise name before storing
     if (Array.isArray(techStacksArr) && techStacksArr.length > 0) {
       for (const tech of techStacksArr) {
-        if (tech.trim()) {
+        const normalised = normalizeTech(tech);
+        if (normalised) {
           await client.query(
             'INSERT INTO tech_stacks (name, project_id) VALUES ($1, $2)',
-            [tech.trim(), projectId]
+            [normalised, projectId]
           );
         }
       }
@@ -494,6 +521,14 @@ router.put('/:id', requireAuth, async (req, res) => {
 
   const { title, description, status, liveLink, techStacks } = req.body;
 
+  // Input length limits
+  if (title !== undefined && title.length > 200)
+    return res.status(400).json({ error: 'Title must be 200 characters or fewer.' });
+  if (description !== undefined && description.length > 3000)
+    return res.status(400).json({ error: 'Description must be 3000 characters or fewer.' });
+  if (liveLink !== undefined && liveLink && !isSafeUrl(liveLink))
+    return res.status(400).json({ error: 'Invalid live link URL.' });
+
   let techStacksArr = [];
   if (techStacks) {
     try {
@@ -522,7 +557,7 @@ router.put('/:id', requireAuth, async (req, res) => {
     if (title !== undefined)       { updates.push(`title = $${idx++}`);       values.push(title); }
     if (description !== undefined) { updates.push(`description = $${idx++}`); values.push(description); }
     if (status !== undefined)      { updates.push(`status = $${idx++}`);      values.push(status); }
-    if (liveLink !== undefined)    { updates.push(`live_link = $${idx++}`);   values.push(liveLink || null); }
+    if (liveLink !== undefined)    { updates.push(`live_link = $${idx++}`);   values.push(liveLink?.trim() || null); }
 
     if (updates.length > 0) {
       values.push(projectId);
@@ -535,10 +570,11 @@ router.put('/:id', requireAuth, async (req, res) => {
     if (techStacks !== undefined) {
       await client.query('DELETE FROM tech_stacks WHERE project_id = $1', [projectId]);
       for (const tech of techStacksArr) {
-        if (tech.trim()) {
+        const normalised = normalizeTech(tech);
+        if (normalised) {
           await client.query(
             'INSERT INTO tech_stacks (name, project_id) VALUES ($1, $2)',
-            [tech.trim(), projectId]
+            [normalised, projectId]
           );
         }
       }

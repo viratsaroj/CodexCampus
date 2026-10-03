@@ -3,64 +3,11 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db');
-const { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification, sendFacultyCodeIssuedEmail } = require('../utils/email');
+const { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification, sendFacultyCodeIssuedEmail, sendContactEmail } = require('../utils/email');
+const { classifyEmail } = require('../utils/emailValidator');
+const { normalizeDept } = require('../utils/deptNormalizer');
 
 const router = express.Router();
-
-// ── Email domain classification ───────────────────────────────────────────────
-
-// Tier 0A — Personal consumer email providers — always blocked
-const PERSONAL_DOMAINS = new Set([
-  'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com',
-  'icloud.com', 'protonmail.com', 'rediffmail.com', 'ymail.com',
-  'live.com', 'msn.com', 'aol.com', 'zoho.com', 'mail.com',
-]);
-
-// Tier 0B — Disposable / temporary email providers — always blocked
-const DISPOSABLE_DOMAINS = new Set([
-  'guerrillamail.com', 'guerrillamail.net', 'guerrillamail.org',
-  'tempmail.com', 'temp-mail.org', 'temp-mail.io', 'throwam.com',
-  '10minutemail.com', '10minutemail.net', 'mailinator.com',
-  'yopmail.com', 'sharklasers.com', 'trashmail.com', 'trashmail.net',
-  'maildrop.cc', 'dispostable.com', 'fakeinbox.com', 'tempr.email',
-  'getnada.com', 'spamgourmet.com', 'mytemp.email', 'tmpmail.net',
-  'throwaway.email', 'spamherelots.com', 'mailnull.com', 'spamspot.com',
-  'discard.email', 'mailnesia.com', 'mintemail.com', 'mt2015.com',
-  'spam4.me', 'jetable.fr.nf', 'nomail.xl.cx', 'spamfree24.org',
-]);
-
-// Tier 1 — Known institutional TLD suffixes — auto-approved
-const INSTITUTIONAL_SUFFIXES = [
-  '.edu',     // US / international
-  '.edu.in',  // Indian universities (e.g. @rkgit.edu.in)
-  '.ac.in',   // Indian autonomous colleges (e.g. @jssaten.ac.in)
-  '.ac.uk',   // UK universities
-  '.ac.nz',   // New Zealand
-  '.ac.za',   // South Africa
-  '.ac.jp',   // Japan
-  '.ac.ir',   // Iran
-  '.edu.au',  // Australia
-  '.edu.pk',  // Pakistan
-  '.nic.in',  // Indian govt institutions
-  '.res.in',  // Indian research institutes
-  '.gov.in',  // Indian govt colleges
-  '.co.in',   // Many private Indian colleges (e.g. @niet.co.in)
-  '.org.in',  // Indian NGO / deemed colleges
-  '.net.in',  // Some Indian private colleges
-];
-
-// Returns: 'personal' | 'disposable' | 'institutional' | 'unknown'
-const classifyEmail = (email) => {
-  if (typeof email !== 'string') return 'unknown';
-  const lower = email.toLowerCase().trim();
-  if (!lower.includes('@')) return 'unknown';
-  const domain = lower.split('@')[1];
-  if (!domain || domain.length < 3) return 'unknown';
-  if (PERSONAL_DOMAINS.has(domain)) return 'personal';
-  if (DISPOSABLE_DOMAINS.has(domain)) return 'disposable';
-  if (INSTITUTIONAL_SUFFIXES.some((s) => lower.endsWith(s))) return 'institutional';
-  return 'unknown';
-};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. Send OTP
@@ -72,8 +19,15 @@ router.post('/send-otp', async (req, res) => {
     return res.status(400).json({ error: 'Email is required' });
   }
 
+  // Superadmin bypass — skip all domain checks for the superadmin account
+  const { rows: saRows } = await db.query(
+    "SELECT id FROM users WHERE email = $1 AND role = 'superadmin'",
+    [email.toLowerCase().trim()]
+  );
+  const isSuperAdminEmail = saRows.length > 0;
+
   // Faculty path — bypasses domain check, validated by department code
-  if (!departmentCode) {
+  if (!departmentCode && !isSuperAdminEmail) {
     const classification = classifyEmail(email);
 
     if (classification === 'personal') {
@@ -357,82 +311,6 @@ router.post('/request-college', async (req, res) => {
 //     Stores request in DB, generates a secret issue_token, emails admin
 //     with a one-click "Issue Department Code" button.
 // ─────────────────────────────────────────────────────────────────────────────
-
-// ── Department normalization map ──────────────────────────────────────────────
-// Maps every known alias → canonical abbreviation used in the unique_code.
-// Add more rows here as new departments appear.
-const DEPT_ALIASES = {
-  // Information Technology
-  'information technology': 'IT',
-  'info technology': 'IT',
-  'info tech': 'IT',
-  'infotech': 'IT',
-  'it': 'IT',
-
-  // Computer Science
-  'computer science': 'CS',
-  'computer science and engineering': 'CSE',
-  'computer science & engineering': 'CSE',
-  'computer science engineering': 'CSE',
-  'cse': 'CSE',
-  'cs': 'CS',
-
-  // Electronics & Communication
-  'electronics and communication engineering': 'ECE',
-  'electronics & communication engineering': 'ECE',
-  'electronics and communication': 'ECE',
-  'electronics & communication': 'ECE',
-  'ece': 'ECE',
-
-  // Electrical Engineering
-  'electrical engineering': 'EE',
-  'electrical and electronics engineering': 'EEE',
-  'electrical & electronics engineering': 'EEE',
-  'eee': 'EEE',
-  'ee': 'EE',
-
-  // Mechanical Engineering
-  'mechanical engineering': 'ME',
-  'me': 'ME',
-
-  // Civil Engineering
-  'civil engineering': 'CE',
-  'ce': 'CE',
-
-  // Artificial Intelligence & Machine Learning
-  'artificial intelligence and machine learning': 'AIML',
-  'artificial intelligence & machine learning': 'AIML',
-  'ai and ml': 'AIML',
-  'ai & ml': 'AIML',
-  'aiml': 'AIML',
-  'ai/ml': 'AIML',
-
-  // Data Science
-  'data science': 'DS',
-  'ds': 'DS',
-
-  // Master of Computer Applications
-  'master of computer applications': 'MCA',
-  'mca': 'MCA',
-
-  // Master of Business Administration
-  'master of business administration': 'MBA',
-  'mba': 'MBA',
-
-  // Bachelor of Business Administration
-  'bachelor of business administration': 'BBA',
-  'bba': 'BBA',
-};
-
-// Returns the canonical department abbreviation, or derives one from initials
-const normalizeDept = (department) => {
-  const key = (department || '').trim().toLowerCase();
-  if (DEPT_ALIASES[key]) return DEPT_ALIASES[key];
-  // Fallback: take initials of each word, uppercase, max 4 chars
-  return key.split(/\s+/)
-    .map(w => w.replace(/[^a-z]/g, '')[0] || '')
-    .join('').toUpperCase().slice(0, 4) || 'DEPT';
-};
 
 // Helper: derive a unique code from college name + normalized department + year
 // Appends a 4-char random alphanumeric suffix so codes are unguessable.
@@ -789,6 +667,44 @@ router.post('/reset-password', async (req, res) => {
     console.error('Reset password error:', err);
     res.status(500).json({ error: 'Server error during password reset' });
   }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Contact Us / Bug Report  POST /api/auth/contact
+// Public — no auth required, any valid email accepted.
+// Body: { name, email, message, type: 'contact'|'bug', category? }
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/contact', async (req, res) => {
+  const { name, email, message, type, category } = req.body;
+
+  // Basic validation — message is always required; name required for contact
+  if (!message || !message.trim()) {
+    return res.status(400).json({ error: 'Message is required.' });
+  }
+  if (message.trim().length > 2000) {
+    return res.status(400).json({ error: 'Message must be 2000 characters or fewer.' });
+  }
+  if (type !== 'bug' && !name?.trim()) {
+    return res.status(400).json({ error: 'Name is required.' });
+  }
+  // Email is optional for bug reports, but if provided must look valid
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+
+  const result = await sendContactEmail({
+    name: name?.trim() || 'Anonymous',
+    email: email?.trim() || '',
+    message: message.trim(),
+    type: type === 'bug' ? 'bug' : 'contact',
+    category: category?.trim() || '',
+  });
+
+  if (!result.success) {
+    return res.status(500).json({ error: 'Failed to send message. Please try again or email us directly.' });
+  }
+
+  res.status(200).json({ message: 'Message sent successfully!' });
 });
 
 module.exports = router;
