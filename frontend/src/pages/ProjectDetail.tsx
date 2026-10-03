@@ -3,15 +3,16 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ExternalLink, User, Building2, GitBranch,
   Calendar, Bookmark, BookmarkCheck, Zap, Bug, CheckCircle2, Mail,
+  Users, X,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
 
-// Read role from localStorage — avoids an extra API call
-const getUserRole = (): string => {
-  try { return (JSON.parse(localStorage.getItem('user') ?? 'null') as { role?: string } | null)?.role ?? ''; }
-  catch { return ''; }
+// Read from localStorage — avoids an extra API call
+const getUser = (): { role?: string; college_name?: string } => {
+  try { return JSON.parse(localStorage.getItem('user') ?? 'null') ?? {}; }
+  catch { return {}; }
 };
 
 const statusColors: Record<string, string> = {
@@ -37,6 +38,12 @@ interface Project {
   core_problem?: string;
   what_works?: string;
   known_bugs?: string;
+  is_hq_post?: boolean;
+  is_problem_stmt?: boolean;
+  skills_required?: string;
+  roles_needed?: string;
+  stipend_amount?: string;
+  duration?: string;
 }
 
 interface SectionProps {
@@ -56,6 +63,117 @@ const Section = ({ icon: Icon, color, title, children }: SectionProps) => (
   </div>
 );
 
+// ── Contribution Request Modal ─────────────────────────────────────────────
+interface ContributeModalProps { projectId: number; projectTitle: string; onClose: () => void; }
+const ContributeModal = ({ projectId, projectTitle, onClose }: ContributeModalProps) => {
+  const currentUser = getUser();
+  const [form, setForm] = useState({
+    fullName: '', personalEmail: '', collegeEmail: '',
+    mobile: '', currentYear: '', collegeName: currentUser.college_name || '', message: '',
+  });
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState('');
+
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setForm(f => ({ ...f, [k]: e.target.value }));
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.fullName || !form.personalEmail || !form.mobile || !form.currentYear) {
+      setError('Full name, personal email, mobile and year of study are required.'); return;
+    }
+    setLoading(true); setError('');
+    try {
+      const res = await api.post<{ message?: string; error?: string }>(
+        `/api/projects/${projectId}/contribute`, {
+          fullName: form.fullName.trim(),
+          personalEmail: form.personalEmail.trim(),
+          collegeEmail: form.collegeEmail.trim() || undefined,
+          mobile: form.mobile.trim(),
+          currentYear: form.currentYear,
+          collegeName: form.collegeName.trim() || undefined,
+          message: form.message.trim() || undefined,
+        }
+      );
+      if (res.error) throw new Error(res.error);
+      setSuccess(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to submit. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4"
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="glass rounded-2xl p-6 w-full max-w-lg border border-slate-700 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="text-base font-semibold text-white">Request to Contribute</h3>
+            <p className="text-xs text-gray-500 mt-0.5 truncate max-w-[260px]">{projectTitle}</p>
+          </div>
+          <button onClick={onClose} className="text-gray-500 hover:text-white transition"><X size={18} /></button>
+        </div>
+
+        {success ? (
+          <div className="text-center py-6 space-y-3">
+            <CheckCircle2 size={40} className="text-emerald-400 mx-auto" />
+            <p className="text-white font-medium">Request Submitted!</p>
+            <p className="text-sm text-gray-400">We'll review your application and get back to you soon.</p>
+            <button onClick={onClose} className="mt-2 px-6 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm transition">Close</button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-3">
+            {error && <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-xs rounded-lg p-2.5">{error}</div>}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <label className="block text-xs text-gray-400 mb-1">Full Name <span className="text-red-400">*</span></label>
+                <input type="text" placeholder="Your full name" className={inputClass} value={form.fullName} onChange={set('fullName')} />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Personal Email <span className="text-red-400">*</span></label>
+                <input type="email" placeholder="you@gmail.com" className={inputClass} value={form.personalEmail} onChange={set('personalEmail')} />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">College Email <span className="text-gray-600">(optional)</span></label>
+                <input type="email" placeholder="you@college.edu" className={inputClass} value={form.collegeEmail} onChange={set('collegeEmail')} />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Mobile <span className="text-red-400">*</span></label>
+                <input type="tel" placeholder="+91XXXXXXXXXX" className={inputClass} value={form.mobile} onChange={set('mobile')} />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Year of Study <span className="text-red-400">*</span></label>
+                <select className={inputClass} value={form.currentYear} onChange={set('currentYear')}>
+                  <option value="">Select year</option>
+                  {['1st', '2nd', '3rd', '4th', 'Final', 'Alumni'].map(y => <option key={y} value={y}>{y}</option>)}
+                </select>
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs text-gray-400 mb-1">College / University</label>
+                <input type="text" placeholder="Your college name" className={inputClass} value={form.collegeName} onChange={set('collegeName')} />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs text-gray-400 mb-1">Why do you want to contribute? <span className="text-gray-600">(optional)</span></label>
+                <textarea rows={3} placeholder="Tell us about your relevant experience or motivation…" className={inputClass} value={form.message} onChange={set('message')} />
+              </div>
+            </div>
+            <button type="submit" disabled={loading}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold text-sm hover:opacity-90 transition disabled:opacity-50 mt-1">
+              {loading ? 'Submitting…' : 'Submit Contribution Request'}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 const ProjectDetail = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -65,6 +183,7 @@ const ProjectDetail = () => {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
+  const [showContribute, setShowContribute] = useState(false);
 
   useEffect(() => {
     const fetchProject = async () => {
@@ -137,6 +256,19 @@ const ProjectDetail = () => {
 
       {/* Header card */}
       <div className="glass rounded-2xl p-8">
+        {/* CodexCampusHQ badge */}
+        {p.is_hq_post && (
+          <div className="flex items-center gap-2 mb-3">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-gradient-to-r from-cyan-500/25 to-blue-500/25 text-cyan-300 border border-cyan-500/30">
+              ✦ CodexCampusHQ
+            </span>
+            {p.is_problem_stmt && (
+              <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/20">
+                Open to Contributors
+              </span>
+            )}
+          </div>
+        )}
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="flex-1 min-w-0">
             <h1 className="text-2xl md:text-3xl font-bold leading-tight">{p.title}</h1>
@@ -226,8 +358,48 @@ const ProjectDetail = () => {
           )}
         </div>
 
+        {/* HQ Problem Statement — extra details */}
+        {p.is_hq_post && p.is_problem_stmt && (
+          <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
+            {p.skills_required && (
+              <div className="col-span-2 bg-slate-800/50 rounded-xl px-4 py-3">
+                <p className="text-xs text-gray-500 mb-1">Skills Required</p>
+                <p className="text-white">{p.skills_required}</p>
+              </div>
+            )}
+            {p.roles_needed && (
+              <div className="bg-slate-800/50 rounded-xl px-4 py-3">
+                <p className="text-xs text-gray-500 mb-1">Roles Needed</p>
+                <p className="text-white">{p.roles_needed}</p>
+              </div>
+            )}
+            {p.stipend_amount && (
+              <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">
+                <p className="text-xs text-gray-500 mb-1">Stipend</p>
+                <p className="text-emerald-300 font-semibold">{p.stipend_amount}</p>
+              </div>
+            )}
+            {p.duration && (
+              <div className="bg-slate-800/50 rounded-xl px-4 py-3">
+                <p className="text-xs text-gray-500 mb-1">Duration</p>
+                <p className="text-white">{p.duration}</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Contribute CTA — only on HQ problem statement posts */}
+        {p.is_hq_post && p.is_problem_stmt && (
+          <div className="mt-5">
+            <button type="button" onClick={() => setShowContribute(true)}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
+              <Users size={15} /> Request to Contribute
+            </button>
+          </div>
+        )}
+
         {/* Contact student — visible only to faculty */}
-        {p.author_email && getUserRole() === 'faculty' && (
+        {p.author_email && getUser().role === 'faculty' && (
           <div className="mt-5 flex items-center gap-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl px-4 py-3">
             <Mail size={15} className="text-indigo-400 shrink-0" />
             <div className="min-w-0">
@@ -262,6 +434,15 @@ const ProjectDetail = () => {
             </Section>
           )}
         </div>
+      )}
+
+      {/* Contribution modal */}
+      {showContribute && project && (
+        <ContributeModal
+          projectId={project.id}
+          projectTitle={project.title}
+          onClose={() => setShowContribute(false)}
+        />
       )}
     </div>
   );

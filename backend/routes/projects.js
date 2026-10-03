@@ -7,6 +7,7 @@ const { requireAuth } = require('../middleware/authMiddleware');
 const upload = require('../middleware/upload');
 const { normalizeTech } = require('../utils/techNormalizer');
 const { normalizeDept } = require('../utils/deptNormalizer');
+const { sendContributionRequestEmail } = require('../utils/email');
 
 const router = express.Router();
 
@@ -43,20 +44,32 @@ router.get('/', requireAuth, async (req, res) => {
   const { search, tech, status, college, department, gradYear } = req.query;
 
   try {
+    // Get requesting user's college so we can filter 'selected' HQ posts
+    const { rows: selfRows } = await db.query('SELECT college_name FROM users WHERE id = $1', [req.user.userId]);
+    const userCollege = selfRows[0]?.college_name || null;
+
     let queryText = `
       SELECT p.id, p.title, p.description, p.status, p.is_group_project,
              p.live_link, p.doc_url, p.created_at,
+             p.is_hq_post, p.hq_visibility, p.is_problem_stmt,
+             p.skills_required, p.roles_needed, p.stipend_amount, p.duration,
              u.full_name as author_name, u.college_name, u.branch as author_branch,
              u.grad_year as author_grad_year,
              array_agg(DISTINCT ts.name) as tech_stacks
       FROM projects p
       JOIN users u ON p.lead_author_id = u.id
       LEFT JOIN tech_stacks ts ON p.id = ts.project_id
-      WHERE 1=1
+      WHERE (
+        p.is_hq_post = false
+        OR p.hq_visibility = 'public'
+        OR (p.hq_visibility = 'selected' AND EXISTS (
+          SELECT 1 FROM hq_post_colleges hc
+          WHERE hc.project_id = p.id AND hc.college_name = $1
+        ))
+      )
     `;
-    const queryParams = [];
-    let paramIndex = 1;
-
+    const queryParams = [userCollege];
+    let paramIndex = 2;
     if (search) {
       queryText += ` AND (p.title ILIKE $${paramIndex} OR p.description ILIKE $${paramIndex})`;
       queryParams.push(`%${search}%`);
@@ -86,7 +99,8 @@ router.get('/', requireAuth, async (req, res) => {
       }
     }
 
-    queryText += ` GROUP BY p.id, u.full_name, u.college_name, u.branch, u.grad_year ORDER BY p.created_at DESC`;
+    // HQ posts pinned first, then by date
+    queryText += ` GROUP BY p.id, u.full_name, u.college_name, u.branch, u.grad_year ORDER BY p.is_hq_post DESC, p.created_at DESC`;
 
     const { rows } = await db.query(queryText, queryParams);
 
@@ -396,6 +410,10 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
   const {
     title, description, coreProblem, whatWorks, knownBugs,
     status, liveLink, isGroupProject, teamEmails, techStacks,
+    // HQ-post-only fields (only accepted when sender is superadmin)
+    isHqPost, hqVisibility, isProblemStmt,
+    skillsRequired, rolesNeeded, stipendAmount, duration,
+    hqColleges, // JSON array of college names for 'selected' visibility
   } = req.body;
 
   // Input length limits
@@ -407,15 +425,21 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
   // Arrays arrive as JSON strings from FormData
   let techStacksArr = [];
   let teamEmailsArr = [];
+  let hqCollegesArr = [];
   try {
     techStacksArr = techStacks ? JSON.parse(techStacks) : [];
     teamEmailsArr = teamEmails ? JSON.parse(teamEmails) : [];
+    hqCollegesArr = hqColleges ? JSON.parse(hqColleges) : [];
   } catch {
     techStacksArr = techStacks ? String(techStacks).split(',').map(t => t.trim()).filter(Boolean) : [];
     teamEmailsArr = teamEmails ? String(teamEmails).split(',').map(e => e.trim()).filter(Boolean) : [];
+    hqCollegesArr = [];
   }
 
   const isGroup = isGroupProject === 'true' || isGroupProject === true;
+  const hqPost = req.user.role === 'superadmin' && (isHqPost === 'true' || isHqPost === true);
+  const visibility = hqPost ? (hqVisibility || 'public') : 'public';
+  const problemStmt = hqPost && (isProblemStmt === 'true' || isProblemStmt === true);
   const leadAuthorId = req.user.userId;
   const client = await db.pool.connect();
 
@@ -424,12 +448,17 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
 
     const insertProjectQuery = `
       INSERT INTO projects
-      (title, description, core_problem, what_works, known_bugs, status, live_link, is_group_project, lead_author_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id
+      (title, description, core_problem, what_works, known_bugs, status, live_link,
+       is_group_project, lead_author_id,
+       is_hq_post, hq_visibility, is_problem_stmt,
+       skills_required, roles_needed, stipend_amount, duration)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id
     `;
     const projectValues = [
       title, description, coreProblem, whatWorks, knownBugs,
       status, liveLink || null, isGroup, leadAuthorId,
+      hqPost, visibility, problemStmt,
+      skillsRequired || null, rolesNeeded || null, stipendAmount || null, duration || null,
     ];
     const { rows: projectRows } = await client.query(insertProjectQuery, projectValues);
     const projectId = projectRows[0].id;
@@ -464,6 +493,18 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
           await client.query(
             'INSERT INTO tech_stacks (name, project_id) VALUES ($1, $2)',
             [normalised, projectId]
+          );
+        }
+      }
+    }
+
+    // HQ post: store per-college visibility rows
+    if (hqPost && visibility === 'selected' && Array.isArray(hqCollegesArr) && hqCollegesArr.length > 0) {
+      for (const collegeName of hqCollegesArr) {
+        if (collegeName && collegeName.trim()) {
+          await client.query(
+            'INSERT INTO hq_post_colleges (project_id, college_name) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+            [projectId, collegeName.trim()]
           );
         }
       }
@@ -634,6 +675,116 @@ router.delete('/:id', requireAuth, async (req, res) => {
     res.status(500).json({ error: 'Failed to delete project' });
   } finally {
     client.release();
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/projects/:id/report — any logged-in user can file a content report
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/:id/report', requireAuth, async (req, res) => {
+  const projectId = parseInt(req.params.id, 10);
+  if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid project id' });
+
+  const { category, description, severity } = req.body;
+  const allowedCategories = ['suspicious_file', 'spam', 'inappropriate', 'copyright', 'other'];
+  const allowedSeverities = ['low', 'medium', 'high'];
+
+  if (!category || !allowedCategories.includes(category)) {
+    return res.status(400).json({ error: 'Invalid category. Use: ' + allowedCategories.join(', ') });
+  }
+
+  try {
+    // Prevent duplicate open reports from same user on same project
+    const { rows: existing } = await db.query(
+      `SELECT id FROM reports WHERE reporter_id = $1 AND target_type = 'project' AND target_id = $2 AND status = 'open'`,
+      [req.user.userId, projectId]
+    );
+    if (existing.length > 0) {
+      return res.status(409).json({ error: 'You already have an open report for this project.' });
+    }
+
+    await db.query(
+      `INSERT INTO reports (reporter_id, target_type, target_id, category, description, severity)
+       VALUES ($1, 'project', $2, $3, $4, $5)`,
+      [req.user.userId, projectId, category, description || null,
+       allowedSeverities.includes(severity) ? severity : 'medium']
+    );
+    res.status(201).json({ message: 'Report submitted. Our team will review it.' });
+  } catch (err) {
+    console.error('Submit report error:', err);
+    res.status(500).json({ error: 'Failed to submit report' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/projects/:id/contribute — submit a contribution request
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/:id/contribute', requireAuth, async (req, res) => {
+  const projectId = parseInt(req.params.id, 10);
+  if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid project id' });
+
+  const { fullName, personalEmail, collegeEmail, mobile, currentYear, collegeName, message } = req.body;
+
+  if (!fullName || !personalEmail || !mobile || !currentYear) {
+    return res.status(400).json({ error: 'Full name, personal email, mobile and year of study are required.' });
+  }
+
+  const yearOptions = ['1st', '2nd', '3rd', '4th', 'Final', 'Alumni'];
+  if (!yearOptions.includes(currentYear)) {
+    return res.status(400).json({ error: 'Invalid year. Use: ' + yearOptions.join(', ') });
+  }
+
+  try {
+    const { rows: projRows } = await db.query(
+      'SELECT id, title, is_hq_post, is_problem_stmt FROM projects WHERE id = $1',
+      [projectId]
+    );
+    if (projRows.length === 0) return res.status(404).json({ error: 'Project not found' });
+    const proj = projRows[0];
+    if (!proj.is_hq_post || !proj.is_problem_stmt) {
+      return res.status(400).json({ error: 'This project is not accepting contribution requests.' });
+    }
+
+    // Prevent duplicate from same email
+    const { rows: dup } = await db.query(
+      'SELECT id FROM contribution_requests WHERE project_id = $1 AND personal_email = $2',
+      [projectId, personalEmail.toLowerCase().trim()]
+    );
+    if (dup.length > 0) {
+      return res.status(409).json({ error: 'You have already submitted a contribution request for this project.' });
+    }
+
+    await db.query(
+      `INSERT INTO contribution_requests
+       (project_id, full_name, personal_email, college_email, mobile, current_year, college_name, message)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        projectId, fullName.trim(),
+        personalEmail.toLowerCase().trim(),
+        collegeEmail ? collegeEmail.toLowerCase().trim() : null,
+        mobile.trim(), currentYear,
+        collegeName ? collegeName.trim() : null,
+        message ? message.trim() : null,
+      ]
+    );
+
+    // Email notification to admin — best-effort, does not fail the response
+    sendContributionRequestEmail({
+      projectTitle: proj.title,
+      projectId,
+      fullName: fullName.trim(),
+      personalEmail: personalEmail.toLowerCase().trim(),
+      collegeEmail: collegeEmail || null,
+      mobile: mobile.trim(),
+      currentYear,
+      collegeName: collegeName || null,
+      message: message || null,
+    }).catch(err => console.error('Contribution email error (non-fatal):', err));
+
+    res.status(201).json({ message: 'Contribution request submitted! We will get back to you soon.' });
+  } catch (err) {
+    console.error('Contribute error:', err);
+    res.status(500).json({ error: 'Failed to submit contribution request' });
   }
 });
 

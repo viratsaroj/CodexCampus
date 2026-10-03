@@ -6,6 +6,7 @@ const db = require('../db');
 const { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification, sendFacultyCodeIssuedEmail, sendContactEmail } = require('../utils/email');
 const { classifyEmail } = require('../utils/emailValidator');
 const { normalizeDept } = require('../utils/deptNormalizer');
+const { normalizeCollege } = require('../utils/collegeNormalizer');
 
 const router = express.Router();
 
@@ -151,7 +152,10 @@ router.post('/register', async (req, res) => {
     // ── Canonical college name ─────────────────────────────────────────────
     // Look up the institutions table by domain so both students and faculty
     // always store the same canonical college name regardless of what they typed.
-    let canonicalCollegeName = collegeName || null;
+    // 1. Try to resolve via institutions table (domain match — most authoritative)
+    // 2. Fall back to alias map normalizer (fixes case/shortform duplicates)
+    // 3. Last resort: raw user input trimmed
+    let canonicalCollegeName = collegeName ? normalizeCollege(collegeName) : null;
     const { rows: instRows } = await db.query(
       `SELECT name FROM institutions WHERE domain_regex = $1 OR domain_regex ILIKE $2 LIMIT 1`,
       [domain, `%${domain}%`]

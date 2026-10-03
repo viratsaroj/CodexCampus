@@ -21,6 +21,12 @@ interface Project {
   status?: string;
   live_link?: string;
   doc_url?: string;
+  is_hq_post?: boolean;
+  is_problem_stmt?: boolean;
+  skills_required?: string;
+  roles_needed?: string;
+  stipend_amount?: string;
+  duration?: string;
 }
 
 const statusColors: Record<string, string> = {
@@ -433,8 +439,21 @@ const ExploreVault = () => {
                 <div
                   key={p.id}
                   onClick={() => navigate(`/project/${p.id}`)}
-                  className="glass p-6 rounded-xl hover:border-cyan-500/50 transition group relative flex flex-col cursor-pointer"
+                  className={`glass p-6 rounded-xl hover:border-cyan-500/50 transition group relative flex flex-col cursor-pointer ${p.is_hq_post ? 'border-cyan-500/20 bg-cyan-500/3' : ''}`}
                 >
+                  {/* CodexCampusHQ badge — pinned top-left */}
+                  {p.is_hq_post && (
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gradient-to-r from-cyan-500/25 to-blue-500/25 text-cyan-300 border border-cyan-500/30">
+                        ✦ CodexCampusHQ
+                      </span>
+                      {p.is_problem_stmt && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/20">
+                          Open to Contributors
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="flex justify-between items-start mb-1">
                     <h3 className="text-base font-bold group-hover:text-cyan-300 transition leading-tight pr-8">{p.title}</h3>
                     <button
@@ -450,6 +469,23 @@ const ExploreVault = () => {
                     {p.author_branch ? ` · ${p.author_branch}` : ''}
                   </p>
                   <p className="text-gray-300 text-sm line-clamp-3 flex-1">{p.description}</p>
+                  {/* HQ Problem Statement details */}
+                  {p.is_hq_post && p.is_problem_stmt && (
+                    <div className="mt-3 space-y-1 text-xs">
+                      {p.skills_required && (
+                        <p className="text-gray-400"><span className="text-gray-500">Skills:</span> {p.skills_required}</p>
+                      )}
+                      {p.roles_needed && (
+                        <p className="text-gray-400"><span className="text-gray-500">Roles:</span> {p.roles_needed}</p>
+                      )}
+                      {p.stipend_amount && (
+                        <p className="text-emerald-400 font-medium"><span className="text-gray-500">Stipend:</span> {p.stipend_amount}</p>
+                      )}
+                      {p.duration && (
+                        <p className="text-gray-400"><span className="text-gray-500">Duration:</span> {p.duration}</p>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-4 flex flex-wrap gap-2 items-center">
                     {p.tech_stacks && p.tech_stacks.filter(Boolean).slice(0, 4).map((t) => (
                       <span key={t} className="bg-slate-700 px-2 py-1 rounded text-xs">{t}</span>

@@ -255,4 +255,51 @@ const sendContactEmail = async ({ name, email, message, type, category }) => {
   }
 };
 
-module.exports = { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification, sendFacultyCodeIssuedEmail, sendContactEmail };
+// ── Notify admin of a new contribution / collaboration request ────────────────
+const sendContributionRequestEmail = async ({
+  projectTitle, projectId,
+  fullName, personalEmail, collegeEmail, mobile, currentYear, collegeName, message,
+}) => {
+  const adminEmail = process.env.ADMIN_EMAIL || 'codexcampushq@gmail.com';
+  const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+  try {
+    const { data, error } = await resend.emails.send({
+      from: FROM,
+      to: [adminEmail],
+      subject: `[CodexCampus] Contribution Request — ${esc(projectTitle)}`,
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:32px 24px;background:#0f172a;border-radius:12px;color:#fff;">
+          <h2 style="color:#22d3ee;margin:0 0 4px">New Contribution Request</h2>
+          <p style="color:#64748b;font-size:13px;margin:0 0 24px">Someone wants to contribute to a CodexCampusHQ project</p>
+
+          <div style="background:#1e293b;border-radius:8px;padding:12px 16px;margin-bottom:20px;">
+            <p style="color:#64748b;font-size:11px;margin:0 0 4px;text-transform:uppercase;letter-spacing:1px;">Project</p>
+            <a href="${frontendUrl}/project/${projectId}" style="color:#22d3ee;font-size:15px;font-weight:600;text-decoration:none;">${esc(projectTitle)}</a>
+          </div>
+
+          <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b;width:160px">Full Name</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(fullName)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Personal Email</td><td style="color:#22d3ee;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(personalEmail)}</td></tr>
+            ${collegeEmail ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">College Email</td><td style="color:#a78bfa;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(collegeEmail)}</td></tr>` : ''}
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Mobile</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(mobile)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Year of Study</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(currentYear)}</td></tr>
+            ${collegeName ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">College</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(collegeName)}</td></tr>` : ''}
+            ${message ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;vertical-align:top">Message</td><td style="color:#cbd5e1;font-size:13px;padding:8px 0">${esc(message)}</td></tr>` : ''}
+          </table>
+
+          <p style="color:#475569;font-size:12px;margin:0">
+            View all contribution requests in the
+            <a href="${frontendUrl}/dashboard" style="color:#22d3ee;">Super Admin Panel → Contributions</a> tab.
+          </p>
+        </div>
+      `,
+    });
+    if (error) { console.error('Contribution request email error:', error); return { success: false, error }; }
+    return { success: true, data };
+  } catch (err) {
+    console.error('Contribution request email failed:', err);
+    return { success: false, error: err };
+  }
+};
+
+module.exports = { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification, sendFacultyCodeIssuedEmail, sendContactEmail, sendContributionRequestEmail };
