@@ -8,7 +8,7 @@ const Footer = () => {
 
   return (
     <>
-      <footer className="border-t border-slate-800/50 py-8 mt-20 relative z-10">
+      <footer className="border-t border-slate-800/50 py-8 mt-6 relative z-10">
         <div className="container mx-auto px-4 flex flex-col items-center text-center gap-4">
           <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">Follow Us On</h3>
           <div className="flex space-x-6">

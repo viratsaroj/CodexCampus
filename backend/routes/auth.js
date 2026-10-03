@@ -359,8 +359,7 @@ router.post('/request-faculty-code', async (req, res) => {
     );
     if (existingInst.length > 0) {
       return res.status(409).json({
-        error: `A department code already exists for ${normalizedDept} at your college. Contact your department to get the code — do not request again.`,
-        code: existingInst[0].unique_code,
+        error: `A department code for ${normalizedDept} at your college has already been issued. Contact your department to get it.`,
       });
     }
 

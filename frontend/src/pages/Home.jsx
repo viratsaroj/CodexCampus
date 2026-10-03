@@ -56,7 +56,7 @@ const Home = () => {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[70vh] text-center space-y-6 relative">
+    <div className="flex flex-col items-center justify-center text-center space-y-6 relative">
       <h1 className="text-5xl md:text-7xl font-extrabold p-2 animate-pulse-slow leading-tight">
         <span className="text-white">Build it today.</span>
         {' '}

@@ -160,6 +160,9 @@ const LoginModal = ({ isOpen, onClose }) => {
   const [facReqLoading, setFacReqLoading] = useState(false);
   const [facReqSuccess, setFacReqSuccess] = useState(false);
   const [facReqError, setFacReqError] = useState('');
+  // 'none' | 'already_issued' | 'pending_dept' | 'pending_email'
+  const [facReqWarningType, setFacReqWarningType] = useState('none');
+  const [facReqExistingCode, setFacReqExistingCode] = useState('');
 
   if (!isOpen) return null;
 
@@ -196,6 +199,8 @@ const LoginModal = ({ isOpen, onClose }) => {
     setFacReqMessage('');
     setFacReqSuccess(false);
     setFacReqError('');
+    setFacReqWarningType('none');
+    setFacReqExistingCode('');
   };
 
   const handleClose = () => {
@@ -319,15 +324,41 @@ const LoginModal = ({ isOpen, onClose }) => {
     }
     setFacReqLoading(true);
     setFacReqError('');
+    setFacReqWarningType('none');
+    setFacReqExistingCode('');
     try {
-      const data = await api.publicPost('/api/auth/request-faculty-code', {
-        facultyName: facReqName,
-        facultyEmail: facReqEmail,
-        collegeName: facReqCollege,
-        department: facReqDept,
-        message: facReqMessage,
+      const res = await fetch(`${BASE_URL}/api/auth/request-faculty-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          facultyName: facReqName,
+          facultyEmail: facReqEmail,
+          collegeName: facReqCollege,
+          department: facReqDept,
+          message: facReqMessage,
+        }),
       });
-      if (data.error) throw new Error(data.error);
+      const data = await res.json();
+      if (!res.ok) {
+        // 409 → code already issued for this dept at this college
+        if (res.status === 409) {
+          setFacReqWarningType('already_issued');
+          if (data.code) setFacReqExistingCode(data.code);
+          return;
+        }
+        // 400 "already under review" for this domain+dept
+        const msg = data.error || '';
+        if (msg.includes('already under review') || msg.includes('already requested')) {
+          setFacReqWarningType('pending_dept');
+          return;
+        }
+        // 400 "you already have a pending request" (same email)
+        if (msg.includes('already have a pending request')) {
+          setFacReqWarningType('pending_email');
+          return;
+        }
+        throw new Error(msg || `Request failed (${res.status})`);
+      }
       setFacReqSuccess(true);
     } catch (err) {
       setFacReqError(err.message || 'Failed to submit request');
@@ -627,7 +658,7 @@ const LoginModal = ({ isOpen, onClose }) => {
                 <p className="text-xs text-blue-300/70">
                   {showFacultyReqForm ? (
                     <button type="button" className="underline hover:text-blue-300 transition font-medium"
-                      onClick={() => { setShowFacultyReqForm(false); setFacReqError(''); setFacReqSuccess(false); }}>
+                      onClick={() => { setShowFacultyReqForm(false); setFacReqError(''); setFacReqSuccess(false); setFacReqWarningType('none'); setFacReqExistingCode(''); }}>
                       ← Back to department code entry
                     </button>
                   ) : (
@@ -658,6 +689,35 @@ const LoginModal = ({ isOpen, onClose }) => {
                           <p className="text-indigo-300 text-sm font-medium">Request a Department Code</p>
                         </div>
                         <p className="text-gray-400 text-xs">Fill in your details and we'll issue a unique code for your department within 24 hours.</p>
+                        {facReqWarningType === 'already_issued' && (
+                          <div className="bg-yellow-500/10 border border-yellow-500/40 rounded-lg p-3 space-y-1">
+                            <p className="text-yellow-300 text-xs font-semibold">⚠ Department code already issued</p>
+                            <p className="text-yellow-200/80 text-xs">
+                              A unique code for <span className="font-medium text-yellow-100">{facReqDept}</span> has already been issued to your college. Your department head or the faculty who requested it has the code. Ask them to share it with you.
+                            </p>
+                          </div>
+                        )}
+
+                        {facReqWarningType === 'pending_dept' && (
+                          <div className="bg-amber-500/10 border border-amber-500/40 rounded-lg p-3 space-y-1">
+                            <p className="text-amber-300 text-xs font-semibold">⏳ Request already submitted</p>
+                            <p className="text-amber-200/80 text-xs">
+                              Someone from <span className="font-medium text-amber-100">{facReqDept}</span> at your college has already requested a code and it is pending approval. Once issued, the code will be emailed to them. Ask your department for it.
+                            </p>
+                          </div>
+                        )}
+
+                        {facReqWarningType === 'pending_email' && (
+                          <div className="bg-amber-500/10 border border-amber-500/40 rounded-lg p-3 space-y-1">
+                            <p className="text-amber-300 text-xs font-semibold">⏳ Request already submitted</p>
+                            <p className="text-amber-200/80 text-xs">
+                              You already have a pending request. We will email the department code to{' '}
+                              <span className="font-medium text-amber-100">{facReqEmail}</span> once it is approved.
+                            </p>
+                          </div>
+                        )}
+
+                        {/* ── Generic error ── */}
                         {facReqError && <p className="text-red-400 text-xs bg-red-500/10 p-2 rounded">{facReqError}</p>}
                         <input type="text" placeholder="Your Full Name*" value={facReqName} onChange={(e) => setFacReqName(e.target.value)} className={inputClass} />
                         <input type="email" placeholder="Your College / Institutional Email*" value={facReqEmail} onChange={(e) => setFacReqEmail(e.target.value)} className={inputClass} />
