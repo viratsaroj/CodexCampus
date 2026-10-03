@@ -6,10 +6,32 @@ import { api } from '../utils/api';
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 
 // Get user college from localStorage — set at login/register
-const getUserCollege = () => {
-  try { return JSON.parse(localStorage.getItem('user'))?.college_name || ''; }
+const getUserCollege = (): string => {
+  try { return (JSON.parse(localStorage.getItem('user') ?? 'null') as { college_name?: string } | null)?.college_name ?? ''; }
   catch { return ''; }
 };
+
+interface SimilarProject {
+  id: number;
+  title: string;
+  author_name: string;
+  author_branch?: string;
+  author_grad_year?: number;
+  status?: string;
+}
+
+interface FormState {
+  title: string;
+  description: string;
+  coreProblem: string;
+  whatWorks: string;
+  knownBugs: string;
+  status: string;
+  liveLink: string;
+  isGroupProject: boolean;
+  teamEmails: string;
+  techStacks: string;
+}
 
 const AddToVault = () => {
   const navigate = useNavigate();
@@ -17,15 +39,15 @@ const AddToVault = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
-  const [docFile, setDocFile] = useState(null);
+  const [docFile, setDocFile] = useState<File | null>(null);
   const [docError, setDocError] = useState('');
 
   // Duplicate detection state
-  const [similarProjects, setSimilarProjects] = useState([]);
+  const [similarProjects, setSimilarProjects] = useState<SimilarProject[]>([]);
   const [dupDismissed, setDupDismissed] = useState(false);
-  const debounceRef = useRef(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<FormState>({
     title: '',
     description: '',
     coreProblem: '',
@@ -38,14 +60,14 @@ const AddToVault = () => {
     techStacks: '',
   });
 
-  const set = (field) => (e) => {
+  const set = (field: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const value = e.target.value;
     setForm((f) => ({ ...f, [field]: value }));
 
     // Trigger duplicate check when title changes
     if (field === 'title') {
       setDupDismissed(false);
-      clearTimeout(debounceRef.current);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
       if (value.trim().split(/\s+/).length < 3) {
         setSimilarProjects([]);
         return;
@@ -53,10 +75,10 @@ const AddToVault = () => {
       debounceRef.current = setTimeout(async () => {
         try {
           const college = getUserCollege();
-          const data = await api.get(
+          const data = await api.get<{ projects?: SimilarProject[] }>(
             `/api/projects/similar?title=${encodeURIComponent(value.trim())}&college=${encodeURIComponent(college)}`
           );
-          setSimilarProjects(data.projects || []);
+          setSimilarProjects(data.projects ?? []);
         } catch {
           setSimilarProjects([]);
         }
@@ -65,10 +87,10 @@ const AddToVault = () => {
   };
 
   // Cleanup debounce on unmount
-  useEffect(() => () => clearTimeout(debounceRef.current), []);
+  useEffect(() => () => { if (debounceRef.current) clearTimeout(debounceRef.current); }, []);
 
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
     setDocError('');
     if (!file) { setDocFile(null); return; }
     if (file.size > MAX_FILE_SIZE) {
@@ -80,7 +102,7 @@ const AddToVault = () => {
     setDocFile(file);
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!form.title || !form.description || !form.techStacks) {
       setError('Project title, description and tech stack are required.');
@@ -94,7 +116,6 @@ const AddToVault = () => {
         ? form.teamEmails.split(',').map((e) => e.trim()).filter(Boolean)
         : [];
 
-      // Build FormData so we can include the optional file
       const fd = new FormData();
       fd.append('title', form.title.trim());
       fd.append('description', form.description.trim());
@@ -108,13 +129,13 @@ const AddToVault = () => {
       fd.append('teamEmails', JSON.stringify(teamEmailsArr));
       if (docFile) fd.append('docFile', docFile);
 
-      const data = await api.postForm('/api/projects', fd);
+      const data = await api.postForm<{ error?: string }>('/api/projects', fd);
       if (data.error) throw new Error(data.error);
 
       setSuccess(true);
       setTimeout(() => navigate('/dashboard?tab=handovers'), 1800);
     } catch (err) {
-      setError(err.message || 'Failed to submit project. Please try again.');
+      setError(err instanceof Error ? err.message : 'Failed to submit project. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -227,7 +248,7 @@ const AddToVault = () => {
 
           <div>
             <label className="block text-sm text-gray-300 mb-1">Short Description <span className="text-red-400">*</span></label>
-            <textarea rows="3" className={inputClass} placeholder="What does this project do?" value={form.description} onChange={set('description')} />
+            <textarea rows={3} className={inputClass} placeholder="What does this project do?" value={form.description} onChange={set('description')} />
           </div>
         </div>
 
@@ -261,7 +282,7 @@ const AddToVault = () => {
 
           <div>
             <label className="block text-sm text-gray-300 mb-1">Core problem solved</label>
-            <textarea rows="3" className={inputClass} placeholder="What problem does this project solve?" value={form.coreProblem} onChange={set('coreProblem')} />
+            <textarea rows={3} className={inputClass} placeholder="What problem does this project solve?" value={form.coreProblem} onChange={set('coreProblem')} />
           </div>
 
           <div>

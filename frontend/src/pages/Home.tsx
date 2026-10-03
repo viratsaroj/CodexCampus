@@ -1,7 +1,15 @@
 import { useNavigate } from 'react-router-dom';
-import { Search, Lock, Users } from 'lucide-react';
+import { Search, Lock, Users, type LucideIcon } from 'lucide-react';
 
-const cards = [
+interface Card {
+  title: string;
+  color: 'cyan' | 'blue' | 'emerald';
+  to: string;
+  icon: LucideIcon;
+  desc: string;
+}
+
+const cards: Card[] = [
   {
     title: 'Discover',
     color: 'cyan',
@@ -25,7 +33,7 @@ const cards = [
   },
 ];
 
-const colorMap = {
+const colorMap: Record<Card['color'], { title: string; icon: string; glow: string }> = {
   cyan: {
     title: 'text-cyan-400 group-hover:text-cyan-300',
     icon: 'text-cyan-400/70 group-hover:text-cyan-300',
@@ -47,7 +55,7 @@ const Home = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem('token');
 
-  const handleCardClick = (to) => {
+  const handleCardClick = (to: string) => {
     if (token) {
       navigate(to);
     } else {

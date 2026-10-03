@@ -4,30 +4,57 @@ import {
   Search, Filter, X, Download, ExternalLink,
   BarChart3, BookOpen, CheckCircle2, Wrench, GraduationCap,
   ChevronDown, ChevronUp, RefreshCw,
+  type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
 
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
-const CURRENT_YEAR = new Date().getFullYear();
 const GRAD_YEARS = [2027, 2028, 2029, 2030];
 
-const statusColors = {
+interface StatusColor {
+  bar: string;
+  badge: string;
+}
+
+const statusColors: Record<string, StatusColor> = {
   'Handover Ready':   { bar: 'bg-emerald-500', badge: 'bg-emerald-500/20 text-emerald-300' },
   'Need Maintainers': { bar: 'bg-yellow-500',  badge: 'bg-yellow-500/20  text-yellow-300'  },
   'Active FYP':       { bar: 'bg-blue-500',    badge: 'bg-blue-500/20    text-blue-300'    },
   'Unknown':          { bar: 'bg-slate-500',   badge: 'bg-slate-600/30   text-gray-300'   },
 };
 
+interface DeptProject {
+  id: number;
+  title: string;
+  description?: string;
+  author_name: string;
+  author_email?: string;
+  author_branch?: string;
+  author_grad_year?: number;
+  status?: string;
+  tech_stacks?: string[];
+  live_link?: string;
+  doc_url?: string;
+  created_at?: string;
+}
+
+interface DeptStats {
+  total: number;
+  byStatus?: Record<string, number>;
+  topTechs?: { name: string; count: number }[];
+  byYear?: Record<string, number>;
+}
+
 // ── CSV export helper ─────────────────────────────────────────────────────────
-const exportCSV = (projects, college, department) => {
+const exportCSV = (projects: DeptProject[], college: string, department: string) => {
   const headers = ['Title', 'Author', 'Author Email', 'Branch', 'Grad Year', 'Status', 'Tech Stacks', 'Live Link', 'Submitted On'];
   const rows = projects.map(p => [
     `"${(p.title || '').replace(/"/g, '""')}"`,
     `"${(p.author_name || '').replace(/"/g, '""')}"`,
     `"${(p.author_email || '').replace(/"/g, '""')}"`,
     `"${(p.author_branch || '').replace(/"/g, '""')}"`,
-    p.author_grad_year || '',
+    p.author_grad_year ?? '',
     `"${(p.status || '').replace(/"/g, '""')}"`,
     `"${(p.tech_stacks || []).filter(Boolean).join(', ').replace(/"/g, '""')}"`,
     `"${(p.live_link || '').replace(/"/g, '""')}"`,
@@ -43,12 +70,17 @@ const exportCSV = (projects, college, department) => {
   URL.revokeObjectURL(url);
 };
 
+interface Profile {
+  college_name?: string;
+  branch?: string;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
-const FacultyDashboard = ({ profile }) => {
+const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const navigate = useNavigate();
 
-  const [projects, setProjects]   = useState([]);
-  const [stats, setStats]         = useState(null);
+  const [projects, setProjects]   = useState<DeptProject[]>([]);
+  const [stats, setStats]         = useState<DeptStats | null>(null);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState('');
 
@@ -70,12 +102,12 @@ const FacultyDashboard = ({ profile }) => {
       if (filterStatus) params.set('status', filterStatus);
       if (filterYear)   params.set('gradYear', filterYear);
       if (filterTech)   params.set('tech', filterTech);
-      const data = await api.get(`/api/projects/department?${params.toString()}`);
+      const data = await api.get<{ error?: string; projects?: DeptProject[]; stats?: DeptStats }>(`/api/projects/department?${params.toString()}`);
       if (data.error) throw new Error(data.error);
-      setProjects(data.projects || []);
-      setStats(data.stats || null);
+      setProjects(data.projects ?? []);
+      setStats(data.stats ?? null);
     } catch (err) {
-      setError(err.message || 'Failed to load department projects');
+      setError(err instanceof Error ? err.message : 'Failed to load department projects');
     } finally {
       setLoading(false);
     }
@@ -85,13 +117,13 @@ const FacultyDashboard = ({ profile }) => {
 
   const clearFilters = () => { setFilterStatus(''); setFilterYear(''); setFilterTech(''); };
 
-  const college    = profile?.college_name || 'Your College';
-  const department = profile?.branch || 'Your Department';
+  const college    = profile?.college_name ?? 'Your College';
+  const department = profile?.branch ?? 'Your Department';
 
   // ── Collect all unique techs (case-insensitive dedup, preserve original casing of first seen)
   const allTechs = (() => {
-    const seen = new Map();
-    projects.flatMap(p => (p.tech_stacks || []).filter(Boolean)).forEach(t => {
+    const seen = new Map<string, string>();
+    projects.flatMap(p => (p.tech_stacks ?? []).filter(Boolean)).forEach(t => {
       const key = t.toLowerCase();
       if (!seen.has(key)) seen.set(key, t);
     });
@@ -110,21 +142,21 @@ const FacultyDashboard = ({ profile }) => {
           />
           <StatCard
             icon={CheckCircle2} color="text-emerald-400" bg="bg-emerald-500/10"
-            label="Handover Ready" value={stats.byStatus?.['Handover Ready'] || 0}
+            label="Handover Ready" value={stats.byStatus?.['Handover Ready'] ?? 0}
           />
           <StatCard
             icon={Wrench} color="text-yellow-400" bg="bg-yellow-500/10"
-            label="Need Maintainers" value={stats.byStatus?.['Need Maintainers'] || 0}
+            label="Need Maintainers" value={stats.byStatus?.['Need Maintainers'] ?? 0}
           />
           <StatCard
             icon={GraduationCap} color="text-purple-400" bg="bg-purple-500/10"
-            label="Active FYPs" value={stats.byStatus?.['Active FYP'] || 0}
+            label="Active FYPs" value={stats.byStatus?.['Active FYP'] ?? 0}
           />
         </div>
       )}
 
       {/* ── Top tech stacks bar chart ─────────────────────────────────────── */}
-      {stats?.topTechs?.length > 0 && !loading && (
+      {stats?.topTechs && stats.topTechs.length > 0 && !loading && (
         <div className="glass rounded-2xl p-5">
           <div className="flex items-center gap-2 mb-4">
             <BarChart3 size={15} className="text-cyan-400" />
@@ -158,7 +190,7 @@ const FacultyDashboard = ({ profile }) => {
             <h3 className="text-sm font-semibold text-gray-200">Projects by Graduation Year</h3>
           </div>
           <div className="flex flex-wrap gap-3">
-            {Object.entries(stats.byYear).sort((a, b) => b[0] - a[0]).map(([year, count]) => (
+            {Object.entries(stats.byYear).sort((a, b) => Number(b[0]) - Number(a[0])).map(([year, count]) => (
               <div key={year} className="flex items-center gap-2 bg-slate-800/60 px-3 py-2 rounded-lg">
                 <span className="text-xs text-gray-400">Class of {year}</span>
                 <span className="text-sm font-bold text-white">{count}</span>
@@ -343,7 +375,15 @@ const FacultyDashboard = ({ profile }) => {
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
 
-const StatCard = ({ icon: Icon, color, bg, label, value }) => (
+interface StatCardProps {
+  icon: LucideIcon;
+  color: string;
+  bg: string;
+  label: string;
+  value: number;
+}
+
+const StatCard = ({ icon: Icon, color, bg, label, value }: StatCardProps) => (
   <div className="glass rounded-xl p-4 flex items-center gap-3">
     <div className={`${bg} p-2.5 rounded-lg`}>
       <Icon size={18} className={color} />
@@ -355,8 +395,13 @@ const StatCard = ({ icon: Icon, color, bg, label, value }) => (
   </div>
 );
 
-const DeptProjectRow = ({ project: p, onView }) => {
-  const badge = statusColors[p.status] || statusColors['Unknown'];
+interface DeptProjectRowProps {
+  project: DeptProject;
+  onView: () => void;
+}
+
+const DeptProjectRow = ({ project: p, onView }: DeptProjectRowProps) => {
+  const badge = statusColors[p.status ?? 'Unknown'] ?? statusColors['Unknown'];
   return (
     <div
       onClick={onView}
@@ -382,7 +427,7 @@ const DeptProjectRow = ({ project: p, onView }) => {
       <div className="flex items-center gap-3 shrink-0">
         {/* Tech tags — first 3 */}
         <div className="hidden sm:flex flex-wrap gap-1">
-          {(p.tech_stacks || []).filter(Boolean).slice(0, 3).map(t => (
+          {(p.tech_stacks ?? []).filter(Boolean).slice(0, 3).map(t => (
             <span key={t} className="bg-slate-700 px-2 py-0.5 rounded text-xs">{t}</span>
           ))}
         </div>
@@ -408,7 +453,7 @@ const DeptProjectRow = ({ project: p, onView }) => {
               const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
                 headers: { Authorization: `Bearer ${token}` },
               });
-              const { url } = await res.json();
+              const { url } = await res.json() as { url?: string };
               if (url) window.open(url, '_blank');
             }}
             className="text-blue-400 hover:text-blue-300 transition text-xs"

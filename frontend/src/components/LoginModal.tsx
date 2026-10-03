@@ -6,10 +6,20 @@ import { api } from '../utils/api';
 // Mobile regex — 10-digit Indian number with optional country code
 const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
 
+type Step = 'choose' | 'student' | 'faculty';
+type Mode = 'login' | 'signup' | 'forgot';
+type FacReqWarning = 'none' | 'already_issued' | 'pending_dept' | 'pending_email';
+
 // ── Defined OUTSIDE LoginModal so React never remounts them on re-render ──────
 // If defined inside, every keystroke creates a new component type → unmount/remount → keyboard dismisses on mobile.
 
-const ModeSwitcher = ({ mode, accentColor, onSwitch }) => {
+interface ModeSwitcherProps {
+  mode: Mode;
+  accentColor: 'cyan' | 'blue';
+  onSwitch: (mode: Mode) => void;
+}
+
+const ModeSwitcher = ({ mode, accentColor, onSwitch }: ModeSwitcherProps) => {
   const btnClass = accentColor === 'blue'
     ? 'text-blue-400 hover:underline font-medium'
     : 'text-cyan-400 hover:underline font-medium';
@@ -28,12 +38,30 @@ const ModeSwitcher = ({ mode, accentColor, onSwitch }) => {
   );
 };
 
+interface ForgotPasswordFormProps {
+  accentClass: string;
+  error: string;
+  loading: boolean;
+  email: string;
+  setEmail: (v: string) => void;
+  forgotOtpSent: boolean;
+  forgotOtp: string;
+  setForgotOtp: (v: string) => void;
+  newPassword: string;
+  setNewPassword: (v: string) => void;
+  forgotDone: boolean;
+  onSendOtp: () => void;
+  onReset: () => void;
+  onBackToLogin: () => void;
+  inputClass: string;
+}
+
 const ForgotPasswordForm = ({
   accentClass, error, loading, email, setEmail,
   forgotOtpSent, forgotOtp, setForgotOtp,
   newPassword, setNewPassword, forgotDone,
   onSendOtp, onReset, onBackToLogin, inputClass,
-}) => {
+}: ForgotPasswordFormProps) => {
   if (forgotDone) {
     return (
       <div className="text-center space-y-3 py-4">
@@ -111,11 +139,16 @@ const ForgotPasswordForm = ({
   );
 };
 
-const LoginModal = ({ isOpen, onClose }) => {
+interface LoginModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
   // step: 'choose' | 'student' | 'faculty'
   // mode: 'login' | 'signup' | 'forgot'
-  const [step, setStep] = useState('choose');
-  const [mode, setMode] = useState('signup');
+  const [step, setStep] = useState<Step>('choose');
+  const [mode, setMode] = useState<Mode>('signup');
 
   // shared fields
   const [email, setEmail] = useState('');
@@ -160,8 +193,7 @@ const LoginModal = ({ isOpen, onClose }) => {
   const [facReqLoading, setFacReqLoading] = useState(false);
   const [facReqSuccess, setFacReqSuccess] = useState(false);
   const [facReqError, setFacReqError] = useState('');
-  // 'none' | 'already_issued' | 'pending_dept' | 'pending_email'
-  const [facReqWarningType, setFacReqWarningType] = useState('none');
+  const [facReqWarningType, setFacReqWarningType] = useState<FacReqWarning>('none');
   const [facReqExistingCode, setFacReqExistingCode] = useState('');
 
   if (!isOpen) return null;
@@ -208,7 +240,7 @@ const LoginModal = ({ isOpen, onClose }) => {
     onClose();
   };
 
-  const switchMode = (newMode) => {
+  const switchMode = (newMode: Mode) => {
     setMode(newMode);
     setError('');
     setOtpSent(false);
@@ -232,15 +264,15 @@ const LoginModal = ({ isOpen, onClose }) => {
         body: JSON.stringify({ email, password }),
       });
       const text = await res.text();
-      let data = {};
-      try { data = JSON.parse(text); } catch { data = { error: text || 'Request failed' }; }
-      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
-      localStorage.setItem('token', data.token);
+      let data: { error?: string; token?: string; user?: unknown } = {};
+      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text || 'Request failed' }; }
+      if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
+      localStorage.setItem('token', data.token ?? '');
       localStorage.setItem('user', JSON.stringify(data.user));
       handleClose();
       window.location.reload();
     } catch (err) {
-      setError(err.message || 'Login failed');
+      setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
       setLoading(false);
     }
@@ -249,6 +281,7 @@ const LoginModal = ({ isOpen, onClose }) => {
   // ── SIGNUP: Send OTP (with pre-check for existing account) ───────────────
   const handleSendOtp = async () => {
     if (!email) { setError('Email is required'); return; }
+    if (step === 'faculty' && !deptCode.trim()) { setError('Department code is required'); return; }
     setLoading(true);
     setError('');
     setShowRequestForm(false);
@@ -260,14 +293,14 @@ const LoginModal = ({ isOpen, onClose }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
       });
-      const checkData = await checkRes.json();
+      const checkData = await checkRes.json() as { exists?: boolean };
       if (checkData.exists) {
         setError('An account with this email already exists. Please log in instead.');
         setLoading(false);
         return;
       }
 
-      const body = { email };
+      const body: Record<string, string> = { email };
       if (step === 'faculty') body.departmentCode = deptCode;
 
       const res = await fetch(`${BASE_URL}/api/auth/send-otp`, {
@@ -276,20 +309,20 @@ const LoginModal = ({ isOpen, onClose }) => {
         body: JSON.stringify(body),
       });
       const text = await res.text();
-      let data = {};
-      try { data = JSON.parse(text); } catch { data = { error: text || 'Request failed' }; }
+      let data: { error?: string; domain?: string } = {};
+      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text || 'Request failed' }; }
 
       // Backend signals domain not registered — show Request Access form
       if (res.status === 403 && data.error === 'DOMAIN_NOT_REGISTERED') {
-        setBlockedDomain(data.domain || email.split('@')[1]);
+        setBlockedDomain(data.domain ?? email.split('@')[1]);
         setShowRequestForm(true);
         return;
       }
 
-      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
       setOtpSent(true);
     } catch (err) {
-      setError(err.message || 'Failed to send OTP');
+      setError(err instanceof Error ? err.message : 'Failed to send OTP');
     } finally {
       setLoading(false);
     }
@@ -301,7 +334,7 @@ const LoginModal = ({ isOpen, onClose }) => {
     setReqLoading(true);
     setError('');
     try {
-      const data = await api.publicPost('/api/auth/request-college', {
+      const data = await api.publicPost<{ error?: string }>('/api/auth/request-college', {
         studentName: reqName,
         studentEmail: email,
         collegeName: reqCollege,
@@ -310,7 +343,7 @@ const LoginModal = ({ isOpen, onClose }) => {
       if (data.error) throw new Error(data.error);
       setReqSuccess(true);
     } catch (err) {
-      setError(err.message || 'Failed to submit request');
+      setError(err instanceof Error ? err.message : 'Failed to submit request');
     } finally {
       setReqLoading(false);
     }
@@ -338,7 +371,7 @@ const LoginModal = ({ isOpen, onClose }) => {
           message: facReqMessage,
         }),
       });
-      const data = await res.json();
+      const data = await res.json() as { error?: string; code?: string };
       if (!res.ok) {
         // 409 → code already issued for this dept at this college
         if (res.status === 409) {
@@ -347,7 +380,7 @@ const LoginModal = ({ isOpen, onClose }) => {
           return;
         }
         // 400 "already under review" for this domain+dept
-        const msg = data.error || '';
+        const msg = data.error ?? '';
         if (msg.includes('already under review') || msg.includes('already requested')) {
           setFacReqWarningType('pending_dept');
           return;
@@ -361,7 +394,7 @@ const LoginModal = ({ isOpen, onClose }) => {
       }
       setFacReqSuccess(true);
     } catch (err) {
-      setFacReqError(err.message || 'Failed to submit request');
+      setFacReqError(err instanceof Error ? err.message : 'Failed to submit request');
     } finally {
       setFacReqLoading(false);
     }
@@ -382,7 +415,7 @@ const LoginModal = ({ isOpen, onClose }) => {
     setLoading(true);
     setError('');
     try {
-      const body = {
+      const body: Record<string, unknown> = {
         fullName, email, password, mobile: mobile || undefined, collegeName, course, branch,
         gradYear: gradYear ? parseInt(gradYear) : null,
         otp,
@@ -394,14 +427,14 @@ const LoginModal = ({ isOpen, onClose }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
+      const data = await res.json() as { error?: string; token?: string; user?: unknown };
       if (!res.ok) throw new Error(data.error);
-      localStorage.setItem('token', data.token);
+      localStorage.setItem('token', data.token ?? '');
       localStorage.setItem('user', JSON.stringify(data.user));
       handleClose();
       window.location.reload();
     } catch (err) {
-      setError(err.message || 'Registration failed');
+      setError(err instanceof Error ? err.message : 'Registration failed');
     } finally {
       setLoading(false);
     }
@@ -419,12 +452,12 @@ const LoginModal = ({ isOpen, onClose }) => {
         body: JSON.stringify({ email }),
       });
       const text = await res.text();
-      let data = {};
-      try { data = JSON.parse(text); } catch { data = { error: text || 'Request failed' }; }
-      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      let data: { error?: string } = {};
+      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text || 'Request failed' }; }
+      if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
       setForgotOtpSent(true);
     } catch (err) {
-      setError(err.message || 'Failed to send OTP');
+      setError(err instanceof Error ? err.message : 'Failed to send OTP');
     } finally {
       setLoading(false);
     }
@@ -443,16 +476,19 @@ const LoginModal = ({ isOpen, onClose }) => {
         body: JSON.stringify({ email, otp: forgotOtp, newPassword }),
       });
       const text = await res.text();
-      let data = {};
-      try { data = JSON.parse(text); } catch { data = { error: text || 'Request failed' }; }
-      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      let data: { error?: string } = {};
+      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text || 'Request failed' }; }
+      if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
       setForgotDone(true);
     } catch (err) {
-      setError(err.message || 'Password reset failed');
+      setError(err instanceof Error ? err.message : 'Password reset failed');
     } finally {
       setLoading(false);
     }
   };
+
+  // suppress unused warning — facReqExistingCode is only used in the warning UI
+  void facReqExistingCode;
 
   const inputClass = "w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition";
 

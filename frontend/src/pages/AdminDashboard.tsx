@@ -4,10 +4,17 @@ import {
   Users, Building2, FolderOpen, Globe, Search,
   ChevronLeft, ChevronRight, ExternalLink, RefreshCw,
   BarChart3, GraduationCap, BookOpen, AlertCircle,
+  type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
 
-const TABS = [
+interface AdminTab {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+const TABS: AdminTab[] = [
   { id: 'overview', label: 'Overview',  icon: BarChart3   },
   { id: 'colleges', label: 'Colleges',  icon: Building2   },
   { id: 'users',    label: 'Users',     icon: Users       },
@@ -57,20 +64,36 @@ const AdminDashboard = () => {
 };
 
 // ── Overview ─────────────────────────────────────────────────────────────────
+interface OverviewData {
+  summary: {
+    total_students: number;
+    total_faculty: number;
+    total_projects: number;
+    total_colleges: number;
+    registered_domains: number;
+    pending_college_requests: number;
+    pending_faculty_requests: number;
+  };
+  recentRegistrations: number;
+  byStatus?: { status: string; count: number }[];
+  topColleges?: { college_name: string; student_count: number; project_count: number }[];
+}
+
 const OverviewTab = () => {
-  const [data, setData]       = useState(null);
+  const [data, setData]       = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState('');
 
   useEffect(() => {
-    api.get('/api/admin/stats')
+    api.get<OverviewData & { error?: string }>('/api/admin/stats')
       .then(d => { if (d.error) throw new Error(d.error); setData(d); })
-      .catch(e => setError(e.message))
+      .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <Spinner />;
   if (error)   return <ErrorBox msg={error} />;
+  if (!data)   return null;
 
   const s = data.summary;
   return (
@@ -94,7 +117,7 @@ const OverviewTab = () => {
       </div>
 
       {/* Projects by status */}
-      {data.byStatus?.length > 0 && (
+      {data.byStatus && data.byStatus.length > 0 && (
         <div className="glass rounded-xl p-5">
           <h3 className="text-sm font-semibold mb-3 text-gray-300">Projects by Status</h3>
           <div className="space-y-2">
@@ -112,7 +135,7 @@ const OverviewTab = () => {
       )}
 
       {/* Top colleges */}
-      {data.topColleges?.length > 0 && (
+      {data.topColleges && data.topColleges.length > 0 && (
         <div className="glass rounded-xl p-5">
           <h3 className="text-sm font-semibold mb-3 text-gray-300">Top Colleges by Projects</h3>
           <div className="space-y-2">
@@ -132,15 +155,22 @@ const OverviewTab = () => {
 };
 
 // ── Colleges ─────────────────────────────────────────────────────────────────
+interface College {
+  college_name: string;
+  student_count: number;
+  faculty_count: number;
+  project_count: number;
+}
+
 const CollegesTab = () => {
-  const [colleges, setColleges] = useState([]);
+  const [colleges, setColleges] = useState<College[]>([]);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState('');
 
   useEffect(() => {
-    api.get('/api/admin/colleges')
+    api.get<{ error?: string; colleges: College[] }>('/api/admin/colleges')
       .then(d => { if (d.error) throw new Error(d.error); setColleges(d.colleges); })
-      .catch(e => setError(e.message))
+      .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, []);
 
@@ -164,8 +194,17 @@ const CollegesTab = () => {
 };
 
 // ── Users ─────────────────────────────────────────────────────────────────────
+interface AdminUser {
+  id: number;
+  full_name: string;
+  email: string;
+  role: string;
+  college_name?: string;
+  project_count: number;
+}
+
 const UsersTab = () => {
-  const [users, setUsers]       = useState([]);
+  const [users, setUsers]       = useState<AdminUser[]>([]);
   const [total, setTotal]       = useState(0);
   const [page, setPage]         = useState(1);
   const [loading, setLoading]   = useState(false);
@@ -176,12 +215,12 @@ const UsersTab = () => {
 
   const fetchUsers = useCallback(() => {
     setLoading(true); setError('');
-    const p = new URLSearchParams({ page, limit: LIMIT });
+    const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
     if (search)     p.set('search', search);
     if (roleFilter) p.set('role', roleFilter);
-    api.get(`/api/admin/users?${p}`)
+    api.get<{ error?: string; users: AdminUser[]; total: number }>(`/api/admin/users?${p}`)
       .then(d => { if (d.error) throw new Error(d.error); setUsers(d.users); setTotal(d.total); })
-      .catch(e => setError(e.message))
+      .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, [page, search, roleFilter]);
 
@@ -249,9 +288,18 @@ const UsersTab = () => {
 };
 
 // ── Projects ──────────────────────────────────────────────────────────────────
+interface AdminProject {
+  id: number;
+  title: string;
+  author_name: string;
+  college_name?: string;
+  status?: string;
+  live_link?: string;
+}
+
 const ProjectsTab = () => {
   const navigate = useNavigate();
-  const [projects, setProjects] = useState([]);
+  const [projects, setProjects] = useState<AdminProject[]>([]);
   const [total, setTotal]       = useState(0);
   const [page, setPage]         = useState(1);
   const [loading, setLoading]   = useState(false);
@@ -262,12 +310,12 @@ const ProjectsTab = () => {
 
   const fetchProjects = useCallback(() => {
     setLoading(true); setError('');
-    const p = new URLSearchParams({ page, limit: LIMIT });
+    const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
     if (search)       p.set('search', search);
     if (statusFilter) p.set('status', statusFilter);
-    api.get(`/api/admin/projects?${p}`)
+    api.get<{ error?: string; projects: AdminProject[]; total: number }>(`/api/admin/projects?${p}`)
       .then(d => { if (d.error) throw new Error(d.error); setProjects(d.projects); setTotal(d.total); })
-      .catch(e => setError(e.message))
+      .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, [page, search, statusFilter]);
 
@@ -338,7 +386,15 @@ const ProjectsTab = () => {
 };
 
 // ── Shared sub-components ─────────────────────────────────────────────────────
-const StatCard = ({ icon: Icon, color, bg, label, value }) => (
+interface StatCardProps {
+  icon: LucideIcon;
+  color: string;
+  bg: string;
+  label: string;
+  value: number | undefined;
+}
+
+const StatCard = ({ icon: Icon, color, bg, label, value }: StatCardProps) => (
   <div className="glass rounded-xl p-4 flex items-center gap-3">
     <div className={`${bg} p-2.5 rounded-lg shrink-0`}>
       <Icon size={16} className={color} />
@@ -356,7 +412,7 @@ const Spinner = () => (
   </div>
 );
 
-const ErrorBox = ({ msg }) => (
+const ErrorBox = ({ msg }: { msg: string }) => (
   <div className="glass rounded-xl p-4 text-red-400 text-sm border border-red-500/20">{msg}</div>
 );
 

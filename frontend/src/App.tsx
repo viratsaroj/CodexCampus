@@ -18,7 +18,7 @@ const POPUP_KEY = 'cc_welcome_shown';
 
 function App() {
   const [showWelcomePopup, setShowWelcomePopup] = useState(false);
-  const [showBugReport, setShowBugReport]       = useState(false);
+  const [showBugReport, setShowBugReport] = useState(false);
   const token = localStorage.getItem('token');
 
   useEffect(() => {

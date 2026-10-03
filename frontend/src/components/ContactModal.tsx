@@ -2,17 +2,22 @@ import { useState } from 'react';
 import { X, Send, Mail } from 'lucide-react';
 import BASE_URL from '../utils/api';
 
-const ContactModal = ({ isOpen, onClose }) => {
-  const [name, setName]       = useState('');
-  const [email, setEmail]     = useState('');
+interface ContactModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+const ContactModal = ({ isOpen, onClose }: ContactModalProps) => {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
-  const [sent, setSent]       = useState(false);
+  const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError]     = useState('');
+  const [error, setError] = useState('');
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
     setError('');
@@ -22,8 +27,8 @@ const ContactModal = ({ isOpen, onClose }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name.trim(), email: email.trim(), message: message.trim(), type: 'contact' }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to send message');
+      const data = await res.json() as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? 'Failed to send message');
       setSent(true);
       setTimeout(() => {
         setSent(false);
@@ -31,7 +36,7 @@ const ContactModal = ({ isOpen, onClose }) => {
         onClose();
       }, 2000);
     } catch (err) {
-      setError(err.message || 'Failed to send. Please try again.');
+      setError(err instanceof Error ? err.message : 'Failed to send. Please try again.');
     } finally {
       setLoading(false);
     }

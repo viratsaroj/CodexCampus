@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, ChevronDown, ChevronUp } from 'lucide-react';
+import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
 
@@ -8,32 +8,122 @@ const TECH_OPTIONS = ['React', 'Python', 'Node.js', 'MongoDB', 'PostgreSQL', 'Dj
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 const DEPARTMENT_OPTIONS = ['CSE', 'IT', 'AI/ML', 'ECE', 'MCA', 'MBA', 'Other'];
 const CURRENT_YEAR = new Date().getFullYear();
-const GRAD_YEAR_OPTIONS = Array.from({ length: 4 }, (_, i) => CURRENT_YEAR + 1 + i); // 2026–2029
+const GRAD_YEAR_OPTIONS = Array.from({ length: 4 }, (_, i) => CURRENT_YEAR + 1 + i);
+
+interface Project {
+  id: number;
+  title: string;
+  description: string;
+  author_name: string;
+  college_name?: string;
+  author_branch?: string;
+  tech_stacks?: string[];
+  status?: string;
+  live_link?: string;
+  doc_url?: string;
+}
+
+const statusColors: Record<string, string> = {
+  'Handover Ready': 'bg-emerald-500/20 text-emerald-300',
+  'Need Maintainers': 'bg-yellow-500/20 text-yellow-300',
+  'Active FYP': 'bg-blue-500/20 text-blue-300',
+  'Active': 'bg-blue-500/20 text-blue-300',
+};
+
+// ── Collapsible section wrapper ───────────────────────────────────────────────
+interface FilterSectionProps {
+  title: string;
+  color: string;
+  expanded: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}
+
+const FilterSection = ({ title, color, expanded, onToggle, children }: FilterSectionProps) => (
+  <div className="border-b border-slate-700/40 pb-3 mb-3 last:border-0 last:mb-0">
+    <button
+      onClick={onToggle}
+      className={`flex items-center justify-between w-full text-sm font-semibold ${color} mb-2`}
+    >
+      <span>{title}</span>
+      {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+    </button>
+    {expanded && children}
+  </div>
+);
+
+// ── Empty state for no results ────────────────────────────────────────────────
+interface EmptyVaultStateProps {
+  hasFilters: boolean;
+  onClear: () => void;
+  collegeName: string;
+}
+
+const EmptyVaultState = ({ hasFilters, onClear, collegeName }: EmptyVaultStateProps) => {
+  const headline = hasFilters
+    ? 'No projects match your filters'
+    : collegeName
+      ? `No projects from ${collegeName} yet`
+      : 'The vault is empty — be the first!';
+
+  const subtext = hasFilters
+    ? 'Try broadening your search or removing some filters.'
+    : collegeName
+      ? `Be the first student from ${collegeName} to preserve a project! Your work can inspire future students from your college.`
+      : "No one has preserved a project yet. Don't let great work disappear — add yours and inspire the next generation.";
+
+  return (
+    <div className="glass rounded-2xl p-12 text-center flex flex-col items-center gap-4">
+      <svg width="80" height="80" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" className="opacity-30">
+        <rect x="10" y="20" width="60" height="44" rx="6" stroke="#22d3ee" strokeWidth="2.5" strokeDasharray="6 3"/>
+        <path d="M25 38h30M25 46h20" stroke="#22d3ee" strokeWidth="2.5" strokeLinecap="round"/>
+        <circle cx="40" cy="14" r="6" stroke="#22d3ee" strokeWidth="2.5"/>
+        <path d="M40 20v8" stroke="#22d3ee" strokeWidth="2.5" strokeLinecap="round"/>
+      </svg>
+
+      <div>
+        <p className="text-white font-semibold text-lg">{headline}</p>
+        <p className="text-gray-500 text-sm mt-1 max-w-sm mx-auto">{subtext}</p>
+      </div>
+
+      {hasFilters ? (
+        <button onClick={onClear}
+          className="px-5 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm transition">
+          Clear Filters
+        </button>
+      ) : (
+        <a href="/add-to-vault"
+          className="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 text-white text-sm font-semibold hover:opacity-90 transition">
+          Add to Vault →
+        </a>
+      )}
+    </div>
+  );
+};
 
 const ExploreVault = () => {
   const navigate = useNavigate();
 
-  // Get user's college for college-specific empty state message
-  const userCollege = (() => {
+  const userCollege = ((): string => {
     try {
-      const u = JSON.parse(localStorage.getItem('user'));
-      return u?.college_name || u?.collegeName || '';
+      const u = JSON.parse(localStorage.getItem('user') ?? 'null') as { college_name?: string; collegeName?: string } | null;
+      return u?.college_name ?? u?.collegeName ?? '';
     } catch { return ''; }
   })();
 
-  const [projects, setProjects] = useState([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [selectedTech, setSelectedTech] = useState([]);
-  const [selectedStatus, setSelectedStatus] = useState([]);
+  const [selectedTech, setSelectedTech] = useState<string[]>([]);
+  const [selectedStatus, setSelectedStatus] = useState<string[]>([]);
   const [selectedDept, setSelectedDept] = useState('');
   const [selectedYear, setSelectedYear] = useState('');
-  const [savedIds, setSavedIds] = useState(new Set());
+  const [savedIds, setSavedIds] = useState<Set<number>>(new Set());
 
   // Mobile filter drawer state
   const [filterOpen, setFilterOpen] = useState(false);
-  const filterRef = useRef(null);
+  const filterRef = useRef<HTMLDivElement>(null);
 
   // Section expand state for mobile drawer
   const [techExpanded, setTechExpanded] = useState(true);
@@ -54,11 +144,11 @@ const ExploreVault = () => {
       if (selectedTech.length === 1) params.set('tech', selectedTech[0]);
       if (selectedDept) params.set('department', selectedDept);
       if (selectedYear) params.set('gradYear', selectedYear);
-      const data = await api.get(`/api/projects?${params.toString()}`);
+      const data = await api.get<{ error?: string; projects?: Project[] }>(`/api/projects?${params.toString()}`);
       if (data.error) throw new Error(data.error);
 
       // Multi-tech + multi-status client-side filter
-      let results = data.projects || [];
+      let results = data.projects ?? [];
       if (selectedTech.length > 1) {
         results = results.filter((p) =>
           selectedTech.every((t) =>
@@ -67,11 +157,11 @@ const ExploreVault = () => {
         );
       }
       if (selectedStatus.length > 1) {
-        results = results.filter((p) => selectedStatus.includes(p.status));
+        results = results.filter((p) => p.status !== undefined && selectedStatus.includes(p.status));
       }
       setProjects(results);
     } catch (err) {
-      setError(err.message || 'Failed to load projects.');
+      setError(err instanceof Error ? err.message : 'Failed to load projects.');
     } finally {
       setLoading(false);
     }
@@ -84,8 +174,8 @@ const ExploreVault = () => {
   // Close filter drawer on outside click
   useEffect(() => {
     if (!filterOpen) return;
-    const handler = (e) => {
-      if (filterRef.current && !filterRef.current.contains(e.target)) {
+    const handler = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
         setFilterOpen(false);
       }
     };
@@ -93,8 +183,8 @@ const ExploreVault = () => {
     return () => document.removeEventListener('mousedown', handler);
   }, [filterOpen]);
 
-  const toggleTech = (t) => setSelectedTech((prev) => prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]);
-  const toggleStatus = (s) => setSelectedStatus((prev) => prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]);
+  const toggleTech = (t: string) => setSelectedTech((prev) => prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]);
+  const toggleStatus = (s: string) => setSelectedStatus((prev) => prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]);
 
   const clearAll = () => {
     setSelectedTech([]);
@@ -103,7 +193,7 @@ const ExploreVault = () => {
     setSelectedYear('');
   };
 
-  const toggleSave = async (projectId) => {
+  const toggleSave = async (projectId: number) => {
     const isSaved = savedIds.has(projectId);
     setSavedIds((prev) => {
       const next = new Set(prev);
@@ -123,13 +213,6 @@ const ExploreVault = () => {
         return next;
       });
     }
-  };
-
-  const statusColors = {
-    'Handover Ready': 'bg-emerald-500/20 text-emerald-300',
-    'Need Maintainers': 'bg-yellow-500/20 text-yellow-300',
-    'Active FYP': 'bg-blue-500/20 text-blue-300',
-    'Active': 'bg-blue-500/20 text-blue-300',
   };
 
   // ── Filter panel content (shared between sidebar and mobile drawer) ──────────
@@ -235,7 +318,6 @@ const ExploreVault = () => {
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
         </div>
 
-        {/* Filter toggle button — always visible on mobile, hidden on md+ where sidebar exists */}
         <button
           onClick={() => setFilterOpen((v) => !v)}
           className={`md:hidden flex items-center gap-2 px-4 py-3 rounded-full border text-sm font-medium transition ${
@@ -290,7 +372,7 @@ const ExploreVault = () => {
           <FilterPanel />
         </aside>
 
-        {/* Mobile Filter Drawer — slides in as bottom sheet */}
+        {/* Mobile Filter Drawer */}
         {filterOpen && (
           <div className="md:hidden fixed inset-0 z-50 flex items-end" onClick={() => setFilterOpen(false)}>
             <div
@@ -373,7 +455,7 @@ const ExploreVault = () => {
                       <span key={t} className="bg-slate-700 px-2 py-1 rounded text-xs">{t}</span>
                     ))}
                     {p.status && (
-                      <span className={`ml-auto text-xs px-2 py-1 rounded-full font-medium ${statusColors[p.status] || 'bg-slate-600/30 text-gray-300'}`}>
+                      <span className={`ml-auto text-xs px-2 py-1 rounded-full font-medium ${statusColors[p.status] ?? 'bg-slate-600/30 text-gray-300'}`}>
                         {p.status}
                       </span>
                     )}
@@ -400,14 +482,13 @@ const ExploreVault = () => {
                         const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
                           headers: { Authorization: `Bearer ${token}` },
                         });
-                        const { url } = await res.json();
+                        const { url } = await res.json() as { url?: string };
                         if (url) window.open(url, '_blank');
                       }}
                     >
                       <span>📄</span><span>View Report</span>
                     </a>
                   )}
-                  {/* Click hint */}
                   <p className="mt-3 text-xs text-gray-600 group-hover:text-gray-500 transition">
                     Click to view full details →
                   </p>
@@ -417,64 +498,6 @@ const ExploreVault = () => {
           )}
         </div>
       </div>
-    </div>
-  );
-};
-
-// ── Collapsible section wrapper ───────────────────────────────────────────────
-const FilterSection = ({ title, color, expanded, onToggle, children }) => (
-  <div className="border-b border-slate-700/40 pb-3 mb-3 last:border-0 last:mb-0">
-    <button
-      onClick={onToggle}
-      className={`flex items-center justify-between w-full text-sm font-semibold ${color} mb-2`}
-    >
-      <span>{title}</span>
-      {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-    </button>
-    {expanded && children}
-  </div>
-);
-
-// ── Empty state for no results ────────────────────────────────────────────────
-const EmptyVaultState = ({ hasFilters, onClear, collegeName }) => {
-  const headline = hasFilters
-    ? 'No projects match your filters'
-    : collegeName
-      ? `No projects from ${collegeName} yet`
-      : 'The vault is empty — be the first!';
-
-  const subtext = hasFilters
-    ? 'Try broadening your search or removing some filters.'
-    : collegeName
-      ? `Be the first student from ${collegeName} to preserve a project! Your work can inspire future students from your college.`
-      : "No one has preserved a project yet. Don't let great work disappear — add yours and inspire the next generation.";
-
-  return (
-    <div className="glass rounded-2xl p-12 text-center flex flex-col items-center gap-4">
-      {/* SVG illustration */}
-      <svg width="80" height="80" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" className="opacity-30">
-        <rect x="10" y="20" width="60" height="44" rx="6" stroke="#22d3ee" strokeWidth="2.5" strokeDasharray="6 3"/>
-        <path d="M25 38h30M25 46h20" stroke="#22d3ee" strokeWidth="2.5" strokeLinecap="round"/>
-        <circle cx="40" cy="14" r="6" stroke="#22d3ee" strokeWidth="2.5"/>
-        <path d="M40 20v8" stroke="#22d3ee" strokeWidth="2.5" strokeLinecap="round"/>
-      </svg>
-
-      <div>
-        <p className="text-white font-semibold text-lg">{headline}</p>
-        <p className="text-gray-500 text-sm mt-1 max-w-sm mx-auto">{subtext}</p>
-      </div>
-
-      {hasFilters ? (
-        <button onClick={onClear}
-          className="px-5 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm transition">
-          Clear Filters
-        </button>
-      ) : (
-        <a href="/add-to-vault"
-          className="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 text-white text-sm font-semibold hover:opacity-90 transition">
-          Add to Vault →
-        </a>
-      )}
     </div>
   );
 };

@@ -4,21 +4,331 @@ import {
   User, Mail, Phone, GraduationCap, Building2, GitBranch,
   Calendar, FolderOpen, Bookmark, ChevronRight, ExternalLink,
   Edit2, X, Send, CheckCircle, LogOut, Save, Plus, Trash2, BarChart3, KeyRound, Globe,
+  type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
-import BASE_URL from '../utils/api';  // used for signed doc URL fetch
+import BASE_URL from '../utils/api';
 import FacultyDashboard from './FacultyDashboard';
 import AdminDashboard from './AdminDashboard';
 
 // ── Mobile regex (matches backend) ────────────────────────────────────────────
 const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
 
+// ── Types ─────────────────────────────────────────────────────────────────────
+interface UserProfile {
+  id: number;
+  full_name: string;
+  email: string;
+  mobile?: string;
+  role: string;
+  college_name?: string;
+  course?: string;
+  branch?: string;
+  grad_year?: number;
+}
+
+interface Project {
+  id: number;
+  title: string;
+  description?: string;
+  status?: string;
+  live_link?: string;
+  doc_url?: string;
+  tech_stacks?: string[];
+  lead_author_id?: number;
+}
+
+interface EditableProject {
+  id: number;
+  title: string;
+  description: string;
+  status: string;
+  live_link: string;
+  tech_stacks: string[];
+}
+
+// ── Sub-components ─────────────────────────────────────────────────────────────
+
+interface EmptyStateProps {
+  icon: LucideIcon;
+  color: string;
+  title: string;
+  subtitle: string;
+  ctaLabel?: string;
+  ctaHref?: string;
+}
+
+const EmptyState = ({ icon: Icon, color, title, subtitle, ctaLabel, ctaHref }: EmptyStateProps) => (
+  <div className="glass rounded-2xl p-10 text-center flex flex-col items-center gap-3">
+    <div className={`${color} opacity-30 mb-1`}>
+      <Icon size={56} strokeWidth={1} />
+    </div>
+    <p className="text-white font-semibold text-base">{title}</p>
+    <p className="text-gray-500 text-sm max-w-xs">{subtitle}</p>
+    {ctaLabel && ctaHref && (
+      <a href={ctaHref}
+        className="mt-2 inline-block px-5 py-2 rounded-lg bg-cyan-500/20 text-cyan-300 text-sm font-medium hover:bg-cyan-500/30 transition">
+        {ctaLabel}
+      </a>
+    )}
+  </div>
+);
+
+const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
+
+interface ProjectCardProps {
+  project: Project;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  deleteLoading?: boolean;
+}
+
+const ProjectCard = ({ project: p, onEdit, onDelete, deleteLoading }: ProjectCardProps) => {
+  const nav = useNavigate();
+  return (
+    <div
+      onClick={() => nav(`/project/${p.id}`)}
+      className="glass rounded-xl p-5 cursor-pointer hover:border-cyan-500/40 transition group"
+    >
+      <div className="flex justify-between items-start gap-2">
+        <h4 className="font-semibold text-base leading-tight flex-1 group-hover:text-cyan-300 transition">{p.title}</h4>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {p.status && (
+            <span className="text-xs px-2 py-1 rounded-full bg-slate-700 text-gray-300">{p.status}</span>
+          )}
+          {onEdit && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onEdit(); }}
+              title="Edit project"
+              className="text-gray-500 hover:text-cyan-400 transition p-1 rounded-lg hover:bg-slate-700/50"
+            >
+              <Edit2 size={13} />
+            </button>
+          )}
+          {onDelete && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onDelete(); }}
+              title="Delete project"
+              disabled={deleteLoading}
+              className="text-gray-500 hover:text-red-400 transition p-1 rounded-lg hover:bg-red-500/10 disabled:opacity-40"
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+        </div>
+      </div>
+      <p className="text-sm text-gray-400 mt-1 line-clamp-2">{p.description}</p>
+      <div className="flex flex-wrap gap-2 mt-3">
+        {p.tech_stacks && p.tech_stacks.filter(Boolean).slice(0, 4).map((t) => (
+          <span key={t} className="bg-slate-700 px-2 py-1 rounded text-xs">{t}</span>
+        ))}
+      </div>
+      {p.live_link && (
+        <a href={p.live_link} target="_blank" rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          className="mt-2 flex items-center space-x-1 text-xs text-cyan-400 hover:underline">
+          <ExternalLink size={11} /><span>View</span>
+        </a>
+      )}
+      {p.doc_url && (
+        <a href="#" className="mt-1 flex items-center space-x-1 text-xs text-blue-400 hover:underline"
+          onClick={async (e) => {
+            e.preventDefault(); e.stopPropagation();
+            const token = localStorage.getItem('token');
+            const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            const { url } = await res.json() as { url?: string };
+            if (url) window.open(url, '_blank');
+          }}
+        >
+          <span>📄</span><span>View Report</span>
+        </a>
+      )}
+    </div>
+  );
+};
+
+// ── Project Edit Modal ────────────────────────────────────────────────────────
+interface ProjectEditModalProps {
+  project: EditableProject;
+  loading: boolean;
+  error: string;
+  onChange: (updated: EditableProject) => void;
+  onClose: () => void;
+  onSave: () => void;
+}
+
+const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }: ProjectEditModalProps) => {
+  const [newTech, setNewTech] = useState('');
+
+  const addTech = () => {
+    const t = newTech.trim();
+    if (!t) return;
+    if (!project.tech_stacks.includes(t)) {
+      onChange({ ...project, tech_stacks: [...project.tech_stacks, t] });
+    }
+    setNewTech('');
+  };
+
+  const removeTech = (t: string) => onChange({
+    ...project,
+    tech_stacks: project.tech_stacks.filter((x) => x !== t),
+  });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4" onClick={onClose}>
+      <div
+        className="glass bg-slate-900/95 w-full max-w-lg rounded-2xl p-8 relative max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button type="button" onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-white transition">
+          <X size={18} />
+        </button>
+        <h3 className="text-xl font-bold mb-1">Edit Project</h3>
+        <p className="text-gray-400 text-xs mb-5">Update your project details. Only you (the lead author) can edit this.</p>
+
+        {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded mb-4">{error}</p>}
+
+        <div className="space-y-4">
+          {/* Title */}
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">Project Title</label>
+            <input
+              type="text"
+              value={project.title}
+              onChange={(e) => onChange({ ...project, title: e.target.value })}
+              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
+            />
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">Description</label>
+            <textarea
+              rows={3}
+              value={project.description}
+              onChange={(e) => onChange({ ...project, description: e.target.value })}
+              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm resize-none"
+            />
+          </div>
+
+          {/* Status */}
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">Status</label>
+            <select
+              value={project.status}
+              onChange={(e) => onChange({ ...project, status: e.target.value })}
+              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
+            >
+              <option value="">— Select Status —</option>
+              {STATUS_OPTIONS.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Live Link */}
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">Live / Repo Link</label>
+            <input
+              type="url"
+              value={project.live_link}
+              onChange={(e) => onChange({ ...project, live_link: e.target.value })}
+              onClick={(e) => e.stopPropagation()}
+              placeholder="https://github.com/..."
+              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
+            />
+          </div>
+
+          {/* Tech Stacks */}
+          <div>
+            <label className="text-xs text-gray-400 mb-2 block">Tech Stack</label>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {project.tech_stacks.map((t) => (
+                <span key={t} className="flex items-center gap-1 bg-slate-700 px-2 py-1 rounded text-xs">
+                  {t}
+                  <button type="button" onClick={(e) => { e.stopPropagation(); removeTech(t); }} className="text-gray-400 hover:text-red-400 transition ml-1">
+                    <Trash2 size={10} />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newTech}
+                onChange={(e) => setNewTech(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTech(); } }}
+                placeholder="Add technology..."
+                className="flex-1 bg-slate-800/60 border border-slate-700 rounded-lg p-2.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
+              />
+              <button
+                type="button"
+                onClick={addTech}
+                className="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition text-sm flex items-center gap-1"
+              >
+                <Plus size={14} /> Add
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button
+          onClick={onSave}
+          disabled={loading}
+          className="w-full mt-6 py-3 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition disabled:opacity-50 flex items-center justify-center gap-2"
+        >
+          <Save size={15} />
+          {loading ? 'Saving...' : 'Save Changes'}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const ProjectSkeleton = () => (
+  <div className="space-y-4">
+    {[1, 2].map((i) => (
+      <div key={i} className="glass rounded-xl p-5 animate-pulse">
+        <div className="h-4 bg-slate-700 rounded w-2/3 mb-3"></div>
+        <div className="h-3 bg-slate-700/60 rounded w-full mb-2"></div>
+        <div className="h-3 bg-slate-700/60 rounded w-3/4"></div>
+      </div>
+    ))}
+  </div>
+);
+
+interface InfoRowProps {
+  icon: LucideIcon;
+  label: string;
+  value?: string | number | null;
+  onEdit?: () => void;
+}
+
+const InfoRow = ({ icon: Icon, label, value, onEdit }: InfoRowProps) => (
+  <div className="flex items-start space-x-3 py-2 border-b border-slate-700/40 last:border-0">
+    <div className="mt-0.5 flex-shrink-0">
+      <Icon size={15} className="text-gray-400" />
+    </div>
+    <div className="min-w-0 flex-1">
+      <p className="text-xs text-gray-500 mb-0.5">{label}</p>
+      <p className="text-sm font-medium text-white break-all">{value ?? <span className="text-gray-600 italic">Not provided</span>}</p>
+    </div>
+    {onEdit && (
+      <button onClick={onEdit} title={`Edit ${label}`}
+        className="flex-shrink-0 text-gray-500 hover:text-cyan-400 transition mt-0.5">
+        <Edit2 size={13} />
+      </button>
+    )}
+  </div>
+);
+
+// ── Main Dashboard ─────────────────────────────────────────────────────────────
 const Dashboard = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  // Read role from localStorage at init so faculty lands on Department Projects by default
-  const _storedRole = (() => { try { return JSON.parse(localStorage.getItem('user'))?.role || ''; } catch { return ''; } })();
-  const _defaultTab = (t) => t || 'profile';
+  const _defaultTab = (t: string | null) => t ?? 'profile';
   const tabParam = _defaultTab(searchParams.get('tab'));
   const [activeTab, setActiveTab] = useState(tabParam);
 
@@ -29,28 +339,22 @@ const Dashboard = () => {
     window.location.reload();
   };
 
-  // Profile data fetched fresh from /api/users/me
-  const [profile, setProfile] = useState(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
 
-  // Handovers / saved lists
-  const [handovers, setHandovers] = useState([]);
-  const [saved, setSaved] = useState([]);
+  const [handovers, setHandovers] = useState<Project[]>([]);
+  const [saved, setSaved] = useState<Project[]>([]);
   const [loadingHandovers, setLoadingHandovers] = useState(false);
   const [loadingSaved, setLoadingSaved] = useState(false);
 
-  // Project edit modal state
-  const [editingProject, setEditingProject] = useState(null);
+  const [editingProject, setEditingProject] = useState<EditableProject | null>(null);
   const [projEditLoading, setProjEditLoading] = useState(false);
   const [projEditError, setProjEditError] = useState('');
 
-  // Project delete state
-  const [deletingProjectId, setDeletingProjectId] = useState(null);
+  const [deletingProjectId, setDeletingProjectId] = useState<number | null>(null);
 
-  // Profile edit modal state
-  const [editField, setEditField] = useState(null); // 'mobile' | 'email' | null
+  const [editField, setEditField] = useState<'mobile' | 'email' | null>(null);
 
-  // Change password state
   const [showChangePwd, setShowChangePwd] = useState(false);
   const [pwdOtp, setPwdOtp] = useState('');
   const [pwdOtpSent, setPwdOtpSent] = useState(false);
@@ -66,21 +370,19 @@ const Dashboard = () => {
   const [editError, setEditError] = useState('');
   const [editSuccess, setEditSuccess] = useState('');
 
-  // On mount: fetch profile + stats
+  // On mount: fetch profile
   useEffect(() => {
     setProfileLoading(true);
-    api.get('/api/users/me')
+    api.get<{ user?: UserProfile }>('/api/users/me')
       .then((d) => {
         if (d.user) {
           setProfile(d.user);
-          // Also refresh localStorage so Navbar shows correct name
-          const stored = (() => { try { return JSON.parse(localStorage.getItem('user')); } catch { return {}; } })();
+          const stored = (() => { try { return JSON.parse(localStorage.getItem('user') ?? '{}') as object; } catch { return {}; } })();
           localStorage.setItem('user', JSON.stringify({ ...stored, ...d.user, fullName: d.user.full_name }));
         }
       })
       .catch(() => {})
       .finally(() => setProfileLoading(false));
-
   }, []);
 
   useEffect(() => {
@@ -89,32 +391,31 @@ const Dashboard = () => {
 
   const refreshHandovers = () => {
     setLoadingHandovers(true);
-    api.get('/api/projects/me')
-      .then((d) => setHandovers(d.projects || []))
+    api.get<{ projects?: Project[] }>('/api/projects/me')
+      .then((d) => setHandovers(d.projects ?? []))
       .catch(() => {})
       .finally(() => setLoadingHandovers(false));
   };
 
   useEffect(() => {
-    // Always re-fetch handovers when tab is visited — never use stale cache
     if (activeTab === 'handovers') {
       refreshHandovers();
     }
     if (activeTab === 'saved') {
       setLoadingSaved(true);
-      api.get('/api/users/saved')
-        .then((d) => setSaved(d.projects || []))
+      api.get<{ projects?: Project[] }>('/api/users/saved')
+        .then((d) => setSaved(d.projects ?? []))
         .catch(() => {})
         .finally(() => setLoadingSaved(false));
     }
   }, [activeTab]);
 
-  const handleTab = (tab) => {
+  const handleTab = (tab: string) => {
     setActiveTab(tab);
     setSearchParams(tab === 'profile' ? {} : { tab });
   };
 
-  const displayName = profile?.full_name || '';
+  const displayName = profile?.full_name ?? '';
   const initials = displayName
     ? displayName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
     : '?';
@@ -122,21 +423,29 @@ const Dashboard = () => {
   const isFaculty     = profile?.role === 'faculty';
   const isSuperAdmin  = profile?.role === 'superadmin';
 
-  const tabs = [
+  interface TabDef {
+    id: string;
+    label: string;
+    icon: LucideIcon;
+    color: string;
+  }
+
+  const tabs: TabDef[] = [
     { id: 'profile',   label: 'Profile Overview',        icon: User,        color: 'text-cyan-400'   },
     ...(!isFaculty && !isSuperAdmin
-      ? [{ id: 'handovers', label: 'Handed Over Projects', icon: FolderOpen, color: 'text-blue-400' }]
+      ? [{ id: 'handovers', label: 'Handed Over Projects', icon: FolderOpen, color: 'text-blue-400' } as TabDef]
       : []
     ),
     { id: 'saved',     label: 'Saved Projects',           icon: Bookmark,    color: 'text-purple-400' },
     ...(isSuperAdmin
-      ? [{ id: 'admin', label: 'Admin Panel', icon: Globe, color: 'text-red-400' }]
+      ? [{ id: 'admin', label: 'Admin Panel', icon: Globe, color: 'text-red-400' } as TabDef]
       : []
     ),
   ];
 
   // ── Change password handlers ─────────────────────────────────────────────────
   const handleSendPwdOtp = async () => {
+    if (!profile?.email) return;
     setPwdLoading(true); setPwdError('');
     try {
       const res = await fetch(`${BASE_URL}/api/auth/send-otp`, {
@@ -144,10 +453,10 @@ const Dashboard = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: profile.email }),
       });
-      const data = await res.json();
+      const data = await res.json() as { error?: string };
       if (!res.ok) throw new Error(data.error);
       setPwdOtpSent(true);
-    } catch (err) { setPwdError(err.message || 'Failed to send OTP'); }
+    } catch (err) { setPwdError(err instanceof Error ? err.message : 'Failed to send OTP'); }
     finally { setPwdLoading(false); }
   };
 
@@ -155,6 +464,7 @@ const Dashboard = () => {
     if (!pwdOtp) { setPwdError('Enter the OTP sent to your email'); return; }
     if (!newPwd || newPwd.length < 6) { setPwdError('Password must be at least 6 characters'); return; }
     if (newPwd !== confirmPwd) { setPwdError('Passwords do not match'); return; }
+    if (!profile?.email) return;
     setPwdLoading(true); setPwdError('');
     try {
       const res = await fetch(`${BASE_URL}/api/auth/reset-password`, {
@@ -162,7 +472,7 @@ const Dashboard = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: profile.email, otp: pwdOtp, newPassword: newPwd }),
       });
-      const data = await res.json();
+      const data = await res.json() as { error?: string };
       if (!res.ok) throw new Error(data.error);
       setPwdSuccess('Password changed successfully!');
       setTimeout(() => {
@@ -171,14 +481,14 @@ const Dashboard = () => {
         setNewPwd(''); setConfirmPwd('');
         setPwdSuccess(''); setPwdError('');
       }, 1800);
-    } catch (err) { setPwdError(err.message || 'Failed to change password'); }
+    } catch (err) { setPwdError(err instanceof Error ? err.message : 'Failed to change password'); }
     finally { setPwdLoading(false); }
   };
 
   // ── Edit handlers ────────────────────────────────────────────────────────────
-  const openEdit = (field) => {
+  const openEdit = (field: 'mobile' | 'email') => {
     setEditField(field);
-    setEditValue(field === 'mobile' ? (profile?.mobile || '') : (profile?.email || ''));
+    setEditValue(field === 'mobile' ? (profile?.mobile ?? '') : (profile?.email ?? ''));
     setEditOtp('');
     setEditOtpSent(false);
     setEditError('');
@@ -212,11 +522,11 @@ const Dashboard = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: profile.email }),
       });
-      const data = await res.json();
+      const data = await res.json() as { error?: string };
       if (!res.ok) throw new Error(data.error);
       setEditOtpSent(true);
     } catch (err) {
-      setEditError(err.message || 'Failed to send OTP');
+      setEditError(err instanceof Error ? err.message : 'Failed to send OTP');
     } finally {
       setEditLoading(false);
     }
@@ -227,19 +537,18 @@ const Dashboard = () => {
     setEditLoading(true);
     setEditError('');
     try {
-      const data = await api.put('/api/users/me', { field: editField, value: editValue.trim(), otp: editOtp });
+      const data = await api.put<{ error?: string; message?: string }>('/api/users/me', { field: editField, value: editValue.trim(), otp: editOtp });
       if (data.error) throw new Error(data.error);
-      setEditSuccess(data.message || 'Updated successfully');
-      // Refresh profile
-      const fresh = await api.get('/api/users/me');
+      setEditSuccess(data.message ?? 'Updated successfully');
+      const fresh = await api.get<{ user?: UserProfile }>('/api/users/me');
       if (fresh.user) {
         setProfile(fresh.user);
-        const stored = (() => { try { return JSON.parse(localStorage.getItem('user')); } catch { return {}; } })();
+        const stored = (() => { try { return JSON.parse(localStorage.getItem('user') ?? '{}') as object; } catch { return {}; } })();
         localStorage.setItem('user', JSON.stringify({ ...stored, ...fresh.user, fullName: fresh.user.full_name }));
       }
       setTimeout(closeEdit, 1500);
     } catch (err) {
-      setEditError(err.message || 'Update failed');
+      setEditError(err instanceof Error ? err.message : 'Update failed');
     } finally {
       setEditLoading(false);
     }
@@ -258,11 +567,10 @@ const Dashboard = () => {
   if (isFaculty && activeTab === 'department') {
     return (
       <div className="space-y-6 max-w-5xl mx-auto">
-        {/* Compact header strip */}
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
             <h2 className="text-lg font-semibold text-white">
-              {profile?.college_name || 'Your Institution'}
+              {profile?.college_name ?? 'Your Institution'}
             </h2>
             <p className="text-2xl font-bold text-white">
               {profile?.branch ? `${profile.branch} Department` : 'Department Projects'}
@@ -291,7 +599,7 @@ const Dashboard = () => {
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-blue-900 to-indigo-900 p-8 border border-blue-700/50">
           <div className="relative z-10">
             <p className="text-blue-300 text-sm font-semibold uppercase tracking-widest mb-1">Faculty Admin</p>
-            <h2 className="text-3xl font-extrabold text-white">{profile?.college_name || 'Your Institution'}</h2>
+            <h2 className="text-3xl font-extrabold text-white">{profile?.college_name ?? 'Your Institution'}</h2>
             {profile?.branch && <p className="text-blue-200 mt-1 text-lg">{profile.branch} Department</p>}
           </div>
           <div className="absolute -right-20 -top-20 opacity-10 pointer-events-none">
@@ -437,7 +745,6 @@ const Dashboard = () => {
                   </div>
                 )}
               </div>
-
             </div>
           )}
 
@@ -466,22 +773,22 @@ const Dashboard = () => {
                         setProjEditError('');
                         setEditingProject({
                           id: p.id,
-                          title: p.title || '',
-                          description: p.description || '',
-                          status: p.status || '',
-                          live_link: p.live_link || '',
-                          tech_stacks: (p.tech_stacks || []).filter(Boolean),
+                          title: p.title ?? '',
+                          description: p.description ?? '',
+                          status: p.status ?? '',
+                          live_link: p.live_link ?? '',
+                          tech_stacks: (p.tech_stacks ?? []).filter(Boolean),
                         });
                       } : undefined}
                       onDelete={p.lead_author_id === profile?.id ? async () => {
                         if (!window.confirm('Delete this project permanently? This cannot be undone.')) return;
                         setDeletingProjectId(p.id);
                         try {
-                          const data = await api.delete(`/api/projects/${p.id}`);
+                          const data = await api.delete<{ error?: string }>(`/api/projects/${p.id}`);
                           if (data.error) throw new Error(data.error);
                           setHandovers(prev => prev.filter(x => x.id !== p.id));
                         } catch (err) {
-                          alert(err.message || 'Delete failed');
+                          alert(err instanceof Error ? err.message : 'Delete failed');
                         } finally {
                           setDeletingProjectId(null);
                         }
@@ -532,7 +839,7 @@ const Dashboard = () => {
             setProjEditLoading(true);
             setProjEditError('');
             try {
-              const data = await api.put(`/api/projects/${editingProject.id}`, {
+              const data = await api.put<{ error?: string }>(`/api/projects/${editingProject.id}`, {
                 title: editingProject.title,
                 description: editingProject.description,
                 status: editingProject.status,
@@ -541,11 +848,10 @@ const Dashboard = () => {
               });
               if (data.error) throw new Error(data.error);
               setEditingProject(null);
-              // Refresh list so changes show immediately
               setHandovers([]);
               refreshHandovers();
             } catch (err) {
-              setProjEditError(err.message || 'Update failed');
+              setProjEditError(err instanceof Error ? err.message : 'Update failed');
             } finally {
               setProjEditLoading(false);
             }
@@ -629,250 +935,5 @@ const Dashboard = () => {
     </div>
   );
 };
-
-// ── Sub-components ─────────────────────────────────────────────────────────────
-
-const EmptyState = ({ icon: Icon, color, title, subtitle, ctaLabel, ctaHref }) => (
-  <div className="glass rounded-2xl p-10 text-center flex flex-col items-center gap-3">
-    <div className={`${color} opacity-30 mb-1`}>
-      <Icon size={56} strokeWidth={1} />
-    </div>
-    <p className="text-white font-semibold text-base">{title}</p>
-    <p className="text-gray-500 text-sm max-w-xs">{subtitle}</p>
-    {ctaLabel && ctaHref && (
-      <a href={ctaHref}
-        className="mt-2 inline-block px-5 py-2 rounded-lg bg-cyan-500/20 text-cyan-300 text-sm font-medium hover:bg-cyan-500/30 transition">
-        {ctaLabel}
-      </a>
-    )}
-  </div>
-);
-
-const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
-
-const ProjectCard = ({ project: p, onEdit, onDelete, deleteLoading }) => {
-  const nav = useNavigate();
-  return (
-    <div
-      onClick={() => nav(`/project/${p.id}`)}
-      className="glass rounded-xl p-5 cursor-pointer hover:border-cyan-500/40 transition group"
-    >
-      <div className="flex justify-between items-start gap-2">
-        <h4 className="font-semibold text-base leading-tight flex-1 group-hover:text-cyan-300 transition">{p.title}</h4>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {p.status && (
-            <span className="text-xs px-2 py-1 rounded-full bg-slate-700 text-gray-300">{p.status}</span>
-          )}
-          {onEdit && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onEdit(); }}
-              title="Edit project"
-              className="text-gray-500 hover:text-cyan-400 transition p-1 rounded-lg hover:bg-slate-700/50"
-            >
-              <Edit2 size={13} />
-            </button>
-          )}
-          {onDelete && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onDelete(); }}
-              title="Delete project"
-              disabled={deleteLoading}
-              className="text-gray-500 hover:text-red-400 transition p-1 rounded-lg hover:bg-red-500/10 disabled:opacity-40"
-            >
-              <Trash2 size={13} />
-            </button>
-          )}
-        </div>
-      </div>
-      <p className="text-sm text-gray-400 mt-1 line-clamp-2">{p.description}</p>
-      <div className="flex flex-wrap gap-2 mt-3">
-        {p.tech_stacks && p.tech_stacks.filter(Boolean).slice(0, 4).map((t) => (
-          <span key={t} className="bg-slate-700 px-2 py-1 rounded text-xs">{t}</span>
-        ))}
-      </div>
-      {p.live_link && (
-        <a href={p.live_link} target="_blank" rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          className="mt-2 flex items-center space-x-1 text-xs text-cyan-400 hover:underline">
-          <ExternalLink size={11} /><span>View</span>
-        </a>
-      )}
-      {p.doc_url && (
-        <a href="#" className="mt-1 flex items-center space-x-1 text-xs text-blue-400 hover:underline"
-          onClick={async (e) => {
-            e.preventDefault(); e.stopPropagation();
-            const token = localStorage.getItem('token');
-            const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
-              headers: { Authorization: `Bearer ${token}` },
-            });
-            const { url } = await res.json();
-            if (url) window.open(url, '_blank');
-          }}
-        >
-          <span>📄</span><span>View Report</span>
-        </a>
-      )}
-    </div>
-  );
-};
-
-// ── Project Edit Modal ────────────────────────────────────────────────────────
-const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }) => {
-  const [newTech, setNewTech] = useState('');
-
-  const addTech = () => {
-    const t = newTech.trim();
-    if (!t) return;
-    if (!project.tech_stacks.includes(t)) {
-      onChange({ ...project, tech_stacks: [...project.tech_stacks, t] });
-    }
-    setNewTech('');
-  };
-
-  const removeTech = (t) => onChange({
-    ...project,
-    tech_stacks: project.tech_stacks.filter((x) => x !== t),
-  });
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4" onClick={onClose}>
-      <div
-        className="glass bg-slate-900/95 w-full max-w-lg rounded-2xl p-8 relative max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button type="button" onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-white transition">
-          <X size={18} />
-        </button>
-        <h3 className="text-xl font-bold mb-1">Edit Project</h3>
-        <p className="text-gray-400 text-xs mb-5">Update your project details. Only you (the lead author) can edit this.</p>
-
-        {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded mb-4">{error}</p>}
-
-        <div className="space-y-4">
-          {/* Title */}
-          <div>
-            <label className="text-xs text-gray-400 mb-1 block">Project Title</label>
-            <input
-              type="text"
-              value={project.title}
-              onChange={(e) => onChange({ ...project, title: e.target.value })}
-              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
-            />
-          </div>
-
-          {/* Description */}
-          <div>
-            <label className="text-xs text-gray-400 mb-1 block">Description</label>
-            <textarea
-              rows={3}
-              value={project.description}
-              onChange={(e) => onChange({ ...project, description: e.target.value })}
-              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm resize-none"
-            />
-          </div>
-
-          {/* Status */}
-          <div>
-            <label className="text-xs text-gray-400 mb-1 block">Status</label>
-            <select
-              value={project.status}
-              onChange={(e) => onChange({ ...project, status: e.target.value })}
-              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
-            >
-              <option value="">— Select Status —</option>
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Live Link */}
-          <div>
-            <label className="text-xs text-gray-400 mb-1 block">Live / Repo Link</label>
-            <input
-              type="url"
-              value={project.live_link}
-              onChange={(e) => onChange({ ...project, live_link: e.target.value })}
-              onClick={(e) => e.stopPropagation()}
-              placeholder="https://github.com/..."
-              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
-            />
-          </div>
-
-          {/* Tech Stacks */}
-          <div>
-            <label className="text-xs text-gray-400 mb-2 block">Tech Stack</label>
-            <div className="flex flex-wrap gap-2 mb-2">
-              {project.tech_stacks.map((t) => (
-                <span key={t} className="flex items-center gap-1 bg-slate-700 px-2 py-1 rounded text-xs">
-                  {t}
-                  <button type="button" onClick={(e) => { e.stopPropagation(); removeTech(t); }} className="text-gray-400 hover:text-red-400 transition ml-1">
-                    <Trash2 size={10} />
-                  </button>
-                </span>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={newTech}
-                onChange={(e) => setNewTech(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addTech())}
-                placeholder="Add technology..."
-                className="flex-1 bg-slate-800/60 border border-slate-700 rounded-lg p-2.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
-              />
-              <button
-                type="button"
-                onClick={addTech}
-                className="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition text-sm flex items-center gap-1"
-              >
-                <Plus size={14} /> Add
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <button
-          onClick={onSave}
-          disabled={loading}
-          className="w-full mt-6 py-3 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition disabled:opacity-50 flex items-center justify-center gap-2"
-        >
-          <Save size={15} />
-          {loading ? 'Saving...' : 'Save Changes'}
-        </button>
-      </div>
-    </div>
-  );
-};
-
-const ProjectSkeleton = () => (
-  <div className="space-y-4">
-    {[1, 2].map((i) => (
-      <div key={i} className="glass rounded-xl p-5 animate-pulse">
-        <div className="h-4 bg-slate-700 rounded w-2/3 mb-3"></div>
-        <div className="h-3 bg-slate-700/60 rounded w-full mb-2"></div>
-        <div className="h-3 bg-slate-700/60 rounded w-3/4"></div>
-      </div>
-    ))}
-  </div>
-);
-
-const InfoRow = ({ icon: Icon, label, value, onEdit }) => (
-  <div className="flex items-start space-x-3 py-2 border-b border-slate-700/40 last:border-0">
-    <div className="mt-0.5 flex-shrink-0">
-      <Icon size={15} className="text-gray-400" />
-    </div>
-    <div className="min-w-0 flex-1">
-      <p className="text-xs text-gray-500 mb-0.5">{label}</p>
-      <p className="text-sm font-medium text-white break-all">{value || <span className="text-gray-600 italic">Not provided</span>}</p>
-    </div>
-    {onEdit && (
-      <button onClick={onEdit} title={`Edit ${label}`}
-        className="flex-shrink-0 text-gray-500 hover:text-cyan-400 transition mt-0.5">
-        <Edit2 size={13} />
-      </button>
-    )}
-  </div>
-);
 
 export default Dashboard;

@@ -2,19 +2,24 @@ import { useState } from 'react';
 import { X, Bug, Send } from 'lucide-react';
 import BASE_URL from '../utils/api';
 
-const CATEGORIES = ['Bug', 'UI Issue', 'Suggestion', 'Other'];
+const CATEGORIES = ['Bug', 'UI Issue', 'Suggestion', 'Other'] as const;
 
-const BugReportModal = ({ isOpen, onClose }) => {
-  const [category, setCategory] = useState('Bug');
+interface BugReportModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+const BugReportModal = ({ isOpen, onClose }: BugReportModalProps) => {
+  const [category, setCategory] = useState<string>('Bug');
   const [description, setDescription] = useState('');
-  const [email, setEmail]             = useState('');
-  const [sent, setSent]               = useState(false);
-  const [loading, setLoading]         = useState(false);
-  const [error, setError]             = useState('');
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
     setError('');
@@ -30,8 +35,8 @@ const BugReportModal = ({ isOpen, onClose }) => {
           category,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to submit report');
+      const data = await res.json() as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? 'Failed to submit report');
       setSent(true);
       setTimeout(() => {
         setSent(false);
@@ -39,7 +44,7 @@ const BugReportModal = ({ isOpen, onClose }) => {
         onClose();
       }, 2000);
     } catch (err) {
-      setError(err.message || 'Failed to submit. Please try again.');
+      setError(err instanceof Error ? err.message : 'Failed to submit. Please try again.');
     } finally {
       setLoading(false);
     }

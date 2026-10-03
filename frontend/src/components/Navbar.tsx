@@ -4,14 +4,22 @@ import { Menu, X, BookOpen, LogOut, FolderOpen, Bookmark, User, BarChart3 } from
 import LoginModal from './LoginModal';
 import ContactModal from './ContactModal';
 
+interface StoredUser {
+  fullName?: string;
+  full_name?: string;
+  role?: string;
+  email?: string;
+}
+
 const Navbar = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem('token');
-  const user = (() => {
+  const user = ((): StoredUser | null => {
     try {
-      const u = JSON.parse(localStorage.getItem('user'));
+      const raw = localStorage.getItem('user');
+      const u = raw ? (JSON.parse(raw) as StoredUser) : null;
       if (!u) return null;
-      return { ...u, fullName: u.fullName || u.full_name || '' };
+      return { ...u, fullName: u.fullName ?? u.full_name ?? '' };
     } catch { return null; }
   })();
 
@@ -35,7 +43,7 @@ const Navbar = () => {
   };
 
   // Guest clicks a nav link — open login modal instead of navigating
-  const handleGuestNavClick = (e) => {
+  const handleGuestNavClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
     setMobileOpen(false);
     setShowLogin(true);
@@ -76,7 +84,7 @@ const Navbar = () => {
                   <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-cyan-400 to-blue-500 flex items-center justify-center text-xs font-bold text-white">
                     {initials}
                   </div>
-                  <span className="text-sm font-medium max-w-[100px] truncate">{user?.fullName?.split(' ')[0] || 'Me'}</span>
+                  <span className="text-sm font-medium max-w-[100px] truncate">{user?.fullName?.split(' ')[0] ?? 'Me'}</span>
                 </Link>
 
               </>

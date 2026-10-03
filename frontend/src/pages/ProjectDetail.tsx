@@ -3,28 +3,64 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ExternalLink, User, Building2, GitBranch,
   Calendar, Bookmark, BookmarkCheck, Zap, Bug, CheckCircle2, Mail,
+  type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
 
 // Read role from localStorage — avoids an extra API call
-const getUserRole = () => {
-  try { return JSON.parse(localStorage.getItem('user'))?.role || ''; }
+const getUserRole = (): string => {
+  try { return (JSON.parse(localStorage.getItem('user') ?? 'null') as { role?: string } | null)?.role ?? ''; }
   catch { return ''; }
 };
 
-const statusColors = {
-  'Handover Ready':  'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-  'Need Maintainers':'bg-yellow-500/20  text-yellow-300  border-yellow-500/30',
-  'Active FYP':      'bg-blue-500/20    text-blue-300    border-blue-500/30',
-  'Active':          'bg-blue-500/20    text-blue-300    border-blue-500/30',
+const statusColors: Record<string, string> = {
+  'Handover Ready':   'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+  'Need Maintainers': 'bg-yellow-500/20  text-yellow-300  border-yellow-500/30',
+  'Active FYP':       'bg-blue-500/20    text-blue-300    border-blue-500/30',
+  'Active':           'bg-blue-500/20    text-blue-300    border-blue-500/30',
 };
 
+interface Project {
+  id: number;
+  title: string;
+  description?: string;
+  author_name: string;
+  author_email?: string;
+  college_name?: string;
+  author_branch?: string;
+  author_grad_year?: number;
+  tech_stacks?: string[];
+  status?: string;
+  live_link?: string;
+  doc_url?: string;
+  core_problem?: string;
+  what_works?: string;
+  known_bugs?: string;
+}
+
+interface SectionProps {
+  icon: LucideIcon;
+  color: string;
+  title: string;
+  children: React.ReactNode;
+}
+
+const Section = ({ icon: Icon, color, title, children }: SectionProps) => (
+  <div className="glass rounded-xl p-5">
+    <div className={`flex items-center gap-2 mb-3 ${color}`}>
+      <Icon size={15} />
+      <h3 className="text-sm font-semibold">{title}</h3>
+    </div>
+    <p className="text-gray-300 text-sm leading-relaxed">{children}</p>
+  </div>
+);
+
 const ProjectDetail = () => {
-  const { id } = useParams();
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const [project, setProject] = useState(null);
+  const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -35,11 +71,11 @@ const ProjectDetail = () => {
       setLoading(true);
       setError('');
       try {
-        const data = await api.get(`/api/projects/${id}`);
+        const data = await api.get<{ error?: string; project?: Project }>(`/api/projects/${id}`);
         if (data.error) throw new Error(data.error);
-        setProject(data.project);
+        if (data.project) setProject(data.project);
       } catch (err) {
-        setError(err.message || 'Failed to load project');
+        setError(err instanceof Error ? err.message : 'Failed to load project');
       } finally {
         setLoading(false);
       }
@@ -86,6 +122,7 @@ const ProjectDetail = () => {
     );
   }
 
+  if (!project) return null;
   const p = project;
 
   return (
@@ -131,7 +168,7 @@ const ProjectDetail = () => {
 
           <div className="flex items-center gap-3 flex-shrink-0">
             {p.status && (
-              <span className={`text-xs px-3 py-1.5 rounded-full font-medium border ${statusColors[p.status] || 'bg-slate-600/30 text-gray-300 border-slate-600/30'}`}>
+              <span className={`text-xs px-3 py-1.5 rounded-full font-medium border ${statusColors[p.status] ?? 'bg-slate-600/30 text-gray-300 border-slate-600/30'}`}>
                 {p.status}
               </span>
             )}
@@ -180,7 +217,7 @@ const ProjectDetail = () => {
                 const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
                   headers: { Authorization: `Bearer ${token}` },
                 });
-                const { url } = await res.json();
+                const { url } = await res.json() as { url?: string };
                 if (url) window.open(url, '_blank');
               }}
             >
@@ -189,7 +226,7 @@ const ProjectDetail = () => {
           )}
         </div>
 
-        {/* Contact student — visible only to faculty from the same college */}
+        {/* Contact student — visible only to faculty */}
         {p.author_email && getUserRole() === 'faculty' && (
           <div className="mt-5 flex items-center gap-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl px-4 py-3">
             <Mail size={15} className="text-indigo-400 shrink-0" />
@@ -229,15 +266,5 @@ const ProjectDetail = () => {
     </div>
   );
 };
-
-const Section = ({ icon: Icon, color, title, children }) => (
-  <div className="glass rounded-xl p-5">
-    <div className={`flex items-center gap-2 mb-3 ${color}`}>
-      <Icon size={15} />
-      <h3 className="text-sm font-semibold">{title}</h3>
-    </div>
-    <p className="text-gray-300 text-sm leading-relaxed">{children}</p>
-  </div>
-);
 
 export default ProjectDetail;
