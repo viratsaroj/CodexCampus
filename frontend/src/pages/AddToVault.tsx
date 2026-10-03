@@ -25,6 +25,7 @@ interface HqFormState {
   isHqPost: boolean;
   isProblemStmt: boolean;
   hqVisibility: 'public' | 'selected' | 'private';
+  hqAudience: 'both' | 'students' | 'faculty';
   skillsRequired: string;
   rolesNeeded: string;
   stipendAmount: string;
@@ -58,7 +59,8 @@ const AddToVault = () => {
 
   // HQ-only form (superadmin only)
   const [hq, setHq] = useState<HqFormState>({
-    isHqPost: false, isProblemStmt: false, hqVisibility: 'public',
+    isHqPost: false, isProblemStmt: false,
+    hqVisibility: 'public', hqAudience: 'both',
     skillsRequired: '', rolesNeeded: '', stipendAmount: '', duration: '',
     selectedColleges: [],
   });
@@ -148,6 +150,7 @@ const AddToVault = () => {
       if (isSuperAdmin && hq.isHqPost) {
         fd.append('isHqPost',        'true');
         fd.append('hqVisibility',    hq.hqVisibility);
+        fd.append('hqAudience',      hq.hqAudience);
         fd.append('isProblemStmt',   String(hq.isProblemStmt));
         fd.append('skillsRequired',  hq.skillsRequired.trim());
         fd.append('rolesNeeded',     hq.rolesNeeded.trim());
@@ -185,8 +188,14 @@ const AddToVault = () => {
 
   return (
     <div className="max-w-2xl mx-auto glass p-8 rounded-2xl">
-      <h1 className="text-3xl font-bold text-center mb-2">Add Project to Vault</h1>
-      <p className="text-gray-400 text-center mb-8 text-sm">Preserve your work for the next generation of students.</p>
+      <h1 className="text-3xl font-bold text-center mb-2">
+        {isSuperAdmin ? 'Publish to CodexCampus' : 'Add Project to Vault'}
+      </h1>
+      <p className="text-gray-400 text-center mb-8 text-sm">
+        {isSuperAdmin
+          ? 'Share opportunities, problem statements or announcements with students and faculty.'
+          : 'Preserve your work for the next generation of students.'}
+      </p>
 
       {error && (
         <div className="mb-6 bg-red-500/10 border border-red-500/30 text-red-300 text-sm rounded-lg p-3">{error}</div>
@@ -283,6 +292,28 @@ const AddToVault = () => {
                   </div>
                 </div>
 
+                {/* Audience selector */}
+                <div>
+                  <p className="text-xs text-gray-400 mb-2 font-medium">Who can see this post?</p>
+                  <div className="space-y-2">
+                    {([
+                      { val: 'both',     label: 'Everyone',             sub: 'Both students and faculty from eligible colleges' },
+                      { val: 'students', label: 'Students only',        sub: 'Only students — ideal for internships and contributor roles' },
+                      { val: 'faculty',  label: 'Faculty / Department only', sub: 'Only faculty accounts — for institutional or research posts' },
+                    ] as const).map(opt => (
+                      <label key={opt.val} className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition ${hq.hqAudience === opt.val ? 'border-cyan-500/50 bg-cyan-500/5' : 'border-slate-700'}`}>
+                        <input type="radio" name="hqAudience" checked={hq.hqAudience === opt.val}
+                          onChange={() => setHq(h => ({ ...h, hqAudience: opt.val }))}
+                          className="accent-cyan-500" />
+                        <div>
+                          <p className="text-xs font-medium text-white">{opt.label}</p>
+                          <p className="text-xs text-gray-600">{opt.sub}</p>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
                 {/* College multiselect */}
                 {hq.hqVisibility === 'selected' && (
                   <div>
@@ -312,14 +343,17 @@ const AddToVault = () => {
         <div className="space-y-4">
           <h3 className="text-xl font-semibold border-b border-slate-700 pb-2">1. Basic Information</h3>
 
-          <div>
-            <label className="block text-sm text-gray-300 mb-1">Project Type</label>
-            <select className={inputClass} value={isGroup ? 'group' : 'individual'}
-              onChange={(e) => { const g = e.target.value === 'group'; setIsGroup(g); setForm(f => ({ ...f, isGroupProject: g })); }}>
-              <option value="individual">Individual Project</option>
-              <option value="group">Group Project</option>
-            </select>
-          </div>
+          {/* Project Type — hidden for HQ posts (not a student group project) */}
+          {!hq.isHqPost && (
+            <div>
+              <label className="block text-sm text-gray-300 mb-1">Project Type</label>
+              <select className={inputClass} value={isGroup ? 'group' : 'individual'}
+                onChange={(e) => { const g = e.target.value === 'group'; setIsGroup(g); setForm(f => ({ ...f, isGroupProject: g })); }}>
+                <option value="individual">Individual Project</option>
+                <option value="group">Group Project</option>
+              </select>
+            </div>
+          )}
 
           <div>
             <label className="block text-sm text-gray-300 mb-1">Project Title <span className="text-red-400">*</span></label>
@@ -392,27 +426,29 @@ const AddToVault = () => {
           </div>
         </div>
 
-        {/* 3. Handover Details */}
-        <div className="space-y-4">
-          <h3 className="text-xl font-semibold border-b border-slate-700 pb-2">3. Handover Details</h3>
-          <div>
-            <label className="block text-sm text-gray-300 mb-1">Core problem solved</label>
-            <textarea rows={3} className={inputClass} placeholder="What problem does this project solve?" value={form.coreProblem} onChange={setField('coreProblem')} />
+        {/* 3. Handover Details — hidden for HQ posts (not a student handover) */}
+        {!hq.isHqPost && (
+          <div className="space-y-4">
+            <h3 className="text-xl font-semibold border-b border-slate-700 pb-2">3. Handover Details</h3>
+            <div>
+              <label className="block text-sm text-gray-300 mb-1">Core problem solved</label>
+              <textarea rows={3} className={inputClass} placeholder="What problem does this project solve?" value={form.coreProblem} onChange={setField('coreProblem')} />
+            </div>
+            <div>
+              <label className="block text-sm text-gray-300 mb-1">What works (comma separated)</label>
+              <input type="text" placeholder="User Auth, Payment Gateway, PDF Export" className={inputClass} value={form.whatWorks} onChange={setField('whatWorks')} />
+            </div>
+            <div>
+              <label className="block text-sm text-gray-300 mb-1">Known bugs (comma separated)</label>
+              <input type="text" placeholder="Search filter crashes, CSS breaks on mobile" className={inputClass} value={form.knownBugs} onChange={setField('knownBugs')} />
+            </div>
           </div>
-          <div>
-            <label className="block text-sm text-gray-300 mb-1">What works (comma separated)</label>
-            <input type="text" placeholder="User Auth, Payment Gateway, PDF Export" className={inputClass} value={form.whatWorks} onChange={setField('whatWorks')} />
-          </div>
-          <div>
-            <label className="block text-sm text-gray-300 mb-1">Known bugs (comma separated)</label>
-            <input type="text" placeholder="Search filter crashes, CSS breaks on mobile" className={inputClass} value={form.knownBugs} onChange={setField('knownBugs')} />
-          </div>
-        </div>
+        )}
 
-        {/* 4. Project Documentation */}
+        {/* Documentation — section number adapts based on whether Handover Details is shown */}
         <div className="space-y-4">
           <h3 className="text-xl font-semibold border-b border-slate-700 pb-2">
-            4. Project Documentation <span className="ml-2 text-sm font-normal text-gray-500">(optional)</span>
+            {hq.isHqPost ? '3.' : '4.'} Supporting Document <span className="ml-2 text-sm font-normal text-gray-500">(optional)</span>
           </h3>
           <div>
             <label className="block text-sm text-gray-300 mb-2">

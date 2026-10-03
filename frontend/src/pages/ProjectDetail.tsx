@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ExternalLink, User, Building2, GitBranch,
   Calendar, Bookmark, BookmarkCheck, Zap, Bug, CheckCircle2, Mail,
-  Users, X,
+  Users, X, AlertOctagon, ChevronDown,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
@@ -173,6 +173,132 @@ const ContributeModal = ({ projectId, projectTitle, onClose }: ContributeModalPr
   );
 };
 
+// ── Report Modal ──────────────────────────────────────────────────────────────
+interface ReportModalProps { projectId: number; onClose: () => void; }
+const ReportModal = ({ projectId, onClose }: ReportModalProps) => {
+  const [category, setCategory]     = useState('');
+  const [severity, setSeverity]     = useState('medium');
+  const [description, setDescription] = useState('');
+  const [loading, setLoading]       = useState(false);
+  const [success, setSuccess]       = useState(false);
+  const [error, setError]           = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  const CATEGORIES = [
+    { val: 'suspicious_file', label: 'Suspicious File or Link' },
+    { val: 'spam',            label: 'Spam or Irrelevant Content' },
+    { val: 'inappropriate',   label: 'Inappropriate Content' },
+    { val: 'copyright',       label: 'Copyright Violation' },
+    { val: 'other',           label: 'Other' },
+  ];
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!category) { setError('Please select a category.'); return; }
+    setLoading(true); setError('');
+    try {
+      const res = await api.post<{ message?: string; error?: string }>(
+        `/api/projects/${projectId}/report`,
+        { category, severity, description: description.trim() || undefined }
+      );
+      if (res.error) throw new Error(res.error);
+      setSuccess(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to submit report.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4"
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="glass rounded-2xl p-6 w-full max-w-md border border-slate-700">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <AlertOctagon size={16} className="text-red-400" />
+            <h3 className="text-base font-semibold text-white">Report Content</h3>
+          </div>
+          <button onClick={onClose} className="text-gray-500 hover:text-white transition"><X size={18} /></button>
+        </div>
+
+        {success ? (
+          <div className="text-center py-6 space-y-3">
+            <CheckCircle2 size={36} className="text-emerald-400 mx-auto" />
+            <p className="text-white font-medium">Report Submitted</p>
+            <p className="text-sm text-gray-400">Our team will review this. Thank you for helping keep the platform safe.</p>
+            <button onClick={onClose} className="mt-2 px-6 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm transition">Close</button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {error && <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-xs rounded-lg p-2.5">{error}</div>}
+
+            {/* Category */}
+            <div>
+              <label className="block text-xs text-gray-400 mb-2 font-medium">What's the issue? <span className="text-red-400">*</span></label>
+              <div className="space-y-1.5">
+                {CATEGORIES.map(c => (
+                  <label key={c.val} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border cursor-pointer transition ${category === c.val ? 'border-red-500/50 bg-red-500/5' : 'border-slate-700 hover:border-slate-600'}`}>
+                    <input type="radio" name="reportCategory" value={c.val} checked={category === c.val}
+                      onChange={() => setCategory(c.val)} className="accent-red-500" />
+                    <span className="text-sm text-white">{c.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Optional description */}
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Additional details <span className="text-gray-600">(optional)</span></label>
+              <textarea rows={2} placeholder="Describe what you found…" className={inputClass}
+                value={description} onChange={e => setDescription(e.target.value)} />
+            </div>
+
+            {/* Advanced: severity — collapsed by default */}
+            <div>
+              <button type="button" onClick={() => setShowAdvanced(v => !v)}
+                className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-400 transition">
+                <ChevronDown size={12} className={`transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
+                Severity (optional)
+              </button>
+              {showAdvanced && (
+                <div className="flex gap-2 mt-2">
+                  {(['low', 'medium', 'high'] as const).map(s => (
+                    <label key={s} className={`flex-1 text-center py-1.5 rounded-lg border cursor-pointer text-xs font-medium transition capitalize ${
+                      severity === s
+                        ? s === 'high'   ? 'border-red-500/60 bg-red-500/10 text-red-300'
+                        : s === 'medium' ? 'border-yellow-500/60 bg-yellow-500/10 text-yellow-300'
+                        :                  'border-slate-600 bg-slate-700 text-gray-300'
+                        : 'border-slate-700 text-gray-500 hover:border-slate-600'
+                    }`}>
+                      <input type="radio" name="severity" value={s} checked={severity === s}
+                        onChange={() => setSeverity(s)} className="sr-only" />
+                      {s}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button type="button" onClick={onClose}
+                className="flex-1 py-2 rounded-lg border border-slate-700 text-gray-400 hover:text-white text-sm transition">
+                Cancel
+              </button>
+              <button type="submit" disabled={loading || !category}
+                className="flex-1 py-2 rounded-lg bg-red-600/80 hover:bg-red-600 text-white text-sm font-medium transition disabled:opacity-40">
+                {loading ? 'Submitting…' : 'Submit Report'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 const ProjectDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -184,6 +310,7 @@ const ProjectDetail = () => {
   const [saved, setSaved] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
   const [showContribute, setShowContribute] = useState(false);
+  const [showReport, setShowReport] = useState(false);
 
   useEffect(() => {
     const fetchProject = async () => {
@@ -312,6 +439,17 @@ const ProjectDetail = () => {
             >
               {saved ? <BookmarkCheck size={20} className="text-cyan-400" /> : <Bookmark size={20} />}
             </button>
+            {/* Report button — visible to students and faculty only, not superadmin */}
+            {getUser().role !== 'superadmin' && (
+              <button
+                type="button"
+                onClick={() => setShowReport(true)}
+                title="Report this project"
+                className="text-gray-600 hover:text-red-400 transition"
+              >
+                <AlertOctagon size={17} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -442,6 +580,14 @@ const ProjectDetail = () => {
           projectId={project.id}
           projectTitle={project.title}
           onClose={() => setShowContribute(false)}
+        />
+      )}
+
+      {/* Report modal */}
+      {showReport && project && (
+        <ReportModal
+          projectId={project.id}
+          onClose={() => setShowReport(false)}
         />
       )}
     </div>

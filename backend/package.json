@@ -8,6 +8,7 @@
     "dev": "node --watch server.js",
     "db:init": "node db/init.js",
     "db:migrate-v2": "node db/migrate_v2.js",
+    "db:migrate-v3": "node db/migrate_v3.js",
     "test": "jest",
     "test:security": "npm audit"
   },

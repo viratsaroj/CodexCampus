@@ -48,11 +48,14 @@ router.get('/', requireAuth, async (req, res) => {
     const { rows: selfRows } = await db.query('SELECT college_name FROM users WHERE id = $1', [req.user.userId]);
     const userCollege = selfRows[0]?.college_name || null;
 
+    const userRole = req.user.role; // from JWT — 'student' | 'faculty' | 'superadmin'
+
     let queryText = `
       SELECT p.id, p.title, p.description, p.status, p.is_group_project,
              p.live_link, p.doc_url, p.created_at,
              p.is_hq_post, p.hq_visibility, p.is_problem_stmt,
              p.skills_required, p.roles_needed, p.stipend_amount, p.duration,
+             p.hq_audience,
              u.full_name as author_name, u.college_name, u.branch as author_branch,
              u.grad_year as author_grad_year,
              array_agg(DISTINCT ts.name) as tech_stacks
@@ -61,15 +64,28 @@ router.get('/', requireAuth, async (req, res) => {
       LEFT JOIN tech_stacks ts ON p.id = ts.project_id
       WHERE (
         p.is_hq_post = false
-        OR p.hq_visibility = 'public'
-        OR (p.hq_visibility = 'selected' AND EXISTS (
-          SELECT 1 FROM hq_post_colleges hc
-          WHERE hc.project_id = p.id AND hc.college_name = $1
-        ))
+        OR (
+          -- Visibility check: public OR selected-college match
+          (
+            p.hq_visibility = 'public'
+            OR p.hq_visibility = 'private' AND p.lead_author_id = $2
+            OR (p.hq_visibility = 'selected' AND EXISTS (
+              SELECT 1 FROM hq_post_colleges hc
+              WHERE hc.project_id = p.id AND hc.college_name = $1
+            ))
+          )
+          AND (
+            -- Audience check: superadmin sees everything
+            $3 = 'superadmin'
+            OR p.hq_audience = 'both'
+            OR (p.hq_audience = 'students' AND $3 = 'student')
+            OR (p.hq_audience = 'faculty'  AND $3 IN ('faculty', 'superadmin'))
+          )
+        )
       )
     `;
-    const queryParams = [userCollege];
-    let paramIndex = 2;
+    const queryParams = [userCollege, req.user.userId, userRole];
+    let paramIndex = 4;
     if (search) {
       queryText += ` AND (p.title ILIKE $${paramIndex} OR p.description ILIKE $${paramIndex})`;
       queryParams.push(`%${search}%`);
@@ -413,7 +429,8 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
     // HQ-post-only fields (only accepted when sender is superadmin)
     isHqPost, hqVisibility, isProblemStmt,
     skillsRequired, rolesNeeded, stipendAmount, duration,
-    hqColleges, // JSON array of college names for 'selected' visibility
+    hqAudience,  // 'both' | 'students' | 'faculty'
+    hqColleges,  // JSON array of college names for 'selected' visibility
   } = req.body;
 
   // Input length limits
@@ -437,9 +454,10 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
   }
 
   const isGroup = isGroupProject === 'true' || isGroupProject === true;
-  const hqPost = req.user.role === 'superadmin' && (isHqPost === 'true' || isHqPost === true);
+  const hqPost    = req.user.role === 'superadmin' && (isHqPost === 'true' || isHqPost === true);
   const visibility = hqPost ? (hqVisibility || 'public') : 'public';
   const problemStmt = hqPost && (isProblemStmt === 'true' || isProblemStmt === true);
+  const audience   = hqPost && ['both', 'students', 'faculty'].includes(hqAudience) ? hqAudience : 'both';
   const leadAuthorId = req.user.userId;
   const client = await db.pool.connect();
 
@@ -450,14 +468,14 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
       INSERT INTO projects
       (title, description, core_problem, what_works, known_bugs, status, live_link,
        is_group_project, lead_author_id,
-       is_hq_post, hq_visibility, is_problem_stmt,
+       is_hq_post, hq_visibility, is_problem_stmt, hq_audience,
        skills_required, roles_needed, stipend_amount, duration)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id
     `;
     const projectValues = [
       title, description, coreProblem, whatWorks, knownBugs,
       status, liveLink || null, isGroup, leadAuthorId,
-      hqPost, visibility, problemStmt,
+      hqPost, visibility, problemStmt, audience,
       skillsRequired || null, rolesNeeded || null, stipendAmount || null, duration || null,
     ];
     const { rows: projectRows } = await client.query(insertProjectQuery, projectValues);
