@@ -36,7 +36,7 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 // Global Rate Limiter: 150 requests per 15 minutes per IP
 const globalLimiter = rateLimit({
@@ -67,6 +67,24 @@ const codeLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Check-email Limiter: 20 per hour per IP — prevents user enumeration
+const checkEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  message: 'Too many requests. Please try again later.',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Admin Limiter: 60 per 15 min per IP — admin panel browsing
+const adminLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: 'Too many admin requests. Please slow down.',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // Basic Health Check Route
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok', message: 'CodexCampus API is running securely.' });
@@ -84,15 +102,18 @@ app.get('/api/ping', async (req, res) => {
 });
 
 // Routes
-const authRoutes = require('./routes/auth');
+const authRoutes    = require('./routes/auth');
 const projectRoutes = require('./routes/projects');
-const userRoutes = require('./routes/users');
+const userRoutes    = require('./routes/users');
+const adminRoutes   = require('./routes/admin');
 
+app.use('/api/auth/check-email', checkEmailLimiter);
 app.use('/api/auth', authLimiter, authRoutes);
 // Extra tight limit specifically on send-otp when used for dept code validation
 app.use('/api/auth/send-otp', codeLimiter);
 app.use('/api/projects', projectRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/admin', adminLimiter, adminRoutes);
 
 // Start Server
 if (require.main === module) {

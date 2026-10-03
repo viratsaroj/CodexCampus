@@ -8,6 +8,14 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 // Set on Render: RESEND_FROM_EMAIL=noreply@yourdomain.com
 const FROM = process.env.RESEND_FROM_EMAIL || 'CodexCampus <onboarding@resend.dev>';
 
+// ── HTML escape — prevents injection in all email templates ──────────────────
+const esc = (str) => String(str == null ? '' : str)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#x27;');
+
 // ── Send OTP ─────────────────────────────────────────────────────────────────
 const sendOTP = async (email, otp) => {
   try {
@@ -44,26 +52,26 @@ const sendCollegeRequestNotification = async ({ studentName, studentEmail, colle
     const { data, error } = await resend.emails.send({
       from: FROM,
       to: [adminEmail],
-      subject: `[CodexCampus] College Access Request — ${collegeName} (@${domain})`,
+      subject: `[CodexCampus] College Access Request — ${esc(collegeName)} (@${esc(domain)})`,
       html: `
         <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:32px 24px;background:#0f172a;border-radius:12px;color:#fff;">
           <h2 style="color:#22d3ee;margin:0 0 4px">New College Access Request</h2>
           <p style="color:#64748b;font-size:13px;margin:0 0 24px">Someone wants to bring their college onto CodexCampus</p>
 
           <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
-            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b;width:140px">Student Name</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${studentName}</td></tr>
-            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Student Email</td><td style="color:#22d3ee;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${studentEmail}</td></tr>
-            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">College Name</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${collegeName}</td></tr>
-            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Domain</td><td style="color:#a78bfa;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">@${domain}</td></tr>
-            ${message ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;vertical-align:top">Message</td><td style="color:#cbd5e1;font-size:13px;padding:8px 0">${message}</td></tr>` : ''}
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b;width:140px">Student Name</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(studentName)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Student Email</td><td style="color:#22d3ee;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(studentEmail)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">College Name</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(collegeName)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Domain</td><td style="color:#a78bfa;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">@${esc(domain)}</td></tr>
+            ${message ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;vertical-align:top">Message</td><td style="color:#cbd5e1;font-size:13px;padding:8px 0">${esc(message)}</td></tr>` : ''}
           </table>
 
           <a href="${approveUrl}" style="display:inline-block;padding:14px 28px;background:linear-gradient(90deg,#06b6d4,#3b82f6);color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:15px;">
             ✅ Approve This College
           </a>
           <p style="color:#475569;font-size:12px;margin:16px 0 0">
-            Clicking approve will add <strong style="color:#94a3b8">@${domain}</strong> to the approved institutions list
-            and automatically notify ${studentEmail} that they can now register.
+            Clicking approve will add <strong style="color:#94a3b8">@${esc(domain)}</strong> to the approved institutions list
+            and automatically notify ${esc(studentEmail)} that they can now register.
           </p>
         </div>
       `,
@@ -82,13 +90,13 @@ const sendCollegeApprovedNotification = async ({ studentEmail, studentName, coll
     const { data, error } = await resend.emails.send({
       from: FROM,
       to: [studentEmail],
-      subject: `Your college is now on CodexCampus — Welcome, ${studentName}!`,
+      subject: `Your college is now on CodexCampus — Welcome, ${esc(studentName)}!`,
       html: `
         <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;background:#0f172a;border-radius:12px;color:#fff;">
-          <h2 style="color:#22d3ee;margin:0 0 4px">Great news, ${studentName}!</h2>
+          <h2 style="color:#22d3ee;margin:0 0 4px">Great news, ${esc(studentName)}!</h2>
           <p style="color:#94a3b8;font-size:14px;margin:0 0 24px">
-            <strong style="color:#fff">${collegeName}</strong> has been approved on CodexCampus.
-            All students with a <strong style="color:#a78bfa">@${domain}</strong> email can now register.
+            <strong style="color:#fff">${esc(collegeName)}</strong> has been approved on CodexCampus.
+            All students with a <strong style="color:#a78bfa">@${esc(domain)}</strong> email can now register.
           </p>
           <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}" style="display:inline-block;padding:14px 28px;background:linear-gradient(90deg,#06b6d4,#3b82f6);color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:15px;">
             Register Now →
@@ -114,26 +122,26 @@ const sendFacultyCodeRequestNotification = async ({ facultyName, facultyEmail, c
     const { data, error } = await resend.emails.send({
       from: FROM,
       to: [adminEmail],
-      subject: `[CodexCampus] Faculty Code Request — ${collegeName} · ${department} (@${domain})`,
+      subject: `[CodexCampus] Faculty Code Request — ${esc(collegeName)} · ${esc(department)} (@${esc(domain)})`,
       html: `
         <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:32px 24px;background:#0f172a;border-radius:12px;color:#fff;">
           <h2 style="color:#818cf8;margin:0 0 4px">New Faculty / Department Code Request</h2>
           <p style="color:#64748b;font-size:13px;margin:0 0 24px">A faculty member wants to bring their department onto CodexCampus</p>
 
           <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
-            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b;width:160px">Faculty Name</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${facultyName}</td></tr>
-            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Faculty Email</td><td style="color:#818cf8;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${facultyEmail}</td></tr>
-            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">College / University</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${collegeName}</td></tr>
-            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Department</td><td style="color:#22d3ee;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${department}</td></tr>
-            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Email Domain</td><td style="color:#a78bfa;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">@${domain}</td></tr>
-            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Auto Code</td><td style="color:#22d3ee;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b;font-family:monospace;">${previewCode}</td></tr>
-            ${message ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;vertical-align:top">Message</td><td style="color:#cbd5e1;font-size:13px;padding:8px 0">${message}</td></tr>` : ''}
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b;width:160px">Faculty Name</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(facultyName)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Faculty Email</td><td style="color:#818cf8;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(facultyEmail)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">College / University</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(collegeName)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Department</td><td style="color:#22d3ee;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(department)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Email Domain</td><td style="color:#a78bfa;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">@${esc(domain)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Auto Code</td><td style="color:#22d3ee;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b;font-family:monospace;">${esc(previewCode)}</td></tr>
+            ${message ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;vertical-align:top">Message</td><td style="color:#cbd5e1;font-size:13px;padding:8px 0">${esc(message)}</td></tr>` : ''}
           </table>
 
           <p style="color:#94a3b8;font-size:14px;margin:0 0 20px">
-            Click the button below to automatically issue the code <strong style="color:#22d3ee;font-family:monospace;">${previewCode}</strong>,
-            register the <strong style="color:#fff">@${domain}</strong> domain, and email
-            <strong style="color:#818cf8">${facultyEmail}</strong> their code instantly.
+            Click the button below to automatically issue the code <strong style="color:#22d3ee;font-family:monospace;">${esc(previewCode)}</strong>,
+            register the <strong style="color:#fff">@${esc(domain)}</strong> domain, and email
+            <strong style="color:#818cf8">${esc(facultyEmail)}</strong> their code instantly.
           </p>
 
           <a href="${issueUrl}" style="display:inline-block;padding:14px 28px;background:linear-gradient(90deg,#6366f1,#818cf8);color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:15px;">
@@ -141,8 +149,8 @@ const sendFacultyCodeRequestNotification = async ({ facultyName, facultyEmail, c
           </a>
 
           <p style="color:#475569;font-size:12px;margin:20px 0 0">
-            Clicking the button will add <strong style="color:#94a3b8">@${domain}</strong> to institutions,
-            generate the code automatically, and notify ${facultyEmail} by email — no manual steps needed.
+            Clicking the button will add <strong style="color:#94a3b8">@${esc(domain)}</strong> to institutions,
+            generate the code automatically, and notify ${esc(facultyEmail)} by email — no manual steps needed.
           </p>
         </div>
       `,
@@ -166,20 +174,20 @@ const sendFacultyCodeIssuedEmail = async ({ facultyEmail, facultyName, collegeNa
         <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;background:#0f172a;border-radius:12px;color:#fff;">
           <h2 style="color:#818cf8;margin:0 0 4px">Your Department Code is Ready!</h2>
           <p style="color:#94a3b8;font-size:14px;margin:0 0 24px">
-            Hi <strong style="color:#fff">${facultyName}</strong>, your CodexCampus department code for
-            <strong style="color:#fff">${collegeName}</strong> · ${department} has been issued.
+            Hi <strong style="color:#fff">${esc(facultyName)}</strong>, your CodexCampus department code for
+            <strong style="color:#fff">${esc(collegeName)}</strong> · ${esc(department)} has been issued.
           </p>
 
           <div style="background:#1e293b;border-radius:10px;padding:24px;text-align:center;margin-bottom:24px;">
             <p style="color:#64748b;font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:2px;">Your Department Code</p>
-            <div style="font-family:monospace;font-size:28px;font-weight:700;color:#22d3ee;letter-spacing:4px;">${code}</div>
+            <div style="font-family:monospace;font-size:28px;font-weight:700;color:#22d3ee;letter-spacing:4px;">${esc(code)}</div>
           </div>
 
           <p style="color:#94a3b8;font-size:14px;margin:0 0 8px">To register on CodexCampus:</p>
           <ol style="color:#94a3b8;font-size:14px;padding-left:20px;margin:0 0 24px;line-height:1.8;">
             <li>Go to CodexCampus and click <strong style="color:#fff">Login / Sign Up</strong></li>
             <li>Choose <strong style="color:#818cf8">I'm Faculty / Department</strong></li>
-            <li>Enter your department code: <code style="background:#1e293b;padding:2px 6px;border-radius:4px;color:#22d3ee">${code}</code></li>
+            <li>Enter your department code: <code style="background:#1e293b;padding:2px 6px;border-radius:4px;color:#22d3ee">${esc(code)}</code></li>
             <li>Enter your college email and complete registration</li>
           </ol>
 
@@ -202,4 +210,49 @@ const sendFacultyCodeIssuedEmail = async ({ facultyEmail, facultyName, collegeNa
   }
 };
 
-module.exports = { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification, sendFacultyCodeIssuedEmail };
+// ── Contact Us / Bug Report — forwards message to admin inbox ─────────────────
+const sendContactEmail = async ({ name, email, message, type, category }) => {
+  const adminEmail = process.env.ADMIN_EMAIL || 'codexcampushq@gmail.com';
+  const isBug = type === 'bug';
+  const subject = isBug
+    ? `[BUG REPORT] ${category || 'General'} — from ${email}`
+    : `[CodexCampus] Message from ${name} <${email}>`;
+  const accentColor = isBug ? '#f87171' : '#22d3ee';
+  const headerLabel = isBug ? '🐛 Bug / Issue Report' : '✉️ Contact Us Message';
+
+  try {
+    const { data, error } = await resend.emails.send({
+      from: FROM,
+      to: [adminEmail],
+      subject,
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;background:#0f172a;border-radius:12px;color:#fff;">
+          <h2 style="color:${accentColor};margin:0 0 4px">${headerLabel}</h2>
+          <p style="color:#64748b;font-size:13px;margin:0 0 24px">Received via CodexCampus</p>
+
+          <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
+            ${!isBug ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b;width:120px">Name</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(name)}</td></tr>` : ''}
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b;width:120px">Email</td><td style="color:${accentColor};font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(email) || '—'}</td></tr>
+            ${isBug ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Category</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(category) || '—'}</td></tr>` : ''}
+          </table>
+
+          <div style="background:#1e293b;border-radius:8px;padding:16px;margin-bottom:16px;">
+            <p style="color:#64748b;font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:1px;">Message</p>
+            <p style="color:#e2e8f0;font-size:14px;margin:0;line-height:1.6;white-space:pre-wrap;">${esc(message)}</p>
+          </div>
+
+          <p style="color:#475569;font-size:12px;margin:0">
+            Reply directly to this email or at <strong style="color:#94a3b8">${esc(email) || 'no email provided'}</strong>.
+          </p>
+        </div>
+      `,
+    });
+    if (error) { console.error('Contact email error:', error); return { success: false, error }; }
+    return { success: true, data };
+  } catch (err) {
+    console.error('Contact email failed:', err);
+    return { success: false, error: err };
+  }
+};
+
+module.exports = { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification, sendFacultyCodeIssuedEmail, sendContactEmail };

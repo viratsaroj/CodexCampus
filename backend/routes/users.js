@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const db = require('../db');
 const { requireAuth } = require('../middleware/authMiddleware');
+const { classifyEmail } = require('../utils/emailValidator');
 
 const router = express.Router();
 
@@ -113,8 +114,26 @@ router.put('/me', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'OTP has expired' });
     }
 
-    // If email change, ensure no duplicate
+    // If email change — validate domain then ensure no duplicate
     if (field === 'email') {
+      const classification = classifyEmail(value);
+      if (classification === 'personal') {
+        return res.status(400).json({ error: 'Personal email addresses (Gmail, Yahoo, etc.) are not allowed. Please use your college email.' });
+      }
+      if (classification === 'disposable') {
+        return res.status(400).json({ error: 'Temporary or disposable email addresses are not allowed. Please use your college email.' });
+      }
+      if (classification === 'unknown') {
+        // Check if domain is registered in institutions table
+        const domain = value.toLowerCase().split('@')[1];
+        const { rows: instRows } = await db.query(
+          `SELECT id FROM institutions WHERE domain_regex = $1 OR domain_regex ILIKE $2`,
+          [domain, `%${domain}%`]
+        );
+        if (instRows.length === 0) {
+          return res.status(400).json({ error: `Your college domain (@${domain}) is not registered on CodexCampus. Please use your registered college email.` });
+        }
+      }
       const { rows: dupRows } = await db.query('SELECT id FROM users WHERE email = $1', [value]);
       if (dupRows.length > 0) return res.status(400).json({ error: 'Email already in use by another account' });
     }

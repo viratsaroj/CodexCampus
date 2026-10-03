@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { Bug } from 'lucide-react';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
 import ExploreVault from './pages/ExploreVault';
@@ -9,6 +10,7 @@ import ProjectDetail from './pages/ProjectDetail';
 import ProtectedRoute from './components/ProtectedRoute';
 import Footer from './components/Footer';
 import LoginModal from './components/LoginModal';
+import BugReportModal from './components/BugReportModal';
 
 // Key stored in sessionStorage so the popup shows once per browser session,
 // not on every page reload within the same visit.
@@ -16,6 +18,7 @@ const POPUP_KEY = 'cc_welcome_shown';
 
 function App() {
   const [showWelcomePopup, setShowWelcomePopup] = useState(false);
+  const [showBugReport, setShowBugReport]       = useState(false);
   const token = localStorage.getItem('token');
 
   useEffect(() => {
@@ -52,8 +55,20 @@ function App() {
         </main>
         <Footer />
 
+        {/* Floating bug report button — fixed bottom-right, always visible */}
+        <button
+          type="button"
+          onClick={() => setShowBugReport(true)}
+          title="Report a bug or issue"
+          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 hover:border-red-500/50 text-gray-400 hover:text-red-400 px-3 py-2 rounded-full shadow-lg transition-all duration-200 text-xs font-medium backdrop-blur-sm"
+        >
+          <Bug size={14} />
+          <span className="hidden sm:inline">Report a Bug</span>
+        </button>
+
         {/* First-visit welcome login popup */}
         <LoginModal isOpen={showWelcomePopup} onClose={() => setShowWelcomePopup(false)} />
+        <BugReportModal isOpen={showBugReport} onClose={() => setShowBugReport(false)} />
       </div>
     </Router>
   );

@@ -1,0 +1,152 @@
+// Canonical tech stack name map — normalises user input to a consistent display name.
+// Keys are lowercase (trimmed). Values are the canonical stored form.
+const TECH_ALIASES = {
+  // JavaScript ecosystem
+  'javascript':          'JavaScript',
+  'js':                  'JavaScript',
+  'typescript':          'TypeScript',
+  'ts':                  'TypeScript',
+  'nodejs':              'Node.js',
+  'node.js':             'Node.js',
+  'node js':             'Node.js',
+  'node':                'Node.js',
+  'expressjs':           'Express.js',
+  'express.js':          'Express.js',
+  'express js':          'Express.js',
+  'express':             'Express.js',
+  'nextjs':              'Next.js',
+  'next.js':             'Next.js',
+  'next js':             'Next.js',
+  'reactjs':             'React',
+  'react.js':            'React',
+  'react js':            'React',
+  'react':               'React',
+  'vuejs':               'Vue.js',
+  'vue.js':              'Vue.js',
+  'vue js':              'Vue.js',
+  'vue':                 'Vue.js',
+  'angular':             'Angular',
+  'angularjs':           'Angular',
+  'svelte':              'Svelte',
+  'sveltekit':           'SvelteKit',
+
+  // Python
+  'python':              'Python',
+  'py':                  'Python',
+  'django':              'Django',
+  'flask':               'Flask',
+  'fastapi':             'FastAPI',
+  'fast api':            'FastAPI',
+
+  // Databases
+  'mongodb':             'MongoDB',
+  'mongo':               'MongoDB',
+  'mongo db':            'MongoDB',
+  'postgresql':          'PostgreSQL',
+  'postgres':            'PostgreSQL',
+  'psql':                'PostgreSQL',
+  'mysql':               'MySQL',
+  'sqlite':              'SQLite',
+  'sqlite3':             'SQLite',
+  'redis':               'Redis',
+  'firebase':            'Firebase',
+  'supabase':            'Supabase',
+
+  // Mobile
+  'reactnative':         'React Native',
+  'react native':        'React Native',
+  'flutter':             'Flutter',
+  'dart':                'Dart',
+  'kotlin':              'Kotlin',
+  'swift':               'Swift',
+  'android':             'Android',
+  'ios':                 'iOS',
+
+  // Cloud & DevOps
+  'aws':                 'AWS',
+  'amazon web services': 'AWS',
+  'gcp':                 'GCP',
+  'google cloud':        'GCP',
+  'azure':               'Azure',
+  'docker':              'Docker',
+  'kubernetes':          'Kubernetes',
+  'k8s':                 'Kubernetes',
+  'github actions':      'GitHub Actions',
+  'ci/cd':               'CI/CD',
+  'cicd':                'CI/CD',
+
+  // AI / ML
+  'machine learning':    'Machine Learning',
+  'ml':                  'Machine Learning',
+  'deep learning':       'Deep Learning',
+  'dl':                  'Deep Learning',
+  'tensorflow':          'TensorFlow',
+  'tensorflow2':         'TensorFlow',
+  'pytorch':             'PyTorch',
+  'scikit-learn':        'Scikit-learn',
+  'sklearn':             'Scikit-learn',
+  'opencv':              'OpenCV',
+  'open cv':             'OpenCV',
+  'nlp':                 'NLP',
+  'computer vision':     'Computer Vision',
+
+  // Other languages & tools
+  'java':                'Java',
+  'c++':                 'C++',
+  'cpp':                 'C++',
+  'c#':                  'C#',
+  'csharp':              'C#',
+  'c sharp':             'C#',
+  'php':                 'PHP',
+  'html':                'HTML',
+  'html5':               'HTML',
+  'css':                 'CSS',
+  'css3':                'CSS',
+  'tailwind':            'Tailwind CSS',
+  'tailwindcss':         'Tailwind CSS',
+  'tailwind css':        'Tailwind CSS',
+  'bootstrap':           'Bootstrap',
+  'materialui':          'Material UI',
+  'material ui':         'Material UI',
+  'mui':                 'Material UI',
+  'graphql':             'GraphQL',
+  'rest api':            'REST API',
+  'restapi':             'REST API',
+  'rest':                'REST API',
+  'git':                 'Git',
+  'github':              'GitHub',
+  'linux':               'Linux',
+  'arduino':             'Arduino',
+  'raspberry pi':        'Raspberry Pi',
+  'iot':                 'IoT',
+  'blockchain':          'Blockchain',
+  'solidity':            'Solidity',
+  'rust':                'Rust',
+  'go':                  'Go',
+  'golang':              'Go',
+  'r':                   'R',
+  'matlab':              'MATLAB',
+  'unity':               'Unity',
+  'unreal':              'Unreal Engine',
+  'unreal engine':       'Unreal Engine',
+};
+
+/**
+ * Normalises a single tech stack name.
+ * 1. Checks canonical alias map (case-insensitive).
+ * 2. Falls back to Title Case (first letter of each word capitalised).
+ */
+const normalizeTech = (name) => {
+  if (!name || typeof name !== 'string') return '';
+  const trimmed = name.trim();
+  if (!trimmed) return '';
+  const key = trimmed.toLowerCase();
+  if (TECH_ALIASES[key]) return TECH_ALIASES[key];
+  // Title Case fallback
+  return trimmed
+    .split(/\s+/)
+    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+};
+
+module.exports = { normalizeTech };

@@ -3,11 +3,12 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   User, Mail, Phone, GraduationCap, Building2, GitBranch,
   Calendar, FolderOpen, Bookmark, ChevronRight, ExternalLink,
-  Edit2, X, Send, CheckCircle, LogOut, Save, Plus, Trash2, BarChart3, KeyRound,
+  Edit2, X, Send, CheckCircle, LogOut, Save, Plus, Trash2, BarChart3, KeyRound, Globe,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';  // used for signed doc URL fetch
 import FacultyDashboard from './FacultyDashboard';
+import AdminDashboard from './AdminDashboard';
 
 // ── Mobile regex (matches backend) ────────────────────────────────────────────
 const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
@@ -118,15 +119,20 @@ const Dashboard = () => {
     ? displayName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
     : '?';
 
-  const isFaculty = profile?.role === 'faculty';
+  const isFaculty     = profile?.role === 'faculty';
+  const isSuperAdmin  = profile?.role === 'superadmin';
 
   const tabs = [
-    { id: 'profile',    label: 'Profile Overview',       icon: User,        color: 'text-cyan-400'   },
-    ...(isFaculty
-      ? [{ id: 'department', label: 'Department Projects', icon: BarChart3, color: 'text-indigo-400' }]
-      : [{ id: 'handovers',  label: 'Handed Over Projects', icon: FolderOpen, color: 'text-blue-400' }]
+    { id: 'profile',   label: 'Profile Overview',        icon: User,        color: 'text-cyan-400'   },
+    ...(!isFaculty && !isSuperAdmin
+      ? [{ id: 'handovers', label: 'Handed Over Projects', icon: FolderOpen, color: 'text-blue-400' }]
+      : []
     ),
-    { id: 'saved',      label: 'Saved Projects',          icon: Bookmark,    color: 'text-purple-400' },
+    { id: 'saved',     label: 'Saved Projects',           icon: Bookmark,    color: 'text-purple-400' },
+    ...(isSuperAdmin
+      ? [{ id: 'admin', label: 'Admin Panel', icon: Globe, color: 'text-red-400' }]
+      : []
+    ),
   ];
 
   // ── Change password handlers ─────────────────────────────────────────────────
@@ -248,10 +254,45 @@ const Dashboard = () => {
     );
   }
 
+  // Faculty viewing Department Projects — render full-width, no sidebar
+  if (isFaculty && activeTab === 'department') {
+    return (
+      <div className="space-y-6 max-w-5xl mx-auto">
+        {/* Compact header strip */}
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div>
+            <p className="text-xs text-indigo-400 font-semibold uppercase tracking-widest mb-0.5">
+              {profile?.college_name || 'Your Institution'}
+            </p>
+            <h2 className="text-2xl font-bold text-white">
+              {profile?.branch ? `${profile.branch} Department` : 'Department Projects'}
+            </h2>
+          </div>
+          <button
+            onClick={() => handleTab('profile')}
+            className="text-sm text-gray-400 hover:text-white transition flex items-center gap-1"
+          >
+            ← Back to Profile
+          </button>
+        </div>
+        <FacultyDashboard profile={profile} />
+      </div>
+    );
+  }
+
+  // Superadmin viewing Admin Panel — full-width
+  if (isSuperAdmin && activeTab === 'admin') {
+    return (
+      <div className="space-y-6 max-w-5xl mx-auto">
+        <AdminDashboard />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8 max-w-5xl mx-auto">
 
-      {/* Faculty Banner */}
+      {/* Faculty Banner — shown on profile/saved tabs */}
       {profile?.role === 'faculty' && (
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-blue-900 to-indigo-900 p-8 border border-blue-700/50">
           <div className="relative z-10">
@@ -402,11 +443,6 @@ const Dashboard = () => {
             </div>
           )}
 
-          {/* ── Department Projects (faculty only) ── */}
-          {activeTab === 'department' && isFaculty && (
-            <FacultyDashboard profile={profile} />
-          )}
-
           {/* ── Handed Over Projects (student only) ── */}
           {activeTab === 'handovers' && !isFaculty && (
             <div className="space-y-6">
@@ -525,7 +561,7 @@ const Dashboard = () => {
           onClick={closeEdit}>
           <div className="glass bg-slate-900/95 w-full max-w-sm rounded-2xl p-8 relative"
             onClick={(e) => e.stopPropagation()}>
-            <button onClick={closeEdit} className="absolute top-4 right-4 text-gray-400 hover:text-white transition">
+            <button type="button" onClick={closeEdit} className="absolute top-4 right-4 text-gray-400 hover:text-white transition">
               <X size={18} />
             </button>
 
@@ -552,11 +588,13 @@ const Dashboard = () => {
                   placeholder={editField === 'mobile' ? 'e.g. +919876543210' : 'new@college.edu'}
                   value={editValue}
                   onChange={(e) => setEditValue(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && !editOtpSent && handleSendEditOtp()}
                   className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition mb-3"
                 />
 
                 {!editOtpSent ? (
                   <button
+                    type="button"
                     onClick={handleSendEditOtp}
                     disabled={editLoading}
                     className="w-full py-3 rounded-lg bg-cyan-500 hover:bg-cyan-600 font-semibold transition disabled:opacity-50 flex items-center justify-center gap-2"
@@ -571,10 +609,12 @@ const Dashboard = () => {
                       placeholder="Enter 6-digit OTP"
                       value={editOtp}
                       onChange={(e) => setEditOtp(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleConfirmEdit()}
                       maxLength={6}
                       className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition mb-3"
                     />
                     <button
+                      type="button"
                       onClick={handleConfirmEdit}
                       disabled={editLoading}
                       className="w-full py-3 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition disabled:opacity-50"
@@ -702,7 +742,7 @@ const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }
         className="glass bg-slate-900/95 w-full max-w-lg rounded-2xl p-8 relative max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <button onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-white transition">
+        <button type="button" onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-white transition">
           <X size={18} />
         </button>
         <h3 className="text-xl font-bold mb-1">Edit Project</h3>
@@ -755,6 +795,7 @@ const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }
               type="url"
               value={project.live_link}
               onChange={(e) => onChange({ ...project, live_link: e.target.value })}
+              onClick={(e) => e.stopPropagation()}
               placeholder="https://github.com/..."
               className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
             />
