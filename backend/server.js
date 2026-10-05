@@ -102,16 +102,19 @@ app.get('/api/ping', async (req, res) => {
 });
 
 // Routes
-const authRoutes    = require('./routes/auth');
-const projectRoutes = require('./routes/projects');
-const userRoutes    = require('./routes/users');
-const adminRoutes   = require('./routes/admin');
+const authRoutes       = require('./routes/auth');
+const projectRoutes    = require('./routes/projects');
+const userRoutes       = require('./routes/users');
+const adminRoutes      = require('./routes/admin');
+const { router: evaluationRoutes, marksRouter } = require('./routes/evaluations');
 
 app.use('/api/auth/check-email', checkEmailLimiter);
 app.use('/api/auth', authLimiter, authRoutes);
 // Extra tight limit specifically on send-otp when used for dept code validation
 app.use('/api/auth/send-otp', codeLimiter);
+app.use('/api/projects', marksRouter);   // marks + claim endpoints on /api/projects/:id/*
 app.use('/api/projects', projectRoutes);
+app.use('/api/evaluations', evaluationRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/admin', adminLimiter, adminRoutes);
 

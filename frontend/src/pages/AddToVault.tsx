@@ -19,6 +19,7 @@ interface FormState {
   title: string; description: string; coreProblem: string;
   whatWorks: string; knownBugs: string; status: string;
   liveLink: string; isGroupProject: boolean; teamEmails: string; techStacks: string;
+  evaluationGroupCode: string;
 }
 
 interface HqFormState {
@@ -55,6 +56,7 @@ const AddToVault = () => {
     title: '', description: '', coreProblem: '', whatWorks: '',
     knownBugs: '', status: 'Handover Ready', liveLink: '',
     isGroupProject: false, teamEmails: '', techStacks: '',
+    evaluationGroupCode: '',
   });
 
   // HQ-only form (superadmin only)
@@ -145,6 +147,9 @@ const AddToVault = () => {
       fd.append('techStacks',     JSON.stringify(techStacksArr));
       fd.append('teamEmails',     JSON.stringify(teamEmailsArr));
       if (docFile) fd.append('docFile', docFile);
+      if (form.evaluationGroupCode.trim()) {
+        fd.append('evaluationGroupCode', form.evaluationGroupCode.trim());
+      }
 
       // HQ-only fields
       if (isSuperAdmin && hq.isHqPost) {
@@ -445,10 +450,33 @@ const AddToVault = () => {
           </div>
         )}
 
+        {/* Faculty Evaluation Code — students only, not shown on HQ posts */}
+        {!hq.isHqPost && user.role !== 'superadmin' && (
+          <div className="space-y-4">
+            <h3 className="text-xl font-semibold border-b border-slate-700 pb-2">
+              4. Faculty Evaluation <span className="ml-2 text-sm font-normal text-gray-500">(optional)</span>
+            </h3>
+            <div>
+              <label className="block text-sm text-gray-300 mb-1">Faculty Group Code</label>
+              <input
+                type="text"
+                placeholder="e.g. IT29A"
+                maxLength={20}
+                className={inputClass}
+                value={form.evaluationGroupCode}
+                onChange={setField('evaluationGroupCode')}
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                Ask your evaluating faculty for this code. Leave blank if you don't have one — you can still submit.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Documentation — section number adapts based on whether Handover Details is shown */}
         <div className="space-y-4">
           <h3 className="text-xl font-semibold border-b border-slate-700 pb-2">
-            {hq.isHqPost ? '3.' : '4.'} Supporting Document <span className="ml-2 text-sm font-normal text-gray-500">(optional)</span>
+            {hq.isHqPost ? '3.' : '5.'} Supporting Document <span className="ml-2 text-sm font-normal text-gray-500">(optional)</span>
           </h3>
           <div>
             <label className="block text-sm text-gray-300 mb-2">

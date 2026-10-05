@@ -178,13 +178,18 @@ router.get('/department', requireAuth, async (req, res) => {
     let queryText = `
       SELECT p.id, p.title, p.description, p.core_problem, p.what_works, p.known_bugs,
              p.status, p.is_group_project, p.live_link, p.doc_url, p.created_at,
+             p.evaluation_group_id,
              u.full_name as author_name, u.email as author_email,
              u.branch as author_branch, u.grad_year as author_grad_year,
              u.college_name,
-             array_agg(DISTINCT ts.name) as tech_stacks
+             array_agg(DISTINCT ts.name) as tech_stacks,
+             pm.marks        as faculty_marks,
+             pm.max_marks    as faculty_max_marks,
+             pm.remarks      as faculty_remarks
       FROM projects p
       JOIN users u ON p.lead_author_id = u.id
       LEFT JOIN tech_stacks ts ON p.id = ts.project_id
+      LEFT JOIN project_marks pm ON pm.project_id = p.id AND pm.faculty_id = ${req.user.userId}
       WHERE 1=1
     `;
     const params = [];
@@ -224,7 +229,7 @@ router.get('/department', requireAuth, async (req, res) => {
       if (!isNaN(yr)) { queryText += ` AND u.grad_year = $${idx++}`; params.push(yr); }
     }
 
-    queryText += ` GROUP BY p.id, u.full_name, u.email, u.branch, u.grad_year, u.college_name ORDER BY p.created_at DESC`;
+    queryText += ` GROUP BY p.id, u.full_name, u.email, u.branch, u.grad_year, u.college_name, pm.marks, pm.max_marks, pm.remarks ORDER BY p.created_at DESC`;
 
     const { rows } = await db.query(queryText, params);
 
@@ -429,8 +434,9 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
     // HQ-post-only fields (only accepted when sender is superadmin)
     isHqPost, hqVisibility, isProblemStmt,
     skillsRequired, rolesNeeded, stipendAmount, duration,
-    hqAudience,  // 'both' | 'students' | 'faculty'
-    hqColleges,  // JSON array of college names for 'selected' visibility
+    hqAudience,    // 'both' | 'students' | 'faculty'
+    hqColleges,    // JSON array of college names for 'selected' visibility
+    evaluationGroupCode, // optional — student's faculty group code
   } = req.body;
 
   // Input length limits
@@ -459,6 +465,19 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
   const problemStmt = hqPost && (isProblemStmt === 'true' || isProblemStmt === true);
   const audience   = hqPost && ['both', 'students', 'faculty'].includes(hqAudience) ? hqAudience : 'both';
   const leadAuthorId = req.user.userId;
+
+  // Resolve optional evaluation group code → group id
+  let resolvedGroupId = null;
+  if (evaluationGroupCode && evaluationGroupCode.trim()) {
+    const codeUpper = evaluationGroupCode.trim().toUpperCase();
+    const { rows: groupRows } = await db.query(
+      'SELECT id FROM evaluation_groups WHERE code = $1',
+      [codeUpper]
+    );
+    if (groupRows.length) resolvedGroupId = groupRows[0].id;
+    // If code not found — silently ignore, project submits without group assignment
+  }
+
   const client = await db.pool.connect();
 
   try {
@@ -469,14 +488,16 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
       (title, description, core_problem, what_works, known_bugs, status, live_link,
        is_group_project, lead_author_id,
        is_hq_post, hq_visibility, is_problem_stmt, hq_audience,
-       skills_required, roles_needed, stipend_amount, duration)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id
+       skills_required, roles_needed, stipend_amount, duration,
+       evaluation_group_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id
     `;
     const projectValues = [
       title, description, coreProblem, whatWorks, knownBugs,
       status, liveLink || null, isGroup, leadAuthorId,
       hqPost, visibility, problemStmt, audience,
       skillsRequired || null, rolesNeeded || null, stipendAmount || null, duration || null,
+      resolvedGroupId,
     ];
     const { rows: projectRows } = await client.query(insertProjectQuery, projectValues);
     const projectId = projectRows[0].id;
