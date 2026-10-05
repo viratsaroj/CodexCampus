@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ExternalLink, User, Building2, GitBranch,
   Calendar, Bookmark, BookmarkCheck, Zap, Bug, CheckCircle2, Mail,
-  Users, X, AlertOctagon, ChevronDown,
+  Users, X, AlertOctagon, ChevronDown, Pencil, Star,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
@@ -312,6 +312,17 @@ const ProjectDetail = () => {
   const [showContribute, setShowContribute] = useState(false);
   const [showReport, setShowReport] = useState(false);
 
+  // ── Faculty mark state ────────────────────────────────────────────────────
+  const isFaculty = getUser().role === 'faculty';
+  const [existingMark, setExistingMark] = useState<{ marks: number; max_marks: number; remarks: string | null } | null>(null);
+  const [showMarkForm, setShowMarkForm]   = useState(false);
+  const [markInput, setMarkInput]         = useState('');
+  const [maxMarkInput, setMaxMarkInput]   = useState('100');
+  const [remarkInput, setRemarkInput]     = useState('');
+  const [savingMark, setSavingMark]       = useState(false);
+  const [markError, setMarkError]         = useState('');
+  const [markSaved, setMarkSaved]         = useState(false);
+
   useEffect(() => {
     const fetchProject = async () => {
       setLoading(true);
@@ -328,6 +339,48 @@ const ProjectDetail = () => {
     };
     fetchProject();
   }, [id]);
+
+  // Fetch existing mark for this project (faculty only)
+  useEffect(() => {
+    if (!isFaculty || !id) return;
+    api.get<{ mark?: { marks: number; max_marks: number; remarks: string | null } | null }>(
+      `/api/projects/${id}/marks`
+    ).then(data => {
+      if (data.mark) {
+        setExistingMark(data.mark);
+        setMarkInput(String(data.mark.marks));
+        setMaxMarkInput(String(data.mark.max_marks));
+        setRemarkInput(data.mark.remarks ?? '');
+      }
+    }).catch(() => { /* marks panel stays hidden on error */ });
+  }, [id, isFaculty]);
+
+  const openMarkForm = () => { setShowMarkForm(true); setMarkError(''); setMarkSaved(false); };
+  const closeMarkForm = () => { setShowMarkForm(false); setMarkError(''); };
+
+  const saveMark = async () => {
+    const marks    = parseFloat(markInput);
+    const maxMarks = parseFloat(maxMarkInput);
+    if (isNaN(marks) || marks < 0)          { setMarkError('Enter a valid mark'); return; }
+    if (isNaN(maxMarks) || maxMarks <= 0)   { setMarkError('Enter a valid max marks'); return; }
+    if (marks > maxMarks)                   { setMarkError('Marks cannot exceed max marks'); return; }
+    setSavingMark(true);
+    setMarkError('');
+    try {
+      const result = await api.post<{ error?: string }>(
+        `/api/projects/${id}/marks`,
+        { marks, max_marks: maxMarks, remarks: remarkInput }
+      );
+      if (result.error) throw new Error(result.error);
+      setExistingMark({ marks, max_marks: maxMarks, remarks: remarkInput });
+      setMarkSaved(true);
+      setShowMarkForm(false);
+    } catch (err) {
+      setMarkError(err instanceof Error ? err.message : 'Failed to save marks');
+    } finally {
+      setSavingMark(false);
+    }
+  };
 
   const toggleSave = async () => {
     setSaveLoading(true);
@@ -537,7 +590,7 @@ const ProjectDetail = () => {
         )}
 
         {/* Contact student — visible only to faculty */}
-        {p.author_email && getUser().role === 'faculty' && (
+        {p.author_email && isFaculty && (
           <div className="mt-5 flex items-center gap-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl px-4 py-3">
             <Mail size={15} className="text-indigo-400 shrink-0" />
             <div className="min-w-0">
@@ -549,6 +602,98 @@ const ProjectDetail = () => {
                 {p.author_email}
               </a>
             </div>
+          </div>
+        )}
+
+        {/* ── Faculty Mark Panel ── */}
+        {isFaculty && (
+          <div className="mt-5 border-t border-slate-700/50 pt-5">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Star size={14} className="text-indigo-400" />
+                <span className="text-sm font-semibold text-gray-200">Evaluation</span>
+                {existingMark && !showMarkForm && (
+                  <span className="font-mono text-sm font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-lg">
+                    {existingMark.marks}/{existingMark.max_marks}
+                  </span>
+                )}
+                {markSaved && !showMarkForm && (
+                  <span className="text-xs text-emerald-400 flex items-center gap-1">
+                    <CheckCircle2 size={12} /> Saved
+                  </span>
+                )}
+              </div>
+              {!showMarkForm && (
+                <button
+                  onClick={openMarkForm}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition border ${
+                    existingMark
+                      ? 'bg-slate-700/60 hover:bg-slate-700 text-gray-300 border-slate-600'
+                      : 'bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border-indigo-500/20'
+                  }`}
+                >
+                  <Pencil size={11} />
+                  {existingMark ? 'Edit Mark' : 'Add Mark'}
+                </button>
+              )}
+            </div>
+
+            {/* Existing remark display */}
+            {existingMark?.remarks && !showMarkForm && (
+              <p className="text-xs text-gray-400 italic mb-3">"{existingMark.remarks}"</p>
+            )}
+
+            {/* Inline mark editor */}
+            {showMarkForm && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-3 items-end">
+                  <div>
+                    <label className="text-xs text-gray-500 mb-1 block">Marks</label>
+                    <input
+                      type="number" min={0} step={0.5}
+                      value={markInput} onChange={e => setMarkInput(e.target.value)}
+                      placeholder="85"
+                      className="w-24 bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-500 mb-1 block">Out of</label>
+                    <input
+                      type="number" min={1}
+                      value={maxMarkInput} onChange={e => setMaxMarkInput(e.target.value)}
+                      className="w-20 bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-[160px]">
+                    <label className="text-xs text-gray-500 mb-1 block">Remarks (optional)</label>
+                    <input
+                      type="text"
+                      value={remarkInput} onChange={e => setRemarkInput(e.target.value)}
+                      placeholder="e.g. Good frontend work"
+                      maxLength={500}
+                      className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                </div>
+                {markError && (
+                  <p className="text-xs text-red-400">{markError}</p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    onClick={saveMark} disabled={savingMark}
+                    className="px-4 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-medium transition disabled:opacity-50"
+                  >
+                    {savingMark ? 'Saving…' : 'Save'}
+                  </button>
+                  <button
+                    onClick={closeMarkForm}
+                    className="px-4 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-300 text-xs transition"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
