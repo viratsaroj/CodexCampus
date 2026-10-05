@@ -165,16 +165,22 @@ const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4 py-6" onClick={onClose}>
       <div
-        className="glass bg-slate-900/95 w-full max-w-lg rounded-2xl p-8 relative max-h-[90vh] overflow-y-auto"
+        className="glass bg-slate-900/95 w-full max-w-lg rounded-2xl relative max-h-[90vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <button type="button" onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-white transition">
-          <X size={18} />
-        </button>
-        <h3 className="text-xl font-bold mb-1">Edit Project</h3>
-        <p className="text-gray-400 text-xs mb-5">Update your project details. Only you (the lead author) can edit this.</p>
+        {/* Sticky header so X button is always visible */}
+        <div className="flex items-start justify-between px-8 pt-8 pb-4 shrink-0">
+          <div>
+            <h3 className="text-xl font-bold mb-1">Edit Project</h3>
+            <p className="text-gray-400 text-xs">Update your project details. Only you (the lead author) can edit this.</p>
+          </div>
+          <button type="button" onClick={onClose} className="text-gray-400 hover:text-white transition ml-4 shrink-0 mt-0.5">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="overflow-y-auto px-8 pb-8">
 
         {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded mb-4">{error}</p>}
 
@@ -270,6 +276,7 @@ const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }
           <Save size={15} />
           {loading ? 'Saving...' : 'Save Changes'}
         </button>
+        </div>
       </div>
     </div>
   );

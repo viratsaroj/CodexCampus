@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ExternalLink, User, Building2, GitBranch,
   Calendar, Bookmark, BookmarkCheck, Zap, Bug, CheckCircle2, Mail,
-  Users, X, AlertOctagon, ChevronDown, Pencil, Star,
+  Users, X, AlertOctagon, ChevronDown, Pencil, Star, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
@@ -64,8 +64,8 @@ const Section = ({ icon: Icon, color, title, children }: SectionProps) => (
 );
 
 // ── Contribution Request Modal ─────────────────────────────────────────────
-interface ContributeModalProps { projectId: number; projectTitle: string; onClose: () => void; }
-const ContributeModal = ({ projectId, projectTitle, onClose }: ContributeModalProps) => {
+interface ContributeModalProps { projectId: number; projectTitle: string; mode: 'contribute' | 'maintain'; onClose: () => void; }
+const ContributeModal = ({ projectId, projectTitle, mode, onClose }: ContributeModalProps) => {
   const currentUser = getUser();
   const [form, setForm] = useState({
     fullName: '', personalEmail: '', collegeEmail: '',
@@ -108,12 +108,14 @@ const ContributeModal = ({ projectId, projectTitle, onClose }: ContributeModalPr
   const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4"
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4 py-6"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="glass rounded-2xl p-6 w-full max-w-lg border border-slate-700 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-base font-semibold text-white">Request to Contribute</h3>
+            <h3 className="text-base font-semibold text-white">
+              {mode === 'maintain' ? 'Apply to Maintain Project' : 'Request to Contribute'}
+            </h3>
             <p className="text-xs text-gray-500 mt-0.5 truncate max-w-[260px]">{projectTitle}</p>
           </div>
           <button onClick={onClose} className="text-gray-500 hover:text-white transition"><X size={18} /></button>
@@ -122,7 +124,9 @@ const ContributeModal = ({ projectId, projectTitle, onClose }: ContributeModalPr
         {success ? (
           <div className="text-center py-6 space-y-3">
             <CheckCircle2 size={40} className="text-emerald-400 mx-auto" />
-            <p className="text-white font-medium">Request Submitted!</p>
+            <p className="text-white font-medium">
+              {mode === 'maintain' ? 'Application Submitted!' : 'Request Submitted!'}
+            </p>
             <p className="text-sm text-gray-400">We'll review your application and get back to you soon.</p>
             <button onClick={onClose} className="mt-2 px-6 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm transition">Close</button>
           </div>
@@ -158,13 +162,26 @@ const ContributeModal = ({ projectId, projectTitle, onClose }: ContributeModalPr
                 <input type="text" placeholder="Your college name" className={inputClass} value={form.collegeName} onChange={set('collegeName')} />
               </div>
               <div className="col-span-2">
-                <label className="block text-xs text-gray-400 mb-1">Why do you want to contribute? <span className="text-gray-600">(optional)</span></label>
-                <textarea rows={3} placeholder="Tell us about your relevant experience or motivation…" className={inputClass} value={form.message} onChange={set('message')} />
+                <label className="block text-xs text-gray-400 mb-1">
+                  {mode === 'maintain'
+                    ? 'Why do you want to maintain this project?'
+                    : 'Why do you want to contribute?'}{' '}
+                  <span className="text-gray-600">(optional)</span>
+                </label>
+                <textarea rows={3}
+                  placeholder={mode === 'maintain'
+                    ? 'Describe your technical skills and availability…'
+                    : 'Tell us about your relevant experience or motivation…'}
+                  className={inputClass} value={form.message} onChange={set('message')} />
               </div>
             </div>
             <button type="submit" disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold text-sm hover:opacity-90 transition disabled:opacity-50 mt-1">
-              {loading ? 'Submitting…' : 'Submit Contribution Request'}
+              className={`w-full py-2.5 rounded-xl text-white font-semibold text-sm hover:opacity-90 transition disabled:opacity-50 mt-1 bg-gradient-to-r ${
+                mode === 'maintain'
+                  ? 'from-yellow-500 to-orange-500'
+                  : 'from-cyan-500 to-blue-500'
+              }`}>
+              {loading ? 'Submitting…' : mode === 'maintain' ? 'Submit Maintainer Application' : 'Submit Contribution Request'}
             </button>
           </form>
         )}
@@ -213,9 +230,9 @@ const ReportModal = ({ projectId, onClose }: ReportModalProps) => {
   const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4"
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4 py-6"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="glass rounded-2xl p-6 w-full max-w-md border border-slate-700">
+      <div className="glass rounded-2xl p-6 w-full max-w-md border border-slate-700 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <AlertOctagon size={16} className="text-red-400" />
@@ -451,25 +468,25 @@ const ProjectDetail = () => {
         )}
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="flex-1 min-w-0">
-            <h1 className="text-2xl md:text-3xl font-bold leading-tight">{p.title}</h1>
-            <div className="flex flex-wrap gap-3 mt-3 text-sm text-gray-400">
-              <span className="flex items-center gap-1.5">
-                <User size={13} className="text-cyan-400" />
-                {p.author_name}
-              </span>
-              {p.college_name && (
+              <h1 className="text-2xl md:text-3xl font-bold leading-tight">{p.title}</h1>
+              <div className="flex flex-wrap gap-3 mt-3 text-sm text-gray-400">
                 <span className="flex items-center gap-1.5">
-                  <Building2 size={13} className="text-blue-400" />
-                  {p.college_name}
+                  <User size={13} className="text-cyan-400" />
+                  {p.is_hq_post ? 'CodexCampusHQ' : p.author_name}
                 </span>
-              )}
-              {p.author_branch && (
+                {!p.is_hq_post && p.college_name && (
+                  <span className="flex items-center gap-1.5">
+                    <Building2 size={13} className="text-blue-400" />
+                    {p.college_name}
+                  </span>
+                )}
+              {!p.is_hq_post && p.author_branch && (
                 <span className="flex items-center gap-1.5">
                   <GitBranch size={13} className="text-purple-400" />
                   {p.author_branch}
                 </span>
               )}
-              {p.author_grad_year && (
+              {!p.is_hq_post && p.author_grad_year && (
                 <span className="flex items-center gap-1.5">
                   <Calendar size={13} className="text-emerald-400" />
                   Class of {p.author_grad_year}
@@ -579,12 +596,22 @@ const ProjectDetail = () => {
           </div>
         )}
 
-        {/* Contribute CTA — only on HQ problem statement posts */}
+        {/* Contribute CTA — HQ problem statement posts */}
         {p.is_hq_post && p.is_problem_stmt && (
           <div className="mt-5">
             <button type="button" onClick={() => setShowContribute(true)}
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
               <Users size={15} /> Request to Contribute
+            </button>
+          </div>
+        )}
+
+        {/* Maintainer CTA — HQ "Need Maintainers" posts (not a problem statement) */}
+        {p.is_hq_post && p.status === 'Need Maintainers' && !p.is_problem_stmt && (
+          <div className="mt-5">
+            <button type="button" onClick={() => setShowContribute(true)}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-yellow-500/20">
+              <Wrench size={15} /> Apply to Maintain This Project
             </button>
           </div>
         )}
@@ -719,11 +746,12 @@ const ProjectDetail = () => {
         </div>
       )}
 
-      {/* Contribution modal */}
+      {/* Contribution / Maintainer modal */}
       {showContribute && project && (
         <ContributeModal
           projectId={project.id}
           projectTitle={project.title}
+          mode={project.is_problem_stmt ? 'contribute' : 'maintain'}
           onClose={() => setShowContribute(false)}
         />
       )}

@@ -49,9 +49,13 @@ const Navbar = () => {
     setShowLogin(true);
   };
 
-  const initials = user?.fullName
-    ? user.fullName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
-    : '?';
+  const isSuperAdmin = user?.role === 'superadmin';
+  const displayName = isSuperAdmin ? 'Admin' : (user?.fullName ?? '');
+  const initials = isSuperAdmin
+    ? 'SA'
+    : user?.fullName
+      ? user.fullName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
+      : '?';
 
   return (
     <>
@@ -84,7 +88,7 @@ const Navbar = () => {
                   <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-cyan-400 to-blue-500 flex items-center justify-center text-xs font-bold text-white">
                     {initials}
                   </div>
-                  <span className="text-sm font-medium max-w-[100px] truncate">{user?.fullName?.split(' ')[0] ?? 'Me'}</span>
+                  <span className="text-sm font-medium max-w-[100px] truncate">{isSuperAdmin ? 'Admin' : (displayName.split(' ')[0] || 'Me')}</span>
                 </Link>
 
               </>
@@ -130,8 +134,8 @@ const Navbar = () => {
                     {initials}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">{user?.fullName}</p>
-                    <p className="text-xs text-gray-400 truncate">{user?.email}</p>
+                    <p className="text-sm font-semibold truncate">{isSuperAdmin ? 'Admin' : user?.fullName}</p>
+                    {!isSuperAdmin && <p className="text-xs text-gray-400 truncate">{user?.email}</p>}
                   </div>
                 </Link>
 

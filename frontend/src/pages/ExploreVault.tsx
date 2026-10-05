@@ -465,8 +465,9 @@ const ExploreVault = () => {
                     </button>
                   </div>
                   <p className="text-xs text-gray-400 mb-3">
-                    by {p.author_name} {p.college_name ? `· ${p.college_name}` : ''}
-                    {p.author_branch ? ` · ${p.author_branch}` : ''}
+                    by {p.is_hq_post ? 'CodexCampusHQ' : p.author_name}
+                    {!p.is_hq_post && p.college_name ? ` · ${p.college_name}` : ''}
+                    {!p.is_hq_post && p.author_branch ? ` · ${p.author_branch}` : ''}
                   </p>
                   <p className="text-gray-300 text-sm line-clamp-3 flex-1">{p.description}</p>
                   {/* HQ Problem Statement details */}

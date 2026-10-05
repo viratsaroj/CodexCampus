@@ -776,12 +776,15 @@ router.post('/:id/contribute', requireAuth, async (req, res) => {
 
   try {
     const { rows: projRows } = await db.query(
-      'SELECT id, title, is_hq_post, is_problem_stmt FROM projects WHERE id = $1',
+      'SELECT id, title, is_hq_post, is_problem_stmt, status FROM projects WHERE id = $1',
       [projectId]
     );
     if (projRows.length === 0) return res.status(404).json({ error: 'Project not found' });
     const proj = projRows[0];
-    if (!proj.is_hq_post || !proj.is_problem_stmt) {
+    // Allow: HQ problem-statement posts OR HQ "Need Maintainers" posts
+    const acceptingContributions =
+      proj.is_hq_post && (proj.is_problem_stmt || proj.status === 'Need Maintainers');
+    if (!acceptingContributions) {
       return res.status(400).json({ error: 'This project is not accepting contribution requests.' });
     }
 
