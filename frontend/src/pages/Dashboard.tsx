@@ -79,11 +79,9 @@ const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 interface ProjectCardProps {
   project: Project;
   onEdit?: () => void;
-  onDelete?: () => void;
-  deleteLoading?: boolean;
 }
 
-const ProjectCard = ({ project: p, onEdit, onDelete, deleteLoading }: ProjectCardProps) => {
+const ProjectCard = ({ project: p, onEdit }: ProjectCardProps) => {
   const nav = useNavigate();
   return (
     <div
@@ -103,16 +101,6 @@ const ProjectCard = ({ project: p, onEdit, onDelete, deleteLoading }: ProjectCar
               className="text-gray-500 hover:text-cyan-400 transition p-1 rounded-lg hover:bg-slate-700/50"
             >
               <Edit2 size={13} />
-            </button>
-          )}
-          {onDelete && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onDelete(); }}
-              title="Delete project"
-              disabled={deleteLoading}
-              className="text-gray-500 hover:text-red-400 transition p-1 rounded-lg hover:bg-red-500/10 disabled:opacity-40"
-            >
-              <Trash2 size={13} />
             </button>
           )}
         </div>
@@ -351,7 +339,6 @@ const Dashboard = () => {
   const [projEditLoading, setProjEditLoading] = useState(false);
   const [projEditError, setProjEditError] = useState('');
 
-  const [deletingProjectId, setDeletingProjectId] = useState<number | null>(null);
 
   const [editField, setEditField] = useState<'mobile' | 'email' | null>(null);
 
@@ -780,20 +767,6 @@ const Dashboard = () => {
                           tech_stacks: (p.tech_stacks ?? []).filter(Boolean),
                         });
                       } : undefined}
-                      onDelete={p.lead_author_id === profile?.id ? async () => {
-                        if (!window.confirm('Delete this project permanently? This cannot be undone.')) return;
-                        setDeletingProjectId(p.id);
-                        try {
-                          const data = await api.delete<{ error?: string }>(`/api/projects/${p.id}`);
-                          if (data.error) throw new Error(data.error);
-                          setHandovers(prev => prev.filter(x => x.id !== p.id));
-                        } catch (err) {
-                          alert(err instanceof Error ? err.message : 'Delete failed');
-                        } finally {
-                          setDeletingProjectId(null);
-                        }
-                      } : undefined}
-                      deleteLoading={deletingProjectId === p.id}
                     />
                   ))}
                 </div>

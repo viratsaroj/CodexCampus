@@ -677,19 +677,20 @@ router.put('/:id', requireAuth, async (req, res) => {
 //    the Supabase Storage document if one was attached.
 // ─────────────────────────────────────────────────────────────────────────────
 router.delete('/:id', requireAuth, async (req, res) => {
+  if (req.user.role !== 'superadmin') {
+    return res.status(403).json({ error: 'Only superadmin can delete projects' });
+  }
+
   const projectId = parseInt(req.params.id, 10);
   if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid project id' });
 
   const client = await db.pool.connect();
   try {
     const { rows: ownerRows } = await client.query(
-      'SELECT lead_author_id, doc_url FROM projects WHERE id = $1',
+      'SELECT doc_url FROM projects WHERE id = $1',
       [projectId]
     );
     if (ownerRows.length === 0) return res.status(404).json({ error: 'Project not found' });
-    if (ownerRows[0].lead_author_id !== req.user.userId) {
-      return res.status(403).json({ error: 'Only the lead author can delete this project' });
-    }
 
     const docUrl = ownerRows[0].doc_url;
 

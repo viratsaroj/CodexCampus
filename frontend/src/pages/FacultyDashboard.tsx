@@ -11,7 +11,9 @@ import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
 
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
-const GRAD_YEARS = [2025, 2026, 2027, 2028, 2029, 2030, 2031];
+// Dynamic: current year through current year + 4 — no stale past or far-future years
+const THIS_YEAR = new Date().getFullYear();
+const GRAD_YEARS = Array.from({ length: 5 }, (_, i) => THIS_YEAR + i);
 
 interface StatusColor {
   bar: string;
@@ -110,7 +112,9 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const [activeGroupId, setActiveGroupId] = useState<number | null>(null);
   const [showGroupSetup, setShowGroupSetup] = useState(false);
   const [showGroupsPanel, setShowGroupsPanel] = useState(false);
-  const [copiedCode, setCopiedCode]       = useState(false);
+  const [copiedCode, setCopiedCode]       = useState('');
+  const [deletingGroupId, setDeletingGroupId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   // Group creation form
   const [newGroupName, setNewGroupName]   = useState('');
@@ -191,6 +195,8 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
 
   const clearFilters = () => { setFilterStatus(''); setFilterYear(''); setFilterTech(''); };
 
+  const activeGroup = groups.find(g => g.id === activeGroupId) ?? null;
+
   // ── Derived project lists ─────────────────────────────────────────────────
   const myGroupProjects = activeGroupId
     ? projects.filter(p => p.evaluation_group_id === activeGroupId)
@@ -198,10 +204,16 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
 
   const unassignedProjects = projects.filter(p => p.evaluation_group_id == null);
 
+  // In unassigned view, scope to the active group's batch so the faculty
+  // only sees projects they can actually claim into that group.
+  const unassignedForActiveGroup = activeGroup
+    ? unassignedProjects.filter(p => p.author_grad_year === activeGroup.grad_year)
+    : unassignedProjects;
+
   const projectsToShow: DeptProject[] = viewMode === 'myGroup'
     ? myGroupProjects
     : viewMode === 'unassigned'
-      ? unassignedProjects
+      ? unassignedForActiveGroup
       : projects;
 
   // ── All unique techs for filter dropdown ──────────────────────────────────
@@ -213,6 +225,11 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     });
     return [...seen.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
   })();
+
+  // ── Grad years present in actual projects (for filter dropdown) ───────────
+  const projectGradYears = [...new Set(
+    projects.map(p => p.author_grad_year).filter((y): y is number => y != null)
+  )].sort((a, b) => a - b);
 
   // ── Create group ──────────────────────────────────────────────────────────
   const handleCreateGroup = async () => {
@@ -242,9 +259,28 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   // ── Copy code to clipboard ────────────────────────────────────────────────
   const copyCode = (code: string) => {
     navigator.clipboard.writeText(code).then(() => {
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
+      setCopiedCode(code);
+      setTimeout(() => setCopiedCode(''), 2000);
     });
+  };
+
+  // ── Delete evaluation group ───────────────────────────────────────────────
+  const deleteGroup = async (groupId: number) => {
+    setDeletingGroupId(groupId);
+    try {
+      const result = await api.delete<{ error?: string }>(`/api/evaluations/groups/${groupId}`);
+      if (result.error) throw new Error(result.error);
+      const remaining = groups.filter(g => g.id !== groupId);
+      setGroups(remaining);
+      if (activeGroupId === groupId) {
+        setActiveGroupId(remaining.length > 0 ? remaining[0].id : null);
+      }
+      setConfirmDeleteId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete group');
+    } finally {
+      setDeletingGroupId(null);
+    }
   };
 
   // ── Claim unassigned project ──────────────────────────────────────────────
@@ -302,13 +338,11 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     }
   };
 
-  const activeGroup = groups.find(g => g.id === activeGroupId) ?? null;
-
   // ── View label for dropdown ───────────────────────────────────────────────
   const viewLabel = viewMode === 'myGroup'
     ? activeGroup ? `${activeGroup.name} · ${activeGroup.code}` : 'My Group'
     : viewMode === 'unassigned'
-      ? `Unassigned (${unassignedProjects.length})`
+      ? `Unassigned · Batch ${activeGroup?.grad_year ?? ''} (${unassignedForActiveGroup.length})`
       : `Full Department (${projects.length})`;
 
   return (
@@ -430,37 +464,69 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
               {groups.map(g => (
                 <div
                   key={g.id}
-                  onClick={() => { setActiveGroupId(g.id); setViewMode('myGroup'); setShowGroupsPanel(false); }}
-                  className={`flex flex-wrap items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition ${
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-lg transition ${
                     activeGroupId === g.id
                       ? 'bg-indigo-500/10 border border-indigo-500/30'
                       : 'hover:bg-slate-800/60 border border-transparent'
                   }`}
                 >
-                  {/* Active dot */}
-                  <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeGroupId === g.id ? 'bg-indigo-400' : 'bg-slate-600'}`} />
-
-                  {/* Name + stats */}
-                  <div className="flex-1 min-w-0">
-                    <span className="text-sm font-medium text-white truncate block">{g.name}</span>
-                    <span className="text-xs text-gray-500">
-                      Batch {g.grad_year} · {g.project_count} project{g.project_count !== 1 ? 's' : ''} · {g.marked_count} marked
-                    </span>
+                  {/* Selectable area — dot + name + stats. Clicking here selects group and closes panel */}
+                  <div
+                    className="flex flex-1 items-center gap-3 min-w-0 cursor-pointer"
+                    onClick={() => { setActiveGroupId(g.id); setViewMode('myGroup'); setShowGroupsPanel(false); }}
+                  >
+                    <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeGroupId === g.id ? 'bg-indigo-400' : 'bg-slate-600'}`} />
+                    <div className="min-w-0">
+                      <span className="text-sm font-medium text-white truncate block">{g.name}</span>
+                      <span className="text-xs text-gray-500">
+                        Batch {g.grad_year} · {g.project_count} project{g.project_count !== 1 ? 's' : ''} · {g.marked_count} marked
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Code + copy button */}
-                  <div className="flex items-center gap-2 shrink-0">
+                  {/* Code + copy + delete — NOT inside selectable area, panel stays open */}
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <span className="text-xs text-gray-500 hidden sm:inline">Code:</span>
                     <span className="font-mono font-bold text-indigo-300 bg-indigo-500/10 px-3 py-1 rounded-lg text-sm tracking-widest">
                       {g.code}
                     </span>
                     <button
-                      onClick={e => { e.stopPropagation(); copyCode(g.code); }}
+                      onClick={() => copyCode(g.code)}
                       className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-slate-700 transition"
                       title={`Copy ${g.code}`}
                     >
-                      {copiedCode ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                      {copiedCode === g.code
+                        ? <Check size={13} className="text-emerald-400" />
+                        : <Copy size={13} />}
                     </button>
+
+                    {/* Delete with inline confirm */}
+                    {confirmDeleteId === g.id ? (
+                      <div className="flex items-center gap-1.5 ml-1">
+                        <span className="text-xs text-red-400">Delete?</span>
+                        <button
+                          onClick={() => deleteGroup(g.id)}
+                          disabled={deletingGroupId === g.id}
+                          className="text-xs px-2 py-0.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/30 transition disabled:opacity-50"
+                        >
+                          {deletingGroupId === g.id ? '…' : 'Yes'}
+                        </button>
+                        <button
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="text-xs px-2 py-0.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-400 transition"
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmDeleteId(g.id)}
+                        className="p-1.5 rounded-lg text-gray-600 hover:text-red-400 hover:bg-red-500/10 transition"
+                        title="Delete group"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -567,8 +633,8 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
                 onClick={() => { setViewMode('unassigned'); setShowViewMenu(false); }}
                 className={`w-full text-left px-4 py-2.5 text-sm flex justify-between items-center hover:bg-slate-800 transition ${viewMode === 'unassigned' ? 'text-yellow-300' : 'text-gray-300'}`}
               >
-                <span>Unassigned</span>
-                <span className="text-xs text-gray-500 ml-2">{unassignedProjects.length} projects</span>
+                <span>Unassigned{activeGroup ? ` · Batch ${activeGroup.grad_year}` : ''}</span>
+                <span className="text-xs text-gray-500 ml-2">{unassignedForActiveGroup.length} projects</span>
               </button>
               <button
                 onClick={() => { setViewMode('full'); setShowViewMenu(false); }}
@@ -652,7 +718,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
               className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="">All Years</option>
-              {GRAD_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+              {projectGradYears.map(y => <option key={y} value={y}>{y}</option>)}
             </select>
           </div>
           <div className="flex-1 min-w-[150px]">
@@ -702,7 +768,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
       )}
 
       {/* ── Unassigned notice banner ──────────────────────────────────────── */}
-      {viewMode === 'myGroup' && unassignedProjects.length > 0 && !loading && activeGroup && (
+      {viewMode === 'myGroup' && unassignedForActiveGroup.length > 0 && !loading && activeGroup && (
         <div
           className="glass rounded-xl px-4 py-3 flex items-center justify-between gap-3 border border-yellow-500/20 cursor-pointer hover:border-yellow-500/40 transition"
           onClick={() => setViewMode('unassigned')}
@@ -710,11 +776,22 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
           <div className="flex items-center gap-2">
             <AlertCircle size={14} className="text-yellow-400 shrink-0" />
             <p className="text-xs text-yellow-300">
-              <span className="font-semibold">{unassignedProjects.length} project{unassignedProjects.length !== 1 ? 's' : ''}</span>
-              {' '}from your department have no evaluation group — click to review &amp; claim
+              <span className="font-semibold">{unassignedForActiveGroup.length} project{unassignedForActiveGroup.length !== 1 ? 's' : ''}</span>
+              {' '}from Batch {activeGroup.grad_year} have no evaluation group — click to review &amp; claim
             </p>
           </div>
           <ChevronDown size={13} className="text-gray-500 shrink-0" />
+        </div>
+      )}
+
+      {/* ── Unassigned batch-scope info banner ───────────────────────────── */}
+      {viewMode === 'unassigned' && !loading && activeGroup && (
+        <div className="glass rounded-xl px-4 py-3 flex items-center gap-2 border border-indigo-500/20">
+          <AlertCircle size={13} className="text-indigo-400 shrink-0" />
+          <p className="text-xs text-indigo-300">
+            Showing unassigned projects for <span className="font-semibold">Batch {activeGroup.grad_year}</span> only —
+            matching your active group. Switch your active group to claim projects from a different batch.
+          </p>
         </div>
       )}
 

@@ -315,4 +315,40 @@ marksRouter.post('/:id/claim', requireAuth, async (req, res) => {
   }
 });
 
+// ── DELETE /api/evaluations/groups/:id ───────────────────────────────────────
+// Faculty deletes one of their evaluation groups.
+// Projects that were in the group are unassigned (evaluation_group_id → NULL)
+// but are NEVER deleted — they stay in the vault as-is.
+router.delete('/groups/:id', requireAuth, async (req, res) => {
+  if (req.user.role !== 'faculty' && req.user.role !== 'superadmin') {
+    return res.status(403).json({ error: 'Only faculty can delete evaluation groups' });
+  }
+
+  const groupId = parseInt(req.params.id, 10);
+  if (isNaN(groupId)) return res.status(400).json({ error: 'Invalid group id' });
+
+  try {
+    // Verify ownership
+    const { rows } = await db.query(
+      'SELECT id FROM evaluation_groups WHERE id = $1 AND faculty_id = $2',
+      [groupId, req.user.userId]
+    );
+    if (!rows.length) return res.status(403).json({ error: 'Group not found or not yours' });
+
+    // Unassign all projects — projects stay intact, just lose their group link
+    await db.query(
+      'UPDATE projects SET evaluation_group_id = NULL WHERE evaluation_group_id = $1',
+      [groupId]
+    );
+
+    // Delete the group itself
+    await db.query('DELETE FROM evaluation_groups WHERE id = $1', [groupId]);
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Delete group error:', err);
+    res.status(500).json({ error: 'Failed to delete group' });
+  }
+});
+
 module.exports = { router, marksRouter };
