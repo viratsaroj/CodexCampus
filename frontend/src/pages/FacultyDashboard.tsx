@@ -4,7 +4,7 @@ import {
   Search, Filter, X, Download, ExternalLink,
   BarChart3, BookOpen, CheckCircle2, Wrench, GraduationCap,
   ChevronDown, ChevronUp, RefreshCw, Star, Copy, Check,
-  PlusCircle, Pencil, AlertCircle,
+  PlusCircle, Pencil, AlertCircle, Users,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
@@ -61,6 +61,7 @@ interface DeptStats {
   byStatus?: Record<string, number>;
   topTechs?: { name: string; count: number }[];
   byYear?: Record<string, number>;
+  studentCount?: number;
 }
 
 // ── CSV export helper ─────────────────────────────────────────────────────────
@@ -537,7 +538,11 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
 
       {/* ── Stats cards ───────────────────────────────────────────────────── */}
       {stats && !loading && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <StatCard
+            icon={Users} color="text-cyan-400" bg="bg-cyan-500/10"
+            label="Students Registered" value={stats.studentCount ?? 0}
+          />
           <StatCard
             icon={BookOpen} color="text-blue-400" bg="bg-blue-500/10"
             label="Total Projects" value={stats.total}

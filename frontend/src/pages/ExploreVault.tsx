@@ -110,11 +110,14 @@ const EmptyVaultState = ({ hasFilters, onClear, collegeName }: EmptyVaultStatePr
 const ExploreVault = () => {
   const navigate = useNavigate();
 
-  const userCollege = ((): string => {
+  const { userCollege, isSuperAdmin } = ((): { userCollege: string; isSuperAdmin: boolean } => {
     try {
-      const u = JSON.parse(localStorage.getItem('user') ?? 'null') as { college_name?: string; collegeName?: string } | null;
-      return u?.college_name ?? u?.collegeName ?? '';
-    } catch { return ''; }
+      const u = JSON.parse(localStorage.getItem('user') ?? 'null') as { college_name?: string; collegeName?: string; role?: string } | null;
+      return {
+        userCollege: u?.college_name ?? u?.collegeName ?? '',
+        isSuperAdmin: u?.role === 'superadmin',
+      };
+    } catch { return { userCollege: '', isSuperAdmin: false }; }
   })();
 
   const [projects, setProjects] = useState<Project[]>([]);
@@ -125,7 +128,25 @@ const ExploreVault = () => {
   const [selectedStatus, setSelectedStatus] = useState<string[]>([]);
   const [selectedDept, setSelectedDept] = useState('');
   const [selectedYear, setSelectedYear] = useState('');
+  const [selectedCollege, setSelectedCollege] = useState('');
   const [savedIds, setSavedIds] = useState<Set<number>>(new Set());
+
+  // Superadmin: fetch distinct colleges for the college filter
+  const [collegeOptions, setCollegeOptions] = useState<string[]>([]);
+  const [collegeExpanded, setCollegeExpanded] = useState(true);
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    api.get<{ colleges?: { college_name: string }[] }>('/api/admin/colleges')
+      .then(d => {
+        const names = (d.colleges ?? [])
+          .map(c => c.college_name)
+          .filter(Boolean)
+          .sort((a, b) => a.localeCompare(b));
+        setCollegeOptions(names);
+      })
+      .catch(() => {/* non-fatal */});
+  }, [isSuperAdmin]);
 
   // Mobile filter drawer state
   const [filterOpen, setFilterOpen] = useState(false);
@@ -138,7 +159,7 @@ const ExploreVault = () => {
   const [yearExpanded, setYearExpanded] = useState(false);
 
   const activeFilterCount =
-    selectedTech.length + selectedStatus.length + (selectedDept ? 1 : 0) + (selectedYear ? 1 : 0);
+    selectedTech.length + selectedStatus.length + (selectedDept ? 1 : 0) + (selectedYear ? 1 : 0) + (selectedCollege ? 1 : 0);
 
   const fetchProjects = useCallback(async () => {
     setLoading(true);
@@ -150,6 +171,7 @@ const ExploreVault = () => {
       if (selectedTech.length === 1) params.set('tech', selectedTech[0]);
       if (selectedDept) params.set('department', selectedDept);
       if (selectedYear) params.set('gradYear', selectedYear);
+      if (selectedCollege) params.set('college', selectedCollege);
       const data = await api.get<{ error?: string; projects?: Project[] }>(`/api/projects?${params.toString()}`);
       if (data.error) throw new Error(data.error);
 
@@ -171,7 +193,7 @@ const ExploreVault = () => {
     } finally {
       setLoading(false);
     }
-  }, [search, selectedTech, selectedStatus, selectedDept, selectedYear]);
+  }, [search, selectedTech, selectedStatus, selectedDept, selectedYear, selectedCollege]);
 
   useEffect(() => {
     fetchProjects();
@@ -197,6 +219,7 @@ const ExploreVault = () => {
     setSelectedStatus([]);
     setSelectedDept('');
     setSelectedYear('');
+    setSelectedCollege('');
   };
 
   const toggleSave = async (projectId: number) => {
@@ -301,6 +324,27 @@ const ExploreVault = () => {
           ))}
         </div>
       </FilterSection>
+
+      {/* College — superadmin only */}
+      {isSuperAdmin && collegeOptions.length > 0 && (
+        <FilterSection
+          title="College / Institution" color="text-rose-400"
+          expanded={collegeExpanded} onToggle={() => setCollegeExpanded((v) => !v)}
+        >
+          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+            <label className="flex items-center space-x-2 cursor-pointer text-sm text-gray-300 hover:text-white transition">
+              <input type="radio" name="college" checked={selectedCollege === ''} onChange={() => setSelectedCollege('')} className="accent-rose-400 w-3.5 h-3.5" />
+              <span>All Colleges</span>
+            </label>
+            {collegeOptions.map((c) => (
+              <label key={c} className="flex items-center space-x-2 cursor-pointer text-sm text-gray-300 hover:text-white transition">
+                <input type="radio" name="college" checked={selectedCollege === c} onChange={() => setSelectedCollege(c)} className="accent-rose-400 w-3.5 h-3.5" />
+                <span className="truncate" title={c}>{c}</span>
+              </label>
+            ))}
+          </div>
+        </FilterSection>
+      )}
     </div>
   );
 
@@ -367,6 +411,12 @@ const ExploreVault = () => {
             <span onClick={() => setSelectedYear('')}
               className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs cursor-pointer hover:bg-emerald-500/25">
               {selectedYear} <X size={10} />
+            </span>
+          )}
+          {selectedCollege && (
+            <span onClick={() => setSelectedCollege('')}
+              className="flex items-center gap-1 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs cursor-pointer hover:bg-rose-500/25">
+              {selectedCollege} <X size={10} />
             </span>
           )}
         </div>

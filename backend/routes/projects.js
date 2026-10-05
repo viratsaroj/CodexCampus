@@ -258,9 +258,39 @@ router.get('/department', requireAuth, async (req, res) => {
       return acc;
     }, {});
 
+    // ── Student count for this department/college ─────────────────────────────
+    // Counts registered students scoped to the same college+branch as the query
+    let studentCountQuery = `SELECT COUNT(*) AS count FROM users WHERE role = 'student'`;
+    const scParams = [];
+    let scIdx = 1;
+    if (!isSuperAdmin) {
+      if (domainFilter) {
+        studentCountQuery += ` AND email ILIKE $${scIdx++}`;
+        scParams.push(`%@${domainFilter}`);
+      } else if (college_name) {
+        studentCountQuery += ` AND college_name ILIKE $${scIdx++}`;
+        scParams.push(`%${college_name}%`);
+      }
+      if (facultyBranch) {
+        studentCountQuery += ` AND branch = $${scIdx++}`;
+        scParams.push(normalizeDept(facultyBranch));
+      }
+    } else {
+      if (filterCollege) {
+        studentCountQuery += ` AND college_name ILIKE $${scIdx++}`;
+        scParams.push(`%${filterCollege}%`);
+      }
+      if (filterBranch) {
+        studentCountQuery += ` AND branch = $${scIdx++}`;
+        scParams.push(normalizeDept(filterBranch));
+      }
+    }
+    const { rows: scRows } = await db.query(studentCountQuery, scParams);
+    const studentCount = parseInt(scRows[0]?.count ?? '0', 10);
+
     res.status(200).json({
       projects,
-      stats: { total, byStatus, topTechs, byYear },
+      stats: { total, byStatus, topTechs, byYear, studentCount },
       department: branch || 'All Departments',
       college: isSuperAdmin ? (filterCollege || 'All Colleges') : college_name,
     });

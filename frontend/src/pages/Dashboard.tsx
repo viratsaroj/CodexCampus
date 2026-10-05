@@ -561,14 +561,24 @@ const Dashboard = () => {
   if (isFaculty && activeTab === 'department') {
     return (
       <div className="space-y-6 max-w-5xl mx-auto">
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div>
-            <h2 className="text-lg font-semibold text-white">
+        {/* Department banner */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-900 to-blue-900 p-8 border border-indigo-700/50">
+          <div className="relative z-10">
+            <p className="text-indigo-300 text-sm font-semibold uppercase tracking-widest mb-2">Department Projects</p>
+            <h2 className="text-3xl font-extrabold text-white leading-tight">
               {profile?.college_name ?? 'Your Institution'}
             </h2>
-            <p className="text-2xl font-bold text-white">
-              {profile?.branch ? `${profile.branch} Department` : 'Department Projects'}
-            </p>
+            {profile?.branch && (
+              <p className="text-blue-200 mt-1.5 text-xl font-semibold">
+                {profile.branch} Department
+              </p>
+            )}
+          </div>
+          {/* Decorative blob */}
+          <div className="absolute -right-20 -top-20 opacity-10 pointer-events-none">
+            <svg width="400" height="400" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+              <path fill="#ffffff" d="M44.7,-76.4C58.8,-69.2,71.8,-59.1,81.4,-46.3C91,-33.5,97.2,-18,97,-2.6C96.8,12.8,90.2,28.1,80.7,41.2C71.2,54.3,58.8,65.2,44.5,73.1C30.2,81,15.1,85.9,-0.3,86.4C-15.7,86.9,-31.4,83.1,-45.3,75.1C-59.2,67.1,-71.3,54.9,-79.8,40.6C-88.3,26.3,-93.2,9.9,-91.3,-5.7C-89.4,-21.3,-80.7,-36,-70.5,-47.9C-60.3,-59.8,-48.6,-68.9,-35.3,-75.6C-22,-82.3,-7.1,-86.6,7,-98.6C21.1,-110.6,30.6,-83.6,44.7,-76.4Z" transform="translate(100 100)" />
+            </svg>
           </div>
         </div>
         <FacultyDashboard profile={profile} />
