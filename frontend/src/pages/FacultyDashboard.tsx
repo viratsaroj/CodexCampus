@@ -390,35 +390,63 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
         </div>
       )}
 
-      {/* ── Active group code banner ──────────────────────────────────────── */}
-      {activeGroup && (
-        <div className="glass rounded-xl px-5 py-3 flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2">
-            <Star size={13} className="text-indigo-400" />
-            <span className="text-xs text-gray-400">Active Group:</span>
-            <span className="text-sm font-semibold text-white">{activeGroup.name}</span>
+      {/* ── All groups panel — every group + code visible at a glance ────── */}
+      {groups.length > 0 && (
+        <div className="glass rounded-xl p-4">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <Star size={13} className="text-indigo-400" />
+              <span className="text-xs font-semibold text-gray-300">My Evaluation Groups</span>
+              <span className="text-xs text-gray-500">({groups.length})</span>
+            </div>
+            {groups.length < 5 && (
+              <button
+                onClick={() => setShowGroupSetup(true)}
+                className="text-xs text-indigo-400 hover:text-indigo-300 transition flex items-center gap-1"
+              >
+                <PlusCircle size={12} /> New Group
+              </button>
+            )}
           </div>
-          <div className="flex items-center gap-2 ml-auto">
-            <span className="text-xs text-gray-500">Share code with students:</span>
-            <span className="font-mono font-bold text-indigo-300 bg-indigo-500/10 px-3 py-1 rounded-lg text-sm tracking-widest">
-              {activeGroup.code}
-            </span>
-            <button
-              onClick={() => copyCode(activeGroup.code)}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-slate-700 transition"
-              title="Copy code"
-            >
-              {copiedCode ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
-            </button>
+          <div className="space-y-1">
+            {groups.map(g => (
+              <div
+                key={g.id}
+                onClick={() => { setActiveGroupId(g.id); setViewMode('myGroup'); }}
+                className={`flex flex-wrap items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition ${
+                  activeGroupId === g.id
+                    ? 'bg-indigo-500/10 border border-indigo-500/30'
+                    : 'hover:bg-slate-800/60 border border-transparent'
+                }`}
+              >
+                {/* Active dot */}
+                <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeGroupId === g.id ? 'bg-indigo-400' : 'bg-slate-600'}`} />
+
+                {/* Name + stats */}
+                <div className="flex-1 min-w-0">
+                  <span className="text-sm font-medium text-white truncate block">{g.name}</span>
+                  <span className="text-xs text-gray-500">
+                    Batch {g.grad_year} · {g.project_count} project{g.project_count !== 1 ? 's' : ''} · {g.marked_count} marked
+                  </span>
+                </div>
+
+                {/* Code + copy button */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs text-gray-500 hidden sm:inline">Code:</span>
+                  <span className="font-mono font-bold text-indigo-300 bg-indigo-500/10 px-3 py-1 rounded-lg text-sm tracking-widest">
+                    {g.code}
+                  </span>
+                  <button
+                    onClick={e => { e.stopPropagation(); copyCode(g.code); }}
+                    className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-slate-700 transition"
+                    title={`Copy ${g.code}`}
+                  >
+                    {copiedCode ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
-          {groups.length < 5 && (
-            <button
-              onClick={() => setShowGroupSetup(true)}
-              className="text-xs text-indigo-400 hover:text-indigo-300 transition flex items-center gap-1"
-            >
-              <PlusCircle size={12} /> New Group
-            </button>
-          )}
         </div>
       )}
 
