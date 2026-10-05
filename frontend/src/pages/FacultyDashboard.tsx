@@ -251,10 +251,11 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const claimProject = async (projectId: number) => {
     if (!activeGroupId) return;
     try {
-      await api.post(`/api/projects/${projectId}/claim`, { group_id: activeGroupId });
+      const result = await api.post<{ error?: string }>(`/api/projects/${projectId}/claim`, { group_id: activeGroupId });
+      if (result.error) throw new Error(result.error);
       await fetchDept();
-    } catch {
-      // silently — project stays unassigned
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to claim project');
     }
   };
 

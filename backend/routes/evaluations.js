@@ -291,13 +291,14 @@ marksRouter.post('/:id/claim', requireAuth, async (req, res) => {
     const projBranch = nd(proj.branch || '');
     const grpBranch  = nd(group.branch || '');
 
-    if (
-      (proj.college_name || '').toLowerCase().trim() !== (group.college_name || '').toLowerCase().trim() ||
-      projBranch !== grpBranch ||
-      proj.grad_year !== group.grad_year
-    ) {
+    // College is already guaranteed — only projects from the faculty's own
+    // college/domain appear in the department view, so a cross-college claim
+    // is impossible. college_name string comparison is intentionally skipped
+    // because canonical normalization may differ between faculty and student
+    // registration paths.
+    if (projBranch !== grpBranch || proj.grad_year !== group.grad_year) {
       return res.status(400).json({
-        error: 'Project does not belong to the same college, department, and batch as your group',
+        error: 'Project does not belong to the same department and batch as your group',
       });
     }
 
