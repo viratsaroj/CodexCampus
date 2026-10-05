@@ -163,9 +163,17 @@ router.post('/register', async (req, res) => {
     if (instRows.length > 0) canonicalCollegeName = instRows[0].name;
 
     // ── Canonical branch / department ─────────────────────────────────────
-    // Run the same normalization used for faculty code generation so
-    // "Information Technology", "IT", "Info Tech" all store as "IT".
-    const canonicalBranch = branch ? normalizeDept(branch) : null;
+    // For faculty: derive the department from the faculty_requests row that
+    // matches their department code — no need for them to type it again.
+    // For students: normalize whatever branch they typed.
+    let canonicalBranch = branch ? normalizeDept(branch) : null;
+    if (role === 'faculty' && departmentCode && !canonicalBranch) {
+      const { rows: frRows } = await db.query(
+        `SELECT department FROM faculty_requests WHERE generated_code = $1 LIMIT 1`,
+        [departmentCode]
+      );
+      if (frRows.length > 0) canonicalBranch = frRows[0].department;
+    }
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
