@@ -5,6 +5,8 @@ const {
   sendCollegeApprovedNotification,
   sendFacultyCodeIssuedEmail,
   sendContributionRequestEmail,
+  sendMaintainStatusEmail,
+  sendContributionStatusEmail,
 } = require('../utils/email');
 
 const router = express.Router();
@@ -448,15 +450,35 @@ router.get('/contributions', requireAuth, requireSuperAdmin, async (req, res) =>
 router.put('/contributions/:id', requireAuth, requireSuperAdmin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
-  const { status } = req.body;
+  const { status, adminNote } = req.body;
   const allowed = ['pending', 'reviewed', 'accepted', 'rejected'];
   if (!allowed.includes(status)) return res.status(400).json({ error: 'Invalid status value' });
 
   try {
+    // Fetch the request to get the applicant's email + name for notification
+    const { rows } = await db.query(
+      `SELECT cr.full_name, cr.personal_email, p.title AS project_title
+       FROM contribution_requests cr JOIN projects p ON p.id = cr.project_id
+       WHERE cr.id = $1`, [id]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: 'Contribution request not found' });
+
     const { rowCount } = await db.query(
       'UPDATE contribution_requests SET status = $1 WHERE id = $2', [status, id]
     );
     if (rowCount === 0) return res.status(404).json({ error: 'Contribution request not found' });
+
+    // Notify applicant on actionable status changes — best-effort
+    if (['reviewed', 'accepted', 'rejected'].includes(status)) {
+      sendContributionStatusEmail({
+        toEmail: rows[0].personal_email,
+        fullName: rows[0].full_name,
+        projectTitle: rows[0].project_title,
+        status,
+        adminNote: adminNote || null,
+      }).catch(err => console.error('Contribution status email error (non-fatal):', err));
+    }
+
     res.json({ message: 'Status updated.' });
   } catch (err) {
     console.error('Update contribution error:', err);
@@ -473,6 +495,107 @@ router.delete('/contributions/:id', requireAuth, requireSuperAdmin, async (req, 
     res.json({ message: 'Deleted.' });
   } catch (err) {
     console.error('Delete contribution error:', err);
+    res.status(500).json({ error: 'Failed to delete' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Maintainer Applications
+// GET /api/admin/maintainers          — list, filter ?status= &project_id=
+// PUT /api/admin/maintainers/:id      — update status + optional adminNote
+// DELETE /api/admin/maintainers/:id   — hard delete
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/maintainers', requireAuth, requireSuperAdmin, async (req, res) => {
+  const { project_id, status } = req.query;
+  const page  = Math.max(1, parseInt(req.query.page)  || 1);
+  const limit = Math.min(100, parseInt(req.query.limit) || 40);
+  const offset = (page - 1) * limit;
+
+  try {
+    const params = [];
+    let idx = 1;
+    let where = 'WHERE 1=1';
+    if (project_id) { where += ` AND mr.project_id = $${idx++}`; params.push(parseInt(project_id, 10)); }
+    if (status)     { where += ` AND mr.status = $${idx++}`;     params.push(status); }
+
+    const countQuery = `SELECT COUNT(*) FROM maintain_requests mr ${where}`;
+    const dataQuery = `
+      SELECT mr.id, mr.project_id, p.title AS project_title,
+             mr.full_name, mr.personal_email, mr.college_email,
+             mr.mobile, mr.current_year, mr.college_name,
+             mr.message, mr.status, mr.created_at
+      FROM maintain_requests mr
+      JOIN projects p ON p.id = mr.project_id
+      ${where}
+      ORDER BY mr.created_at DESC
+      LIMIT $${idx} OFFSET $${idx + 1}
+    `;
+
+    const [countRes, dataRes] = await Promise.all([
+      db.query(countQuery, params),
+      db.query(dataQuery, [...params, limit, offset]),
+    ]);
+
+    res.json({
+      maintainers: dataRes.rows,
+      total: parseInt(countRes.rows[0].count),
+      page,
+      limit,
+    });
+  } catch (err) {
+    console.error('Admin maintainers error:', err);
+    res.status(500).json({ error: 'Failed to fetch maintainer applications' });
+  }
+});
+
+router.put('/maintainers/:id', requireAuth, requireSuperAdmin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+  const { status, adminNote } = req.body;
+  const allowed = ['pending', 'reviewed', 'accepted', 'rejected'];
+  if (!allowed.includes(status)) return res.status(400).json({ error: 'Invalid status value' });
+
+  try {
+    // Fetch applicant details for notification
+    const { rows } = await db.query(
+      `SELECT mr.full_name, mr.personal_email, p.title AS project_title
+       FROM maintain_requests mr JOIN projects p ON p.id = mr.project_id
+       WHERE mr.id = $1`, [id]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: 'Maintainer application not found' });
+
+    const { rowCount } = await db.query(
+      'UPDATE maintain_requests SET status = $1 WHERE id = $2', [status, id]
+    );
+    if (rowCount === 0) return res.status(404).json({ error: 'Maintainer application not found' });
+
+    // Notify applicant on actionable status changes — best-effort
+    if (['reviewed', 'accepted', 'rejected'].includes(status)) {
+      sendMaintainStatusEmail({
+        toEmail: rows[0].personal_email,
+        fullName: rows[0].full_name,
+        projectTitle: rows[0].project_title,
+        status,
+        adminNote: adminNote || null,
+      }).catch(err => console.error('Maintain status email error (non-fatal):', err));
+    }
+
+    res.json({ message: 'Status updated.' });
+  } catch (err) {
+    console.error('Update maintainer error:', err);
+    res.status(500).json({ error: 'Failed to update status' });
+  }
+});
+
+router.delete('/maintainers/:id', requireAuth, requireSuperAdmin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+  try {
+    const { rowCount } = await db.query('DELETE FROM maintain_requests WHERE id = $1', [id]);
+    if (rowCount === 0) return res.status(404).json({ error: 'Maintainer application not found' });
+    res.json({ message: 'Deleted.' });
+  } catch (err) {
+    console.error('Delete maintainer error:', err);
     res.status(500).json({ error: 'Failed to delete' });
   }
 });

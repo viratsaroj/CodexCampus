@@ -139,83 +139,112 @@ const ContributeModal = ({ projectId, projectTitle, mode, onClose }: ContributeM
   const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-md px-4 py-6"
-      onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-base font-semibold text-white">
-              {mode === 'maintain' ? 'Apply to Maintain Project' : 'Request to Contribute'}
-            </h3>
-            <p className="text-xs text-gray-500 mt-0.5 truncate max-w-[260px]">{projectTitle}</p>
-          </div>
-          <button onClick={onClose} className="text-gray-500 hover:text-white transition"><X size={18} /></button>
-        </div>
-
-        {success ? (
-          <div className="text-center py-6 space-y-3">
-            <CheckCircle2 size={40} className="text-emerald-400 mx-auto" />
-            <p className="text-white font-medium">
-              {mode === 'maintain' ? 'Application Submitted!' : 'Request Submitted!'}
-            </p>
-            <p className="text-sm text-gray-400">We'll review your application and get back to you soon.</p>
-            <button onClick={onClose} className="mt-2 px-6 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm transition">Close</button>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-3">
-            {error && <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-xs rounded-lg p-2.5">{error}</div>}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2">
-                <label className="block text-xs text-gray-400 mb-1">Full Name <span className="text-red-400">*</span></label>
-                <input type="text" placeholder="Your full name" className={inputClass} value={form.fullName} onChange={set('fullName')} />
-              </div>
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">Personal Email <span className="text-red-400">*</span></label>
-                <input type="email" placeholder="you@gmail.com" className={inputClass} value={form.personalEmail} onChange={set('personalEmail')} />
-              </div>
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">College Email <span className="text-gray-600">(optional)</span></label>
-                <input type="email" placeholder="you@college.edu" className={inputClass} value={form.collegeEmail} onChange={set('collegeEmail')} />
-              </div>
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">Mobile <span className="text-red-400">*</span></label>
-                <input type="tel" placeholder="+91XXXXXXXXXX" className={inputClass} value={form.mobile} onChange={set('mobile')} />
-              </div>
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">Year of Study <span className="text-red-400">*</span></label>
-                <select className={inputClass} value={form.currentYear} onChange={set('currentYear')}>
-                  <option value="">Select year</option>
-                  {['1st', '2nd', '3rd', '4th', 'Final', 'Alumni'].map(y => <option key={y} value={y}>{y}</option>)}
-                </select>
-              </div>
-              <div className="col-span-2">
-                <label className="block text-xs text-gray-400 mb-1">College / University</label>
-                <input type="text" placeholder="Your college name" className={inputClass} value={form.collegeName} onChange={set('collegeName')} />
-              </div>
-              <div className="col-span-2">
-                <label className="block text-xs text-gray-400 mb-1">
-                  {mode === 'maintain'
-                    ? 'Why do you want to maintain this project?'
-                    : 'Why do you want to contribute?'}{' '}
-                  <span className="text-gray-600">(optional)</span>
-                </label>
-                <textarea rows={3}
-                  placeholder={mode === 'maintain'
-                    ? 'Describe your technical skills and availability…'
-                    : 'Tell us about your relevant experience or motivation…'}
-                  className={inputClass} value={form.message} onChange={set('message')} />
-              </div>
+    /* Fixed overlay covering the entire viewport including footer */
+    <div
+      className="fixed inset-0 z-[200] overflow-y-auto bg-black/75 backdrop-blur-md"
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      {/* Centering wrapper — sits inside the scrollable overlay */}
+      <div className="flex min-h-full items-center justify-center px-4 py-8"
+        onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+        <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-lg shadow-2xl">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-base font-semibold text-white">
+                {mode === 'maintain' ? 'Apply to Maintain Project' : 'Request to Contribute'}
+              </h3>
+              <p className="text-xs text-gray-500 mt-0.5 truncate max-w-[260px]">{projectTitle}</p>
             </div>
-            <button type="submit" disabled={loading}
-              className={`w-full py-2.5 rounded-xl text-white font-semibold text-sm hover:opacity-90 transition disabled:opacity-50 mt-1 bg-gradient-to-r ${
-                mode === 'maintain'
-                  ? 'from-yellow-500 to-orange-500'
-                  : 'from-cyan-500 to-blue-500'
-              }`}>
-              {loading ? 'Submitting…' : mode === 'maintain' ? 'Submit Maintainer Application' : 'Submit Contribution Request'}
-            </button>
-          </form>
-        )}
+            <button onClick={onClose} className="text-gray-500 hover:text-white transition"><X size={18} /></button>
+          </div>
+
+          {success ? (
+            <div className="text-center py-6 space-y-3">
+              <CheckCircle2 size={40} className="text-emerald-400 mx-auto" />
+              <p className="text-white font-medium">
+                {mode === 'maintain' ? 'Application Submitted!' : 'Request Submitted!'}
+              </p>
+              <p className="text-sm text-gray-400">We'll review your application and get back to you soon.</p>
+              <button onClick={onClose} className="mt-2 px-6 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm transition">Close</button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} autoComplete="on" className="space-y-3">
+              {error && <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-xs rounded-lg p-2.5">{error}</div>}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <label className="block text-xs text-gray-400 mb-1">Full Name <span className="text-red-400">*</span></label>
+                  <input
+                    type="text" placeholder="Your full name" className={inputClass}
+                    value={form.fullName} onChange={set('fullName')}
+                    autoComplete="name" name="name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-gray-400 mb-1">Personal Email <span className="text-red-400">*</span></label>
+                  <input
+                    type="email" placeholder="you@gmail.com" className={inputClass}
+                    value={form.personalEmail} onChange={set('personalEmail')}
+                    autoComplete="email" name="email"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-gray-400 mb-1">College Email <span className="text-gray-600">(optional)</span></label>
+                  <input
+                    type="email" placeholder="you@college.edu" className={inputClass}
+                    value={form.collegeEmail} onChange={set('collegeEmail')}
+                    autoComplete="email" name="college-email"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-gray-400 mb-1">Mobile <span className="text-red-400">*</span></label>
+                  <input
+                    type="tel" placeholder="+91XXXXXXXXXX" className={inputClass}
+                    value={form.mobile} onChange={set('mobile')}
+                    autoComplete="tel" name="tel"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-gray-400 mb-1">Year of Study <span className="text-red-400">*</span></label>
+                  <select className={inputClass} value={form.currentYear} onChange={set('currentYear')}>
+                    <option value="">Select year</option>
+                    {['1st', '2nd', '3rd', '4th', 'Final', 'Alumni'].map(y => <option key={y} value={y}>{y}</option>)}
+                  </select>
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs text-gray-400 mb-1">College / University</label>
+                  <input
+                    type="text" placeholder="Your college name" className={inputClass}
+                    value={form.collegeName} onChange={set('collegeName')}
+                    autoComplete="organization" name="organization"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs text-gray-400 mb-1">
+                    {mode === 'maintain'
+                      ? 'Why do you want to maintain this project?'
+                      : 'Why do you want to contribute?'}{' '}
+                    <span className="text-gray-600">(optional)</span>
+                  </label>
+                  <textarea rows={3}
+                    placeholder={mode === 'maintain'
+                      ? 'Describe your technical skills and availability…'
+                      : 'Tell us about your relevant experience or motivation…'}
+                    className={inputClass} value={form.message} onChange={set('message')}
+                    autoComplete="off"
+                  />
+                </div>
+              </div>
+              <button type="submit" disabled={loading}
+                className={`w-full py-2.5 rounded-xl text-white font-semibold text-sm hover:opacity-90 transition disabled:opacity-50 mt-1 bg-gradient-to-r ${
+                  mode === 'maintain'
+                    ? 'from-yellow-500 to-orange-500'
+                    : 'from-cyan-500 to-blue-500'
+                }`}>
+                {loading ? 'Submitting…' : mode === 'maintain' ? 'Submit Maintainer Application' : 'Submit Contribution Request'}
+              </button>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -370,7 +399,7 @@ const ProjectDetail = () => {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
-  const [showContribute, setShowContribute] = useState(false);
+  const [contributeMode, setContributeMode] = useState<'contribute' | 'maintain' | null>(null);
   const [showReport, setShowReport] = useState(false);
 
   // ── Faculty mark state ────────────────────────────────────────────────────
@@ -652,19 +681,24 @@ const ProjectDetail = () => {
         {/* Contribute CTA — HQ problem statement posts */}
         {p.is_hq_post && p.is_problem_stmt && (
           <div className="mt-5">
-            <button type="button" onClick={() => setShowContribute(true)}
+            <button type="button" onClick={() => setContributeMode('contribute')}
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
               <Users size={15} /> Request to Contribute
             </button>
           </div>
         )}
 
-        {/* Maintainer CTA — HQ "Need Maintainers" posts (not a problem statement) */}
-        {p.is_hq_post && p.status === 'Need Maintainers' && !p.is_problem_stmt && (
-          <div className="mt-5">
-            <button type="button" onClick={() => setShowContribute(true)}
+        {/* Maintainer CTA — HQ "Need Maintainers" posts */}
+        {p.is_hq_post && p.status === 'Need Maintainers' && (
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" onClick={() => setContributeMode('maintain')}
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-yellow-500/20">
               <Wrench size={15} /> Apply to Maintain This Project
+            </button>
+            {/* Also allow contribution requests on "Need Maintainers" posts */}
+            <button type="button" onClick={() => setContributeMode('contribute')}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
+              <Users size={15} /> Request to Contribute
             </button>
           </div>
         )}
@@ -800,12 +834,12 @@ const ProjectDetail = () => {
       )}
 
       {/* Contribution / Maintainer modal */}
-      {showContribute && project && (
+      {contributeMode && project && (
         <ContributeModal
           projectId={project.id}
           projectTitle={project.title}
-          mode={project.is_problem_stmt ? 'contribute' : 'maintain'}
-          onClose={() => setShowContribute(false)}
+          mode={contributeMode}
+          onClose={() => setContributeMode(null)}
         />
       )}
 

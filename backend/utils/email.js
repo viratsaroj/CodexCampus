@@ -302,4 +302,196 @@ const sendContributionRequestEmail = async ({
   }
 };
 
-module.exports = { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification, sendFacultyCodeIssuedEmail, sendContactEmail, sendContributionRequestEmail };
+// ── Notify admin of a new maintainer application ─────────────────────────────
+const sendMaintainRequestEmail = async ({
+  projectTitle, projectId,
+  fullName, personalEmail, collegeEmail, mobile, currentYear, collegeName, message,
+}) => {
+  const adminEmail = process.env.ADMIN_EMAIL || 'codexcampushq@gmail.com';
+  const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+  try {
+    const { data, error } = await resend.emails.send({
+      from: FROM,
+      to: [adminEmail],
+      subject: `[CodexCampus] Maintainer Application — ${esc(projectTitle)}`,
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:32px 24px;background:#0f172a;border-radius:12px;color:#fff;">
+          <h2 style="color:#f59e0b;margin:0 0 4px">New Maintainer Application</h2>
+          <p style="color:#64748b;font-size:13px;margin:0 0 24px">Someone wants to maintain a CodexCampusHQ project</p>
+
+          <div style="background:#1e293b;border-radius:8px;padding:12px 16px;margin-bottom:20px;">
+            <p style="color:#64748b;font-size:11px;margin:0 0 4px;text-transform:uppercase;letter-spacing:1px;">Project</p>
+            <a href="${frontendUrl}/project/${projectId}" style="color:#f59e0b;font-size:15px;font-weight:600;text-decoration:none;">${esc(projectTitle)}</a>
+          </div>
+
+          <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b;width:160px">Full Name</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(fullName)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Personal Email</td><td style="color:#f59e0b;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(personalEmail)}</td></tr>
+            ${collegeEmail ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">College Email</td><td style="color:#a78bfa;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(collegeEmail)}</td></tr>` : ''}
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Mobile</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(mobile)}</td></tr>
+            <tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">Year of Study</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(currentYear)}</td></tr>
+            ${collegeName ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;border-bottom:1px solid #1e293b">College</td><td style="color:#fff;font-size:14px;padding:8px 0;border-bottom:1px solid #1e293b">${esc(collegeName)}</td></tr>` : ''}
+            ${message ? `<tr><td style="color:#94a3b8;font-size:13px;padding:8px 0;vertical-align:top">Why Maintain</td><td style="color:#cbd5e1;font-size:13px;padding:8px 0">${esc(message)}</td></tr>` : ''}
+          </table>
+
+          <p style="color:#475569;font-size:12px;margin:0">
+            Review this application in the
+            <a href="${frontendUrl}/dashboard" style="color:#f59e0b;">Super Admin Panel → Maintainer Applications</a> tab.
+          </p>
+        </div>
+      `,
+    });
+    if (error) { console.error('Maintain request email error:', error); return { success: false, error }; }
+    return { success: true, data };
+  } catch (err) {
+    console.error('Maintain request email failed:', err);
+    return { success: false, error: err };
+  }
+};
+
+// ── Notify applicant of their maintainer application status change ─────────────
+const sendMaintainStatusEmail = async ({ toEmail, fullName, projectTitle, status, adminNote }) => {
+  const configs = {
+    accepted: {
+      subject: `🎉 Maintainer Application Accepted — ${esc(projectTitle)}`,
+      color: '#10b981',
+      heading: `Congratulations, ${esc(fullName)}!`,
+      body: `Your application to maintain <strong style="color:#fff">${esc(projectTitle)}</strong> has been <strong style="color:#10b981">accepted</strong>. 🎉<br/><br/>
+        The CodexCampus team will reach out to you shortly with next steps, access details, and onboarding information.<br/><br/>
+        Thank you for your enthusiasm and willingness to contribute — we're excited to have you on board!`,
+    },
+    reviewed: {
+      subject: `Your Maintainer Application is Under Review — ${esc(projectTitle)}`,
+      color: '#3b82f6',
+      heading: `Hi ${esc(fullName)},`,
+      body: `Your application to maintain <strong style="color:#fff">${esc(projectTitle)}</strong> is currently <strong style="color:#3b82f6">under review</strong> by the CodexCampus team.<br/><br/>
+        We're carefully evaluating your application and will get back to you soon. No action is needed from your side right now.<br/><br/>
+        Thank you for your patience — we appreciate your interest!`,
+    },
+    rejected: {
+      subject: `Maintainer Application Update — ${esc(projectTitle)}`,
+      color: '#f43f5e',
+      heading: `Hi ${esc(fullName)},`,
+      body: `Thank you for applying to maintain <strong style="color:#fff">${esc(projectTitle)}</strong>.<br/><br/>
+        After careful review, we're unable to move forward with your application at this time. This does not reflect on your skills or potential — we receive many strong applications and the decision is often based on project-specific fit.<br/><br/>
+        We warmly encourage you to explore other open projects on CodexCampus, keep building, and apply again in the future. You're always welcome here!`,
+    },
+  };
+
+  const cfg = configs[status];
+  if (!cfg) return { success: false, error: 'Unknown status' };
+
+  try {
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const { data, error } = await resend.emails.send({
+      from: FROM,
+      to: [toEmail],
+      subject: cfg.subject,
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;background:#0f172a;border-radius:12px;color:#fff;">
+          <h2 style="color:${cfg.color};margin:0 0 4px">${cfg.heading}</h2>
+          <p style="color:#94a3b8;font-size:14px;margin:0 0 24px;line-height:1.7;">${cfg.body}</p>
+
+          ${adminNote ? `
+          <div style="background:#1e293b;border-radius:8px;padding:14px 16px;margin-bottom:20px;">
+            <p style="color:#64748b;font-size:11px;margin:0 0 6px;text-transform:uppercase;letter-spacing:1px;">Note from Team</p>
+            <p style="color:#e2e8f0;font-size:14px;margin:0;line-height:1.6;">${esc(adminNote)}</p>
+          </div>` : ''}
+
+          <a href="${frontendUrl}/explore" style="display:inline-block;padding:12px 24px;background:linear-gradient(90deg,#f59e0b,#f97316);color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:14px;">
+            Explore More Projects →
+          </a>
+
+          <p style="color:#475569;font-size:12px;margin:20px 0 0">
+            — The CodexCampus Team
+          </p>
+        </div>
+      `,
+    });
+    if (error) { console.error('Maintain status email error:', error); return { success: false, error }; }
+    return { success: true, data };
+  } catch (err) {
+    console.error('Maintain status email failed:', err);
+    return { success: false, error: err };
+  }
+};
+
+// ── Notify applicant of their contribution request status change ──────────────
+const sendContributionStatusEmail = async ({ toEmail, fullName, projectTitle, status, adminNote }) => {
+  const configs = {
+    accepted: {
+      subject: `🎉 Contribution Request Accepted — ${esc(projectTitle)}`,
+      color: '#10b981',
+      heading: `Congratulations, ${esc(fullName)}!`,
+      body: `Your request to contribute to <strong style="color:#fff">${esc(projectTitle)}</strong> has been <strong style="color:#10b981">accepted</strong>. 🎉<br/><br/>
+        The CodexCampus team will reach out to you with collaboration details shortly.<br/><br/>
+        Thank you for your enthusiasm — we're excited to work with you!`,
+    },
+    reviewed: {
+      subject: `Your Contribution Request is Under Review — ${esc(projectTitle)}`,
+      color: '#3b82f6',
+      heading: `Hi ${esc(fullName)},`,
+      body: `Your request to contribute to <strong style="color:#fff">${esc(projectTitle)}</strong> is <strong style="color:#3b82f6">under review</strong>.<br/><br/>
+        The team is evaluating your request carefully. We'll get back to you soon — no action needed right now.<br/><br/>
+        Thanks for your patience and interest!`,
+    },
+    rejected: {
+      subject: `Contribution Request Update — ${esc(projectTitle)}`,
+      color: '#f43f5e',
+      heading: `Hi ${esc(fullName)},`,
+      body: `Thank you for your interest in contributing to <strong style="color:#fff">${esc(projectTitle)}</strong>.<br/><br/>
+        After review, we're unable to move forward with your request at this time. This isn't a reflection of your ability — project needs change, and we encourage you to explore other open opportunities on CodexCampus.<br/><br/>
+        Keep building and don't hesitate to apply again. We'd love to have you contribute in the future!`,
+    },
+  };
+
+  const cfg = configs[status];
+  if (!cfg) return { success: false, error: 'Unknown status' };
+
+  try {
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const { data, error } = await resend.emails.send({
+      from: FROM,
+      to: [toEmail],
+      subject: cfg.subject,
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;background:#0f172a;border-radius:12px;color:#fff;">
+          <h2 style="color:${cfg.color};margin:0 0 4px">${cfg.heading}</h2>
+          <p style="color:#94a3b8;font-size:14px;margin:0 0 24px;line-height:1.7;">${cfg.body}</p>
+
+          ${adminNote ? `
+          <div style="background:#1e293b;border-radius:8px;padding:14px 16px;margin-bottom:20px;">
+            <p style="color:#64748b;font-size:11px;margin:0 0 6px;text-transform:uppercase;letter-spacing:1px;">Note from Team</p>
+            <p style="color:#e2e8f0;font-size:14px;margin:0;line-height:1.6;">${esc(adminNote)}</p>
+          </div>` : ''}
+
+          <a href="${frontendUrl}/explore" style="display:inline-block;padding:12px 24px;background:linear-gradient(90deg,#06b6d4,#3b82f6);color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:14px;">
+            Explore More Projects →
+          </a>
+
+          <p style="color:#475569;font-size:12px;margin:20px 0 0">
+            — The CodexCampus Team
+          </p>
+        </div>
+      `,
+    });
+    if (error) { console.error('Contribution status email error:', error); return { success: false, error }; }
+    return { success: true, data };
+  } catch (err) {
+    console.error('Contribution status email failed:', err);
+    return { success: false, error: err };
+  }
+};
+
+module.exports = {
+  sendOTP,
+  sendCollegeRequestNotification,
+  sendCollegeApprovedNotification,
+  sendFacultyCodeRequestNotification,
+  sendFacultyCodeIssuedEmail,
+  sendContactEmail,
+  sendContributionRequestEmail,
+  sendMaintainRequestEmail,
+  sendMaintainStatusEmail,
+  sendContributionStatusEmail,
+};

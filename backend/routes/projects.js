@@ -7,7 +7,7 @@ const { requireAuth } = require('../middleware/authMiddleware');
 const upload = require('../middleware/upload');
 const { normalizeTech } = require('../utils/techNormalizer');
 const { normalizeDept } = require('../utils/deptNormalizer');
-const { sendContributionRequestEmail } = require('../utils/email');
+const { sendContributionRequestEmail, sendMaintainRequestEmail } = require('../utils/email');
 
 const router = express.Router();
 
@@ -955,6 +955,80 @@ router.post('/:id/contribute', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Contribute error:', err);
     res.status(500).json({ error: 'Failed to submit contribution request' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/projects/:id/maintain  — submit a maintainer application
+// Accepts applications only for HQ projects with status 'Need Maintainers'
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/:id/maintain', requireAuth, async (req, res) => {
+  const projectId = parseInt(req.params.id, 10);
+  if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid project id' });
+
+  const { fullName, personalEmail, collegeEmail, mobile, currentYear, collegeName, message } = req.body;
+
+  if (!fullName || !personalEmail || !mobile || !currentYear) {
+    return res.status(400).json({ error: 'Full name, personal email, mobile and year of study are required.' });
+  }
+
+  const yearOptions = ['1st', '2nd', '3rd', '4th', 'Final', 'Alumni'];
+  if (!yearOptions.includes(currentYear)) {
+    return res.status(400).json({ error: 'Invalid year. Use: ' + yearOptions.join(', ') });
+  }
+
+  try {
+    const { rows: projRows } = await db.query(
+      'SELECT id, title, is_hq_post, status FROM projects WHERE id = $1',
+      [projectId]
+    );
+    if (projRows.length === 0) return res.status(404).json({ error: 'Project not found' });
+    const proj = projRows[0];
+
+    if (!proj.is_hq_post || proj.status !== 'Need Maintainers') {
+      return res.status(400).json({ error: 'This project is not accepting maintainer applications.' });
+    }
+
+    // Prevent duplicate application from same email
+    const { rows: dup } = await db.query(
+      'SELECT id FROM maintain_requests WHERE project_id = $1 AND personal_email = $2',
+      [projectId, personalEmail.toLowerCase().trim()]
+    );
+    if (dup.length > 0) {
+      return res.status(409).json({ error: 'You have already submitted a maintainer application for this project.' });
+    }
+
+    await db.query(
+      `INSERT INTO maintain_requests
+       (project_id, full_name, personal_email, college_email, mobile, current_year, college_name, message)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        projectId, fullName.trim(),
+        personalEmail.toLowerCase().trim(),
+        collegeEmail ? collegeEmail.toLowerCase().trim() : null,
+        mobile.trim(), currentYear,
+        collegeName ? collegeName.trim() : null,
+        message ? message.trim() : null,
+      ]
+    );
+
+    // Email notification to admin — best-effort
+    sendMaintainRequestEmail({
+      projectTitle: proj.title,
+      projectId,
+      fullName: fullName.trim(),
+      personalEmail: personalEmail.toLowerCase().trim(),
+      collegeEmail: collegeEmail || null,
+      mobile: mobile.trim(),
+      currentYear,
+      collegeName: collegeName || null,
+      message: message || null,
+    }).catch(err => console.error('Maintain request email error (non-fatal):', err));
+
+    res.status(201).json({ message: 'Maintainer application submitted! We will review it and get back to you soon.' });
+  } catch (err) {
+    console.error('Maintain error:', err);
+    res.status(500).json({ error: 'Failed to submit maintainer application' });
   }
 });
 

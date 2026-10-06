@@ -4,7 +4,7 @@ import {
   Users, Building2, FolderOpen, Globe, Search,
   ChevronLeft, ChevronRight, ExternalLink, RefreshCw,
   BarChart3, GraduationCap, AlertCircle, Trash2, Download,
-  AlertOctagon, CheckCircle2, XCircle, ShieldAlert, Clock,
+  AlertOctagon, CheckCircle2, XCircle, ShieldAlert, Clock, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
@@ -29,13 +29,14 @@ interface AdminTab {
 }
 
 const TABS: AdminTab[] = [
-  { id: 'overview',      label: 'Overview',      icon: BarChart3   },
-  { id: 'colleges',      label: 'Colleges',      icon: Building2   },
-  { id: 'users',         label: 'Users',         icon: Users       },
-  { id: 'projects',      label: 'Projects',      icon: FolderOpen  },
-  { id: 'requests',      label: 'Requests',      icon: AlertCircle },
-  { id: 'reports',       label: 'Reports',       icon: ShieldAlert },
-  { id: 'contributions', label: 'Contributions', icon: GraduationCap },
+  { id: 'overview',      label: 'Overview',         icon: BarChart3     },
+  { id: 'colleges',      label: 'Colleges',         icon: Building2     },
+  { id: 'users',         label: 'Users',            icon: Users         },
+  { id: 'projects',      label: 'Projects',         icon: FolderOpen    },
+  { id: 'requests',      label: 'Requests',         icon: AlertCircle   },
+  { id: 'reports',       label: 'Reports',          icon: ShieldAlert   },
+  { id: 'contributions', label: 'Contributions',    icon: GraduationCap },
+  { id: 'maintainers',   label: 'Maintainer Apps',  icon: Wrench        },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -67,6 +68,7 @@ const AdminDashboard = () => {
       {tab === 'requests'      && <RequestsTab />}
       {tab === 'reports'       && <ReportsTab />}
       {tab === 'contributions' && <ContributionsTab />}
+      {tab === 'maintainers'   && <MaintainersTab />}
     </div>
   );
 };
@@ -922,6 +924,190 @@ const ContributionsTab = () => {
           <button type="button" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
             className="p-1.5 rounded-lg border border-slate-700 disabled:opacity-30 hover:bg-slate-700 transition"><ChevronRight size={14} /></button>
         </div>
+      )}
+    </div>
+  );
+};
+
+// ── Maintainer Applications Tab ───────────────────────────────────────────────
+interface MaintainerApp {
+  id: number; project_id: number; project_title: string;
+  full_name: string; personal_email: string; college_email?: string;
+  mobile: string; current_year: string; college_name?: string;
+  message?: string; status: string; created_at: string;
+}
+
+const maintainStatusBadge: Record<string, string> = {
+  pending:  'bg-yellow-500/20 text-yellow-300',
+  reviewed: 'bg-blue-500/20 text-blue-300',
+  accepted: 'bg-emerald-500/20 text-emerald-300',
+  rejected: 'bg-red-500/20 text-red-300',
+};
+
+const MaintainersTab = () => {
+  const [items, setItems]         = useState<MaintainerApp[]>([]);
+  const [total, setTotal]         = useState(0);
+  const [page, setPage]           = useState(1);
+  const [loading, setLoading]     = useState(false);
+  const [statusFilter, setStatusFilter] = useState('');
+  // Note modal state
+  const [noteModal, setNoteModal] = useState<{ id: number; targetStatus: string } | null>(null);
+  const [noteText, setNoteText]   = useState('');
+  const LIMIT = 40;
+
+  const fetchItems = useCallback(() => {
+    setLoading(true);
+    const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+    if (statusFilter) p.set('status', statusFilter);
+    api.get<{ maintainers: MaintainerApp[]; total: number }>(`/api/admin/maintainers?${p}`)
+      .then(d => { setItems(d.maintainers || []); setTotal(d.total || 0); })
+      .finally(() => setLoading(false));
+  }, [page, statusFilter]);
+
+  useEffect(() => { fetchItems(); }, [fetchItems]);
+
+  const openNoteModal = (id: number, targetStatus: string) => {
+    setNoteModal({ id, targetStatus });
+    setNoteText('');
+  };
+
+  const confirmUpdate = async () => {
+    if (!noteModal) return;
+    await api.put<{}>(`/api/admin/maintainers/${noteModal.id}`, {
+      status: noteModal.targetStatus,
+      adminNote: noteText.trim() || undefined,
+    });
+    setNoteModal(null);
+    fetchItems();
+  };
+
+  const handleDelete = async (id: number) => {
+    await api.delete<{}>(`/api/admin/maintainers/${id}`);
+    fetchItems();
+  };
+
+  const totalPages = Math.ceil(total / LIMIT);
+
+  const statusLabel: Record<string, string> = {
+    reviewed: 'Mark Reviewed',
+    accepted: 'Accept',
+    rejected: 'Reject',
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-3 flex-wrap items-center">
+        <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); }}
+          className="bg-slate-800/50 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none">
+          <option value="">All Statuses</option>
+          <option value="pending">Pending</option>
+          <option value="reviewed">Reviewed</option>
+          <option value="accepted">Accepted</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <button type="button" onClick={fetchItems}
+          className="p-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+        </button>
+      </div>
+
+      <p className="text-xs text-gray-500">{total} maintainer application(s)</p>
+
+      {loading ? <Spinner /> : (
+        items.length === 0 ? <EmptyState msg="No maintainer applications yet." /> :
+        <div className="space-y-3">
+          {items.map(m => (
+            <div key={m.id} className="glass rounded-xl p-4 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`text-xs px-2 py-0.5 rounded-full ${maintainStatusBadge[m.status] || 'bg-slate-700 text-gray-300'}`}>{m.status}</span>
+                <span className="text-xs text-gray-400">for:</span>
+                <span className="text-sm font-medium text-yellow-300 truncate max-w-[200px]">{m.project_title}</span>
+                <span className="text-xs text-gray-500 ml-auto">{new Date(m.created_at).toLocaleDateString()}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                <div><span className="text-gray-500">Name:</span> <span className="text-white">{m.full_name}</span></div>
+                <div><span className="text-gray-500">Year:</span> <span className="text-white">{m.current_year}</span></div>
+                <div><span className="text-gray-500">Email:</span> <span className="text-yellow-400">{m.personal_email}</span></div>
+                <div><span className="text-gray-500">Mobile:</span> <span className="text-white">{m.mobile}</span></div>
+                {m.college_email && <div className="col-span-2"><span className="text-gray-500">College Email:</span> <span className="text-purple-300">{m.college_email}</span></div>}
+                {m.college_name  && <div className="col-span-2"><span className="text-gray-500">College:</span> <span className="text-white">{m.college_name}</span></div>}
+              </div>
+              {m.message && <p className="text-xs text-gray-500 italic border-l-2 border-slate-600 pl-2">"{m.message}"</p>}
+              <div className="flex gap-2 pt-1 flex-wrap">
+                {m.status === 'pending' && (
+                  <button type="button" onClick={() => openNoteModal(m.id, 'reviewed')}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 text-xs font-medium transition">
+                    <Clock size={11} /> Mark Reviewed
+                  </button>
+                )}
+                {(m.status === 'pending' || m.status === 'reviewed') && (
+                  <>
+                    <button type="button" onClick={() => openNoteModal(m.id, 'accepted')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 text-xs font-medium transition">
+                      <CheckCircle2 size={11} /> Accept
+                    </button>
+                    <button type="button" onClick={() => openNoteModal(m.id, 'rejected')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/40 text-red-300 text-xs font-medium transition">
+                      <XCircle size={11} /> Reject
+                    </button>
+                  </>
+                )}
+                <button type="button" onClick={() => handleDelete(m.id)}
+                  className="ml-auto p-1.5 rounded-lg text-gray-600 hover:text-red-400 hover:bg-red-500/10 transition">
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <div className="flex items-center gap-3 justify-center pt-2">
+          <button type="button" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
+            className="p-1.5 rounded-lg border border-slate-700 disabled:opacity-30 hover:bg-slate-700 transition"><ChevronLeft size={14} /></button>
+          <span className="text-xs text-gray-400">Page {page} of {totalPages}</span>
+          <button type="button" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+            className="p-1.5 rounded-lg border border-slate-700 disabled:opacity-30 hover:bg-slate-700 transition"><ChevronRight size={14} /></button>
+        </div>
+      )}
+
+      {/* Note / confirmation modal */}
+      {noteModal && (
+        <Modal onClose={() => setNoteModal(null)}>
+          <h3 className="text-base font-semibold text-white mb-1">
+            {statusLabel[noteModal.targetStatus]} Application
+          </h3>
+          <p className="text-xs text-gray-400 mb-3">
+            {noteModal.targetStatus === 'accepted' && 'The applicant will receive a congratulations email.'}
+            {noteModal.targetStatus === 'reviewed' && 'The applicant will be notified their application is under review.'}
+            {noteModal.targetStatus === 'rejected' && 'The applicant will receive a polite rejection email.'}
+          </p>
+          <label className="block text-xs text-gray-400 mb-1">
+            Optional note to applicant
+          </label>
+          <textarea
+            rows={3}
+            value={noteText}
+            onChange={e => setNoteText(e.target.value)}
+            placeholder="Add a personal note (visible in the email)…"
+            className="w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-600 resize-none mb-4"
+          />
+          <div className="flex gap-2 justify-end">
+            <button type="button" onClick={() => setNoteModal(null)}
+              className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-300 text-sm transition">
+              Cancel
+            </button>
+            <button type="button" onClick={confirmUpdate}
+              className={`px-4 py-2 rounded-lg text-white text-sm font-medium transition ${
+                noteModal.targetStatus === 'accepted' ? 'bg-emerald-600 hover:bg-emerald-700' :
+                noteModal.targetStatus === 'rejected' ? 'bg-red-600 hover:bg-red-700' :
+                'bg-blue-600 hover:bg-blue-700'
+              }`}>
+              Confirm
+            </button>
+          </div>
+        </Modal>
       )}
     </div>
   );
