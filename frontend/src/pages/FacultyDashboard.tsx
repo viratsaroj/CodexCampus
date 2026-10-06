@@ -659,7 +659,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
             {showViewMenu ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
           {showViewMenu && (
-            <div className="absolute left-0 top-full mt-1 z-20 bg-slate-900 border border-slate-700 rounded-xl shadow-xl min-w-[220px] py-1">
+            <div className="absolute left-0 top-full mt-1 z-50 bg-slate-900 border border-slate-700 rounded-xl shadow-xl min-w-[220px] py-1">
               {groups.map(g => (
                 <button
                   key={g.id}

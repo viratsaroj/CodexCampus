@@ -34,10 +34,10 @@ function App() {
 
   return (
     <Router>
-      <div className="min-h-screen bg-slate-950 text-white flex flex-col relative overflow-hidden">
+      <div className="min-h-screen bg-slate-950 text-white flex flex-col relative">
         {/* Abstract glowing orb backgrounds */}
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-cyan-500/20 rounded-full blur-[120px] pointer-events-none"></div>
-        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-500/20 rounded-full blur-[120px] pointer-events-none"></div>
+        <div className="fixed top-[-10%] left-[-10%] w-[40%] h-[40%] bg-cyan-500/20 rounded-full blur-[120px] pointer-events-none z-0"></div>
+        <div className="fixed bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-500/20 rounded-full blur-[120px] pointer-events-none z-0"></div>
 
         <Navbar />
         <main className="container mx-auto px-4 py-8 flex-1 z-10 relative">

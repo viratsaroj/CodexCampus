@@ -245,37 +245,50 @@ router.get('/department', requireAuth, async (req, res) => {
     // Fall back to project_members for projects submitted before migrate_v5.
     const groupProjectIds = projects.filter(p => p.is_group_project).map(p => p.id);
     if (groupProjectIds.length > 0) {
+      let emailRows = [];
+      let fallbackRows = [];
+
       // 1. Declared emails (registered → full_name; unregistered → null)
-      const { rows: emailRows } = await db.query(
-        `SELECT gpe.project_id,
-                gpe.email,
-                gpe.user_id,
-                u.full_name,
-                p.lead_author_id
-         FROM group_project_emails gpe
-         JOIN projects p ON p.id = gpe.project_id
-         LEFT JOIN users u ON u.id = gpe.user_id
-         WHERE gpe.project_id = ANY($1::int[])`,
-        [groupProjectIds]
-      );
+      // Guard: group_project_emails table may not exist yet (migration pending)
+      try {
+        const { rows } = await db.query(
+          `SELECT gpe.project_id,
+                  gpe.email,
+                  gpe.user_id,
+                  u.full_name,
+                  p.lead_author_id
+           FROM group_project_emails gpe
+           JOIN projects p ON p.id = gpe.project_id
+           LEFT JOIN users u ON u.id = gpe.user_id
+           WHERE gpe.project_id = ANY($1::int[])`,
+          [groupProjectIds]
+        );
+        emailRows = rows;
+      } catch (tableErr) {
+        // Table doesn't exist yet — fall through to project_members fallback
+        console.warn('group_project_emails table not found, using project_members fallback:', tableErr.message);
+      }
 
       // 2. Registered-member fallback for older projects (no row in group_project_emails)
       const coveredIds = new Set(emailRows.map(r => r.project_id));
       const uncoveredIds = groupProjectIds.filter(id => !coveredIds.has(id));
-      let fallbackRows = [];
       if (uncoveredIds.length > 0) {
-        const { rows: fbRows } = await db.query(
-          `SELECT pm.project_id,
-                  u.full_name, u.email,
-                  p.lead_author_id,
-                  pm.user_id
-           FROM project_members pm
-           JOIN projects p ON p.id = pm.project_id
-           JOIN users u ON u.id = pm.user_id
-           WHERE pm.project_id = ANY($1::int[])`,
-          [uncoveredIds]
-        );
-        fallbackRows = fbRows;
+        try {
+          const { rows: fbRows } = await db.query(
+            `SELECT pm.project_id,
+                    u.full_name, u.email,
+                    p.lead_author_id,
+                    pm.user_id
+             FROM project_members pm
+             JOIN projects p ON p.id = pm.project_id
+             JOIN users u ON u.id = pm.user_id
+             WHERE pm.project_id = ANY($1::int[])`,
+            [uncoveredIds]
+          );
+          fallbackRows = fbRows;
+        } catch (fbErr) {
+          console.warn('project_members fallback query failed:', fbErr.message);
+        }
       }
 
       // Build map: project_id → member list
@@ -612,19 +625,29 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
         }
 
         // Always persist the declared email (for faculty visibility of unregistered members)
-        await client.query(
-          'INSERT INTO group_project_emails (project_id, email, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-          [projectId, email, registeredId]
-        );
+        // Guard: group_project_emails table may not exist yet (migration pending)
+        try {
+          await client.query(
+            'INSERT INTO group_project_emails (project_id, email, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+            [projectId, email, registeredId]
+          );
+        } catch (e) {
+          if (!e.message.includes('group_project_emails')) throw e;
+          console.warn('group_project_emails table not found, skipping email tracking');
+        }
       }
 
       // Also store the lead author's email so the full declared list is complete
       const { rows: leadRows } = await client.query('SELECT email FROM users WHERE id = $1', [leadAuthorId]);
       if (leadRows.length > 0) {
-        await client.query(
-          'INSERT INTO group_project_emails (project_id, email, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-          [projectId, leadRows[0].email, leadAuthorId]
-        );
+        try {
+          await client.query(
+            'INSERT INTO group_project_emails (project_id, email, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+            [projectId, leadRows[0].email, leadAuthorId]
+          );
+        } catch (e) {
+          if (!e.message.includes('group_project_emails')) throw e;
+        }
       }
     }
 
