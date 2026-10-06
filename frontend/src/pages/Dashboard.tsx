@@ -604,9 +604,9 @@ const Dashboard = () => {
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-violet-950 to-purple-900 p-8 border border-violet-700/50">
           <div className="relative z-10">
             <p className="text-violet-300 text-sm font-semibold uppercase tracking-widest mb-2">Project Admin</p>
-            <h2 className="text-3xl font-extrabold text-white leading-tight">Super Admin Panel</h2>
+            <h2 className="text-3xl font-extrabold text-white leading-tight">CodexCampusHQ Panel</h2>
             <p className="text-purple-200 mt-1.5 text-base font-medium">
-              Full platform access — manage colleges, users, projects &amp; requests
+              Full Platform Access: manage colleges, users, reports &amp; requests
             </p>
           </div>
           {/* Decorative blob */}
