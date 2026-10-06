@@ -37,6 +37,13 @@ interface EvaluationGroup {
   marked_count: number;
 }
 
+interface GroupMember {
+  user_id: number | null;
+  full_name: string | null;
+  email: string;
+  is_lead: boolean;
+}
+
 interface DeptProject {
   id: number;
   title: string;
@@ -54,6 +61,8 @@ interface DeptProject {
   faculty_marks?: number | null;
   faculty_max_marks?: number | null;
   faculty_remarks?: string | null;
+  is_group_project?: boolean;
+  group_members?: GroupMember[];
 }
 
 interface DeptStats {
@@ -65,27 +74,55 @@ interface DeptStats {
 }
 
 // ── CSV export helper ─────────────────────────────────────────────────────────
+// For group projects, emits one row per member so every student's mark is recorded.
 const exportCSV = (projects: DeptProject[], college: string, department: string) => {
   const headers = [
-    'Title', 'Author', 'Author Email', 'Branch', 'Grad Year',
+    'Title', 'Type', 'Author / Team Lead', 'Member Name', 'Member Email',
+    'Branch', 'Grad Year',
     'Status', 'Tech Stacks', 'Live Link',
     'Marks', 'Max Marks', 'Remarks',
     'Submitted On',
   ];
-  const rows = projects.map(p => [
-    `"${(p.title || '').replace(/"/g, '""')}"`,
-    `"${(p.author_name || '').replace(/"/g, '""')}"`,
-    `"${(p.author_email || '').replace(/"/g, '""')}"`,
-    `"${(p.author_branch || '').replace(/"/g, '""')}"`,
-    p.author_grad_year ?? '',
-    `"${(p.status || '').replace(/"/g, '""')}"`,
-    `"${(p.tech_stacks || []).filter(Boolean).join(', ').replace(/"/g, '""')}"`,
-    `"${(p.live_link || '').replace(/"/g, '""')}"`,
-    p.faculty_marks != null ? p.faculty_marks : '',
-    p.faculty_max_marks != null ? p.faculty_max_marks : 100,
-    `"${(p.faculty_remarks || '').replace(/"/g, '""')}"`,
-    `"${p.created_at ? new Date(p.created_at).toLocaleDateString() : ''}"`,
-  ]);
+
+  const rows: string[][] = [];
+  for (const p of projects) {
+    const baseRow = [
+      `"${(p.title || '').replace(/"/g, '""')}"`,
+      p.is_group_project ? '"Group"' : '"Individual"',
+      `"${(p.author_name || '').replace(/"/g, '""')}"`,
+    ];
+    const tail = [
+      `"${(p.author_branch || '').replace(/"/g, '""')}"`,
+      String(p.author_grad_year ?? ''),
+      `"${(p.status || '').replace(/"/g, '""')}"`,
+      `"${(p.tech_stacks || []).filter(Boolean).join(', ').replace(/"/g, '""')}"`,
+      `"${(p.live_link || '').replace(/"/g, '""')}"`,
+      p.faculty_marks != null ? String(p.faculty_marks) : '',
+      p.faculty_max_marks != null ? String(p.faculty_max_marks) : '100',
+      `"${(p.faculty_remarks || '').replace(/"/g, '""')}"`,
+      `"${p.created_at ? new Date(p.created_at).toLocaleDateString() : ''}"`,
+    ];
+
+    if (p.is_group_project && p.group_members && p.group_members.length > 0) {
+      for (const m of p.group_members) {
+        const displayName = m.full_name || m.email.split('@')[0];
+        rows.push([
+          ...baseRow,
+          `"${displayName.replace(/"/g, '""')}"`,
+          `"${m.email.replace(/"/g, '""')}"`,
+          ...tail,
+        ]);
+      }
+    } else {
+      rows.push([
+        ...baseRow,
+        `"${(p.author_name || '').replace(/"/g, '""')}"`,
+        `"${(p.author_email || '').replace(/"/g, '""')}"`,
+        ...tail,
+      ]);
+    }
+  }
+
   const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
   const blob = new Blob([csv], { type: 'text/csv' });
   const url = URL.createObjectURL(blob);
@@ -922,6 +959,11 @@ const DeptProjectRow = ({
 }: DeptProjectRowProps) => {
   const badge = statusColors[p.status ?? 'Unknown'] ?? statusColors['Unknown'];
   const hasMarks = p.faculty_marks != null;
+  const members = p.group_members ?? [];
+
+  // Helper: display name for a member (full_name if registered, else local part of email)
+  const memberLabel = (m: GroupMember) =>
+    m.full_name ? m.full_name : m.email.split('@')[0];
 
   return (
     <div className="glass rounded-xl p-4 flex flex-col gap-3 hover:border-indigo-500/30 transition group">
@@ -930,6 +972,13 @@ const DeptProjectRow = ({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h4 className="font-semibold text-sm group-hover:text-indigo-300 transition truncate">{p.title}</h4>
+            {/* Group Project tag */}
+            {p.is_group_project && (
+              <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25 shrink-0 font-medium">
+                <Users size={10} />
+                Group Project
+              </span>
+            )}
             {p.status && (
               <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${badge.badge}`}>{p.status}</span>
             )}
@@ -1009,12 +1058,53 @@ const DeptProjectRow = ({
         </div>
       </div>
 
+      {/* ── Group members panel (faculty-only, shown inline below main row) ── */}
+      {p.is_group_project && members.length > 0 && (
+        <div
+          className="border-t border-violet-500/15 pt-2.5 mt-0.5"
+          onClick={e => e.stopPropagation()}
+        >
+          <p className="text-[11px] text-violet-400 font-semibold mb-1.5 flex items-center gap-1">
+            <Users size={11} /> Team Members ({members.length})
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {members.map(m => (
+              <span
+                key={m.user_id}
+                title={m.email}
+                className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border ${
+                  m.is_lead
+                    ? 'bg-indigo-500/10 border-indigo-500/25 text-indigo-300'
+                    : 'bg-slate-700/60 border-slate-600/50 text-gray-300'
+                }`}
+              >
+                {m.is_lead && (
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-indigo-400 bg-indigo-500/20 px-1 py-0.5 rounded">
+                    Lead
+                  </span>
+                )}
+                <span className="font-medium">{memberLabel(m)}</span>
+                {!m.full_name && (
+                  <span className="text-gray-500 text-[10px]">({m.email})</span>
+                )}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── Inline mark editor ── */}
       {isEditing && (
         <div
           className="border-t border-slate-700/60 pt-3 space-y-2"
           onClick={e => e.stopPropagation()}
         >
+          {p.is_group_project && members.length > 0 && (
+            <p className="text-xs text-violet-300/80 flex items-center gap-1">
+              <Users size={11} />
+              This mark will apply to all {members.length} group member{members.length !== 1 ? 's' : ''}.
+            </p>
+          )}
           <div className="flex flex-wrap gap-2 items-end">
             <div>
               <label className="text-xs text-gray-500 mb-1 block">Marks</label>

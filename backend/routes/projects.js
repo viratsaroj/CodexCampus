@@ -240,6 +240,63 @@ router.get('/department', requireAuth, async (req, res) => {
       projects = rows.filter(r => r.tech_stacks && r.tech_stacks.some(x => x && x.toLowerCase() === t));
     }
 
+    // Enrich group projects with member list.
+    // Prefer group_project_emails (stores ALL declared emails including unregistered).
+    // Fall back to project_members for projects submitted before migrate_v5.
+    const groupProjectIds = projects.filter(p => p.is_group_project).map(p => p.id);
+    if (groupProjectIds.length > 0) {
+      // 1. Declared emails (registered → full_name; unregistered → null)
+      const { rows: emailRows } = await db.query(
+        `SELECT gpe.project_id,
+                gpe.email,
+                gpe.user_id,
+                u.full_name,
+                p.lead_author_id
+         FROM group_project_emails gpe
+         JOIN projects p ON p.id = gpe.project_id
+         LEFT JOIN users u ON u.id = gpe.user_id
+         WHERE gpe.project_id = ANY($1::int[])`,
+        [groupProjectIds]
+      );
+
+      // 2. Registered-member fallback for older projects (no row in group_project_emails)
+      const coveredIds = new Set(emailRows.map(r => r.project_id));
+      const uncoveredIds = groupProjectIds.filter(id => !coveredIds.has(id));
+      let fallbackRows = [];
+      if (uncoveredIds.length > 0) {
+        const { rows: fbRows } = await db.query(
+          `SELECT pm.project_id,
+                  u.full_name, u.email,
+                  p.lead_author_id,
+                  pm.user_id
+           FROM project_members pm
+           JOIN projects p ON p.id = pm.project_id
+           JOIN users u ON u.id = pm.user_id
+           WHERE pm.project_id = ANY($1::int[])`,
+          [uncoveredIds]
+        );
+        fallbackRows = fbRows;
+      }
+
+      // Build map: project_id → member list
+      const membersByProject = {};
+      const allRows = [...emailRows, ...fallbackRows];
+      for (const r of allRows) {
+        if (!membersByProject[r.project_id]) membersByProject[r.project_id] = [];
+        const displayName = r.full_name || null; // null → frontend shows pre-@ of email
+        membersByProject[r.project_id].push({
+          user_id: r.user_id || null,
+          full_name: displayName,
+          email: r.email,
+          is_lead: r.user_id != null && r.user_id === r.lead_author_id,
+        });
+      }
+      projects = projects.map(p => ({
+        ...p,
+        group_members: p.is_group_project ? (membersByProject[p.id] || []) : [],
+      }));
+    }
+
     // ── Stats summary ─────────────────────────────────────────────────────────
     const total = projects.length;
     const byStatus = projects.reduce((acc, p) => {
@@ -544,15 +601,30 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
     if (isGroup && Array.isArray(teamEmailsArr) && teamEmailsArr.length > 0) {
       for (const email of teamEmailsArr) {
         const { rows: userRows } = await client.query('SELECT id FROM users WHERE email = $1', [email]);
-        if (userRows.length > 0) {
-          const memberId = userRows[0].id;
-          if (memberId !== leadAuthorId) {
-            await client.query(
-              'INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)',
-              [projectId, memberId]
-            );
-          }
+        const registeredId = userRows.length > 0 ? userRows[0].id : null;
+
+        // Add to project_members if registered and not already the lead
+        if (registeredId && registeredId !== leadAuthorId) {
+          await client.query(
+            'INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+            [projectId, registeredId]
+          );
         }
+
+        // Always persist the declared email (for faculty visibility of unregistered members)
+        await client.query(
+          'INSERT INTO group_project_emails (project_id, email, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+          [projectId, email, registeredId]
+        );
+      }
+
+      // Also store the lead author's email so the full declared list is complete
+      const { rows: leadRows } = await client.query('SELECT email FROM users WHERE id = $1', [leadAuthorId]);
+      if (leadRows.length > 0) {
+        await client.query(
+          'INSERT INTO group_project_emails (project_id, email, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+          [projectId, leadRows[0].email, leadAuthorId]
+        );
       }
     }
 

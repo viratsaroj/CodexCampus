@@ -185,6 +185,44 @@ router.post('/register', async (req, res) => {
       [fullName, email, passwordHash, mobile, canonicalCollegeName, course, canonicalBranch, gradYear, role, departmentCode || null]
     );
 
+    const newUserId = newUser[0].id;
+
+    // ── Backfill group project membership for previously unregistered team members ──
+    // When a student was listed as a team member before they registered, their email
+    // is stored in group_project_emails with user_id = NULL.
+    // Now that they have an account, link them up: set user_id and add project_members rows.
+    try {
+      // Find all unresolved entries for this email
+      const { rows: pendingEntries } = await db.query(
+        `SELECT gpe.project_id, p.lead_author_id
+         FROM group_project_emails gpe
+         JOIN projects p ON p.id = gpe.project_id
+         WHERE gpe.email = $1 AND gpe.user_id IS NULL`,
+        [email]
+      );
+
+      if (pendingEntries.length > 0) {
+        for (const entry of pendingEntries) {
+          // Resolve the email → new user
+          await db.query(
+            `UPDATE group_project_emails SET user_id = $1 WHERE project_id = $2 AND email = $3`,
+            [newUserId, entry.project_id, email]
+          );
+
+          // Add to project_members (skip if already there or if they are the lead)
+          if (newUserId !== entry.lead_author_id) {
+            await db.query(
+              `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+              [entry.project_id, newUserId]
+            );
+          }
+        }
+      }
+    } catch (backfillErr) {
+      // Non-fatal — registration still succeeds; backfill can be retried manually
+      console.warn('Group membership backfill warning:', backfillErr.message);
+    }
+
     await db.query('DELETE FROM otps WHERE email = $1', [email]);
 
     // If faculty registered, store their domain in institutions for future student lookups

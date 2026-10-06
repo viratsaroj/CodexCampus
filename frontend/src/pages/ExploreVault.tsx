@@ -27,6 +27,7 @@ interface Project {
   roles_needed?: string;
   stipend_amount?: string;
   duration?: string;
+  is_group_project?: boolean;
 }
 
 const statusColors: Record<string, string> = {
@@ -491,15 +492,22 @@ const ExploreVault = () => {
                   onClick={() => navigate(`/project/${p.id}`)}
                   className={`glass p-6 rounded-xl hover:border-cyan-500/50 transition group relative flex flex-col cursor-pointer ${p.is_hq_post ? 'border-cyan-500/20 bg-cyan-500/3' : ''}`}
                 >
-                  {/* CodexCampusHQ badge — pinned top-left */}
-                  {p.is_hq_post && (
-                    <div className="flex items-center gap-1.5 mb-2">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gradient-to-r from-cyan-500/25 to-blue-500/25 text-cyan-300 border border-cyan-500/30">
-                        ✦ CodexCampusHQ
-                      </span>
-                      {p.is_problem_stmt && (
+                  {/* Badges row — HQ + Group Project */}
+                  {(p.is_hq_post || p.is_group_project) && (
+                    <div className="flex items-center gap-1.5 mb-2 flex-wrap">
+                      {p.is_hq_post && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gradient-to-r from-cyan-500/25 to-blue-500/25 text-cyan-300 border border-cyan-500/30">
+                          ✦ CodexCampusHQ
+                        </span>
+                      )}
+                      {p.is_hq_post && p.is_problem_stmt && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/20">
                           Open to Contributors
+                        </span>
+                      )}
+                      {p.is_group_project && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25">
+                          👥 Group Project
                         </span>
                       )}
                     </div>
