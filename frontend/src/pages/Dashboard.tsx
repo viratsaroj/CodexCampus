@@ -150,6 +150,11 @@ interface ProjectEditModalProps {
 const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }: ProjectEditModalProps) => {
   const [newTech, setNewTech] = useState('');
 
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = ''; };
+  }, []);
+
   const addTech = () => {
     const t = newTech.trim();
     if (!t) return;
