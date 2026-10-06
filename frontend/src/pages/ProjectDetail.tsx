@@ -283,17 +283,20 @@ const ReportModal = ({ projectId, onClose }: ReportModalProps) => {
               {showAdvanced && (
                 <div className="flex gap-2 mt-2">
                   {(['low', 'medium', 'high'] as const).map(s => (
-                    <label key={s} className={`flex-1 text-center py-1.5 rounded-lg border cursor-pointer text-xs font-medium transition capitalize ${
-                      severity === s
-                        ? s === 'high'   ? 'border-red-500/60 bg-red-500/10 text-red-300'
-                        : s === 'medium' ? 'border-yellow-500/60 bg-yellow-500/10 text-yellow-300'
-                        :                  'border-slate-600 bg-slate-700 text-gray-300'
-                        : 'border-slate-700 text-gray-500 hover:border-slate-600'
-                    }`}>
-                      <input type="radio" name="severity" value={s} checked={severity === s}
-                        onChange={() => setSeverity(s)} className="sr-only" />
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setSeverity(s)}
+                      className={`flex-1 text-center py-1.5 rounded-lg border cursor-pointer text-xs font-medium transition capitalize ${
+                        severity === s
+                          ? s === 'high'   ? 'border-red-500/60 bg-red-500/10 text-red-300'
+                          : s === 'medium' ? 'border-yellow-500/60 bg-yellow-500/10 text-yellow-300'
+                          :                  'border-slate-600 bg-slate-700 text-gray-300'
+                          : 'border-slate-700 text-gray-500 hover:border-slate-600'
+                      }`}
+                    >
                       {s}
-                    </label>
+                    </button>
                   ))}
                 </div>
               )}

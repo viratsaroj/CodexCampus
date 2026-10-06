@@ -176,7 +176,7 @@ const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }
             <h3 className="text-xl font-bold mb-1">Edit Project</h3>
             <p className="text-gray-400 text-xs">Update your project details. Only you (the lead author) can edit this.</p>
           </div>
-          <button type="button" onClick={onClose} className="text-gray-400 hover:text-white transition ml-4 shrink-0 mt-0.5">
+          <button type="button" onClick={(e) => { e.stopPropagation(); onClose(); }} className="text-gray-400 hover:text-white transition ml-4 shrink-0 mt-0.5">
             <X size={18} />
           </button>
         </div>
