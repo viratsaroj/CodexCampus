@@ -179,19 +179,25 @@ marksRouter.post('/:id/marks', requireAuth, async (req, res) => {
   }
 
   try {
-    // Verify the project belongs to one of this faculty's evaluation groups
-    // (superadmin bypasses this check)
-    if (req.user.role === 'faculty') {
-      const { rows: projRows } = await db.query(
-        `SELECT p.evaluation_group_id, eg.faculty_id
-         FROM projects p
-         LEFT JOIN evaluation_groups eg ON eg.id = p.evaluation_group_id
-         WHERE p.id = $1`,
-        [projectId]
-      );
-      if (!projRows.length) return res.status(404).json({ error: 'Project not found' });
+    // Fetch project row — needed for both the HQ-post guard and the faculty group check
+    const { rows: projRows } = await db.query(
+      `SELECT p.evaluation_group_id, p.is_hq_post, eg.faculty_id
+       FROM projects p
+       LEFT JOIN evaluation_groups eg ON eg.id = p.evaluation_group_id
+       WHERE p.id = $1`,
+      [projectId]
+    );
+    if (!projRows.length) return res.status(404).json({ error: 'Project not found' });
 
-      const proj = projRows[0];
+    const proj = projRows[0];
+
+    // Block marks on superadmin HQ posts — no one may evaluate them
+    if (proj.is_hq_post) {
+      return res.status(403).json({ error: 'Marks cannot be assigned to HQ posts' });
+    }
+
+    // Faculty: verify the project belongs to one of their own evaluation groups
+    if (req.user.role === 'faculty') {
       if (!proj.evaluation_group_id || proj.faculty_id !== req.user.userId) {
         return res.status(403).json({
           error: 'You can only assign marks to projects in your evaluation group',

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Users, Building2, FolderOpen, Globe, Search,
@@ -9,6 +9,18 @@ import {
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
+
+// Delays updating `value` until the user stops typing for `delay` ms
+function useDebouncedValue<T>(value: T, delay = 300): T {
+  const [debounced, setDebounced] = useState<T>(value);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setDebounced(value), delay);
+    return () => { if (timer.current) clearTimeout(timer.current); };
+  }, [value, delay]);
+  return debounced;
+}
 
 interface AdminTab {
   id: string;
@@ -197,6 +209,7 @@ const UsersTab = () => {
   const [loading, setLoading]     = useState(false);
   const [error, setError]         = useState('');
   const [search, setSearch]       = useState('');
+  const debouncedSearch           = useDebouncedValue(search);
   const [roleFilter, setRoleFilter] = useState('');
   const [delTarget, setDelTarget] = useState<AdminUser | null>(null);
   const [delMode, setDelMode]     = useState<'full' | 'projects'>('full');
@@ -207,13 +220,13 @@ const UsersTab = () => {
   const fetchUsers = useCallback(() => {
     setLoading(true); setError('');
     const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
-    if (search)     p.set('search', search);
-    if (roleFilter) p.set('role', roleFilter);
+    if (debouncedSearch) p.set('search', debouncedSearch);
+    if (roleFilter)      p.set('role', roleFilter);
     api.get<{ error?: string; users: AdminUser[]; total: number }>(`/api/admin/users?${p}`)
       .then(d => { if (d.error) throw new Error(d.error); setUsers(d.users); setTotal(d.total); })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
-  }, [page, search, roleFilter]);
+  }, [page, debouncedSearch, roleFilter]);
 
   useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
@@ -364,6 +377,7 @@ const ProjectsTab = () => {
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState('');
   const [search, setSearch]     = useState('');
+  const debouncedSearch         = useDebouncedValue(search);
   const [statusFilter, setStatusFilter] = useState('');
   const [delId, setDelId]       = useState<number | null>(null);
   const [delLoading, setDelLoading] = useState(false);
@@ -372,13 +386,13 @@ const ProjectsTab = () => {
   const fetchProjects = useCallback(() => {
     setLoading(true); setError('');
     const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
-    if (search)       p.set('search', search);
-    if (statusFilter) p.set('status', statusFilter);
+    if (debouncedSearch) p.set('search', debouncedSearch);
+    if (statusFilter)    p.set('status', statusFilter);
     api.get<{ error?: string; projects: AdminProject[]; total: number }>(`/api/admin/projects?${p}`)
       .then(d => { if (d.error) throw new Error(d.error); setProjects(d.projects); setTotal(d.total); })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
-  }, [page, search, statusFilter]);
+  }, [page, debouncedSearch, statusFilter]);
 
   useEffect(() => { fetchProjects(); }, [fetchProjects]);
 

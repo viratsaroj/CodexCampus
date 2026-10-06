@@ -614,10 +614,10 @@ const Dashboard = () => {
         </div>
       )}
 
-      <div className="flex flex-col md:flex-row gap-8">
+      <div className="isolate flex flex-col md:flex-row gap-8">
         {/* Sidebar */}
         <div className="w-full md:w-64 flex-shrink-0">
-          <div className="glass p-6 rounded-2xl flex flex-col items-center text-center">
+          <div className="glass p-6 rounded-2xl flex flex-col items-center text-center bg-slate-900/60">
             <button
               onClick={() => handleTab('profile')}
               className="w-20 h-20 bg-gradient-to-tr from-cyan-400 to-blue-500 rounded-full flex items-center justify-center text-2xl font-bold text-white mb-3 shadow-lg shadow-cyan-500/20 hover:opacity-90 transition cursor-pointer"
@@ -630,7 +630,7 @@ const Dashboard = () => {
             {profile?.college_name && <p className="text-gray-400 text-xs mt-1">{profile.college_name}</p>}
           </div>
 
-          <div className="mt-4 glass rounded-2xl overflow-hidden">
+          <div className="mt-4 glass rounded-2xl overflow-hidden bg-slate-900/60">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;

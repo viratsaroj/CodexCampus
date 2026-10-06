@@ -10,7 +10,7 @@ import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
 
 // Read from localStorage — avoids an extra API call
-const getUser = (): { role?: string; college_name?: string } => {
+const getUser = (): { id?: number; role?: string; college_name?: string } => {
   try { return JSON.parse(localStorage.getItem('user') ?? 'null') ?? {}; }
   catch { return {}; }
 };
@@ -44,6 +44,8 @@ interface Project {
   roles_needed?: string;
   stipend_amount?: string;
   duration?: string;
+  evaluation_group_id?: number | null;
+  group_faculty_id?: number | null;
 }
 
 interface SectionProps {
@@ -74,6 +76,11 @@ const ContributeModal = ({ projectId, projectTitle, mode, onClose }: ContributeM
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = ''; };
+  }, []);
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }));
@@ -200,6 +207,11 @@ const ReportModal = ({ projectId, onClose }: ReportModalProps) => {
   const [success, setSuccess]       = useState(false);
   const [error, setError]           = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
+
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = ''; };
+  }, []);
 
   const CATEGORIES = [
     { val: 'suspicious_file', label: 'Suspicious File or Link' },
@@ -333,7 +345,9 @@ const ProjectDetail = () => {
   const [showReport, setShowReport] = useState(false);
 
   // ── Faculty mark state ────────────────────────────────────────────────────
-  const isFaculty = getUser().role === 'faculty';
+  const currentUser = getUser();
+  const isFaculty = currentUser.role === 'faculty';
+  const currentUserId = currentUser.id as number | undefined;
   const [existingMark, setExistingMark] = useState<{ marks: number; max_marks: number; remarks: string | null } | null>(null);
   const [showMarkForm, setShowMarkForm]   = useState(false);
   const [markInput, setMarkInput]         = useState('');
@@ -636,7 +650,7 @@ const ProjectDetail = () => {
         )}
 
         {/* ── Faculty Mark Panel ── */}
-        {isFaculty && (
+        {isFaculty && !p.is_hq_post && !!p.evaluation_group_id && p.group_faculty_id === currentUserId && (
           <div className="mt-5 border-t border-slate-700/50 pt-5">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">

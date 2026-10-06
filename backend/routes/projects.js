@@ -377,16 +377,18 @@ router.get('/:id', requireAuth, async (req, res) => {
     const { rows } = await db.query(
       `SELECT p.id, p.title, p.description, p.core_problem, p.what_works, p.known_bugs,
               p.status, p.is_group_project, p.live_link, p.doc_url, p.created_at,
-              p.lead_author_id,
+              p.lead_author_id, p.evaluation_group_id, p.is_hq_post,
               u.full_name as author_name, u.email as author_email,
               u.college_name, u.branch as author_branch,
               u.grad_year as author_grad_year,
-              array_agg(DISTINCT ts.name) as tech_stacks
+              array_agg(DISTINCT ts.name) as tech_stacks,
+              eg.faculty_id AS group_faculty_id
        FROM projects p
        JOIN users u ON p.lead_author_id = u.id
        LEFT JOIN tech_stacks ts ON p.id = ts.project_id
+       LEFT JOIN evaluation_groups eg ON eg.id = p.evaluation_group_id
        WHERE p.id = $1
-       GROUP BY p.id, u.full_name, u.email, u.college_name, u.branch, u.grad_year`,
+       GROUP BY p.id, u.full_name, u.email, u.college_name, u.branch, u.grad_year, eg.faculty_id`,
       [projectId]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Project not found' });

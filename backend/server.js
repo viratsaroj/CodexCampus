@@ -76,10 +76,10 @@ const checkEmailLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-// Admin Limiter: 60 per 15 min per IP — admin panel browsing
+// Admin Limiter: 300 per 15 min per IP — single trusted superadmin user
 const adminLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 60,
+  max: 300,
   message: { error: 'Too many admin requests. Please slow down.' },
   standardHeaders: true,
   legacyHeaders: false,
