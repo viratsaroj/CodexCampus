@@ -70,20 +70,36 @@ const Section = ({ icon: Icon, color, title, children }: SectionProps) => (
 interface ContributeModalProps { projectId: number; projectTitle: string; mode: 'contribute' | 'maintain'; onClose: () => void; }
 const ContributeModal = ({ projectId, projectTitle, mode, onClose }: ContributeModalProps) => {
   const currentUser = getUser();
+
+  // Auto-fill from localStorage user profile
+  const storedUser = (() => {
+    try { return JSON.parse(localStorage.getItem('user') ?? 'null') as { full_name?: string; fullName?: string; email?: string; college_name?: string } | null; }
+    catch { return null; }
+  })();
+
   const [form, setForm] = useState({
-    fullName: '', personalEmail: '', collegeEmail: '',
-    mobile: '', currentYear: '', collegeName: currentUser.college_name || '', message: '',
+    fullName: storedUser?.fullName ?? storedUser?.full_name ?? '',
+    personalEmail: storedUser?.email ?? '',
+    collegeEmail: '',
+    mobile: '',
+    currentYear: '',
+    collegeName: currentUser.college_name ?? storedUser?.college_name ?? '',
+    message: '',
   });
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
+  // Lock body scroll without jumping to top
   useEffect(() => {
     const scrollY = window.scrollY;
-    window.scrollTo(0, 0);
-    document.body.style.overflow = 'hidden';
+    document.body.style.top = `-${scrollY}px`;
+    document.body.style.position = 'fixed';
+    document.body.style.width = '100%';
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.position = '';
+      document.body.style.top = '';
+      document.body.style.width = '';
       window.scrollTo(0, scrollY);
     };
   }, []);
@@ -93,22 +109,24 @@ const ContributeModal = ({ projectId, projectTitle, mode, onClose }: ContributeM
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.fullName || !form.personalEmail || !form.mobile || !form.currentYear) {
+    if (!form.fullName.trim() || !form.personalEmail.trim() || !form.mobile.trim() || !form.currentYear) {
       setError('Full name, personal email, mobile and year of study are required.'); return;
     }
     setLoading(true); setError('');
     try {
-      const res = await api.post<{ message?: string; error?: string }>(
-        `/api/projects/${projectId}/contribute`, {
-          fullName: form.fullName.trim(),
-          personalEmail: form.personalEmail.trim(),
-          collegeEmail: form.collegeEmail.trim() || undefined,
-          mobile: form.mobile.trim(),
-          currentYear: form.currentYear,
-          collegeName: form.collegeName.trim() || undefined,
-          message: form.message.trim() || undefined,
-        }
-      );
+      const endpoint = mode === 'maintain'
+        ? `/api/projects/${projectId}/maintain`
+        : `/api/projects/${projectId}/contribute`;
+      const res = await api.post<{ message?: string; error?: string }>(endpoint, {
+        fullName: form.fullName.trim(),
+        personalEmail: form.personalEmail.trim(),
+        collegeEmail: form.collegeEmail.trim() || undefined,
+        mobile: form.mobile.trim(),
+        currentYear: form.currentYear,
+        collegeName: form.collegeName.trim() || undefined,
+        message: form.message.trim() || undefined,
+        mode,
+      });
       if (res.error) throw new Error(res.error);
       setSuccess(true);
     } catch (err) {
@@ -121,9 +139,9 @@ const ContributeModal = ({ projectId, projectTitle, mode, onClose }: ContributeM
   const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4 py-6"
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-md px-4 py-6"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="glass rounded-2xl p-6 w-full max-w-lg border border-slate-700 max-h-[90vh] overflow-y-auto">
+      <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-base font-semibold text-white">

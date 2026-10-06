@@ -44,17 +44,6 @@ const AdminDashboard = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="p-2 rounded-lg bg-red-500/10">
-          <Globe size={20} className="text-red-400" />
-        </div>
-        <div>
-          <h2 className="text-xl font-bold text-white">Super Admin Panel</h2>
-          <p className="text-xs text-gray-500">Full platform access — visible only to you</p>
-        </div>
-      </div>
-
       {/* Tab bar — scrollable on mobile */}
       <div className="flex gap-1 bg-slate-800/50 p-1 rounded-xl overflow-x-auto">
         {TABS.map(({ id, label, icon: Icon }) => (

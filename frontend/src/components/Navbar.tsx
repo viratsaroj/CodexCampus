@@ -59,7 +59,7 @@ const Navbar = () => {
 
   return (
     <>
-      <nav className="glass sticky top-0 z-40 px-4 sm:px-6 py-4 mb-8">
+      <nav className="glass px-4 sm:px-6 py-4 mb-8">
         <div className="container mx-auto flex justify-between items-center">
 
           {/* Logo */}

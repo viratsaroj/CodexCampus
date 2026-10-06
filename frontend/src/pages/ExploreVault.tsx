@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react';
+import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, ChevronDown, ChevronUp, Users, Wrench, CheckCircle2, type LucideIcon } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
 
@@ -108,6 +108,146 @@ const EmptyVaultState = ({ hasFilters, onClear, collegeName }: EmptyVaultStatePr
   );
 };
 
+// ── Contribute/Maintain Modal (local to ExploreVault) ────────────────────────
+interface VaultContributeModalProps {
+  projectId: number;
+  projectTitle: string;
+  mode: 'contribute' | 'maintain';
+  onClose: () => void;
+}
+const VaultContributeModal = ({ projectId, projectTitle, mode, onClose }: VaultContributeModalProps) => {
+  const storedUser = (() => {
+    try { return JSON.parse(localStorage.getItem('user') ?? 'null') as { full_name?: string; fullName?: string; email?: string; college_name?: string } | null; }
+    catch { return null; }
+  })();
+  const [form, setForm] = useState({
+    fullName: storedUser?.fullName ?? storedUser?.full_name ?? '',
+    personalEmail: storedUser?.email ?? '',
+    collegeEmail: '',
+    mobile: '',
+    currentYear: '',
+    collegeName: storedUser?.college_name ?? '',
+    message: '',
+  });
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const scrollY = window.scrollY;
+    document.body.style.top = `-${scrollY}px`;
+    document.body.style.position = 'fixed';
+    document.body.style.width = '100%';
+    return () => {
+      document.body.style.position = '';
+      document.body.style.top = '';
+      document.body.style.width = '';
+      window.scrollTo(0, scrollY);
+    };
+  }, []);
+
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setForm(f => ({ ...f, [k]: e.target.value }));
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.fullName.trim() || !form.personalEmail.trim() || !form.mobile.trim() || !form.currentYear) {
+      setError('Full name, personal email, mobile and year of study are required.'); return;
+    }
+    setLoading(true); setError('');
+    try {
+      const endpoint = mode === 'maintain'
+        ? `/api/projects/${projectId}/maintain`
+        : `/api/projects/${projectId}/contribute`;
+      const res = await api.post<{ message?: string; error?: string }>(endpoint, {
+        fullName: form.fullName.trim(), personalEmail: form.personalEmail.trim(),
+        collegeEmail: form.collegeEmail.trim() || undefined, mobile: form.mobile.trim(),
+        currentYear: form.currentYear, collegeName: form.collegeName.trim() || undefined,
+        message: form.message.trim() || undefined, mode,
+      });
+      if (res.error) throw new Error(res.error);
+      setSuccess(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to submit. Please try again.');
+    } finally { setLoading(false); }
+  };
+
+  const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-md px-4 py-6"
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="text-base font-semibold text-white">
+              {mode === 'maintain' ? 'Apply to Maintain Project' : 'Request to Contribute'}
+            </h3>
+            <p className="text-xs text-gray-500 mt-0.5 truncate max-w-[260px]">{projectTitle}</p>
+          </div>
+          <button onClick={onClose} className="text-gray-500 hover:text-white transition"><X size={18} /></button>
+        </div>
+        {success ? (
+          <div className="text-center py-6 space-y-3">
+            <CheckCircle2 size={40} className="text-emerald-400 mx-auto" />
+            <p className="text-white font-medium">{mode === 'maintain' ? 'Application Submitted!' : 'Request Submitted!'}</p>
+            <p className="text-sm text-gray-400">We'll review your application and get back to you soon.</p>
+            <button onClick={onClose} className="mt-2 px-6 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm transition">Close</button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-3">
+            {error && <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-xs rounded-lg p-2.5">{error}</div>}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <label className="block text-xs text-gray-400 mb-1">Full Name <span className="text-red-400">*</span></label>
+                <input type="text" placeholder="Your full name" className={inputClass} value={form.fullName} onChange={set('fullName')} />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Personal Email <span className="text-red-400">*</span></label>
+                <input type="email" placeholder="you@gmail.com" className={inputClass} value={form.personalEmail} onChange={set('personalEmail')} />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">College Email <span className="text-gray-600">(optional)</span></label>
+                <input type="email" placeholder="you@college.edu" className={inputClass} value={form.collegeEmail} onChange={set('collegeEmail')} />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Mobile <span className="text-red-400">*</span></label>
+                <input type="tel" placeholder="+91XXXXXXXXXX" className={inputClass} value={form.mobile} onChange={set('mobile')} />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Year of Study <span className="text-red-400">*</span></label>
+                <select className={inputClass} value={form.currentYear} onChange={set('currentYear')}>
+                  <option value="">Select year</option>
+                  {['1st', '2nd', '3rd', '4th', 'Final', 'Alumni'].map(y => <option key={y} value={y}>{y}</option>)}
+                </select>
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs text-gray-400 mb-1">College / University</label>
+                <input type="text" placeholder="Your college name" className={inputClass} value={form.collegeName} onChange={set('collegeName')} />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs text-gray-400 mb-1">
+                  {mode === 'maintain' ? 'Why do you want to maintain this project?' : 'Why do you want to contribute?'}{' '}
+                  <span className="text-gray-600">(optional)</span>
+                </label>
+                <textarea rows={3}
+                  placeholder={mode === 'maintain' ? 'Describe your technical skills and availability…' : 'Tell us about your relevant experience or motivation…'}
+                  className={inputClass} value={form.message} onChange={set('message')} />
+              </div>
+            </div>
+            <button type="submit" disabled={loading}
+              className={`w-full py-2.5 rounded-xl text-white font-semibold text-sm hover:opacity-90 transition disabled:opacity-50 mt-1 bg-gradient-to-r ${
+                mode === 'maintain' ? 'from-yellow-500 to-orange-500' : 'from-cyan-500 to-blue-500'
+              }`}>
+              {loading ? 'Submitting…' : mode === 'maintain' ? 'Submit Maintainer Application' : 'Submit Contribution Request'}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const ExploreVault = () => {
   const navigate = useNavigate();
 
@@ -131,6 +271,7 @@ const ExploreVault = () => {
   const [selectedYear, setSelectedYear] = useState('');
   const [selectedCollege, setSelectedCollege] = useState('');
   const [savedIds, setSavedIds] = useState<Set<number>>(new Set());
+  const [contributeModal, setContributeModal] = useState<{ projectId: number; projectTitle: string; mode: 'contribute' | 'maintain' } | null>(null);
 
   // Superadmin: fetch distinct colleges for the college filter
   const [collegeOptions, setCollegeOptions] = useState<string[]>([]);
@@ -522,11 +663,14 @@ const ExploreVault = () => {
                       {savedIds.has(p.id) ? <BookmarkCheck size={18} className="text-cyan-400" /> : <Bookmark size={18} />}
                     </button>
                   </div>
-                  <p className="text-xs text-gray-400 mb-3">
-                    by {p.is_hq_post ? 'CodexCampusHQ' : p.author_name}
-                    {!p.is_hq_post && p.college_name ? ` · ${p.college_name}` : ''}
-                    {!p.is_hq_post && p.author_branch ? ` · ${p.author_branch}` : ''}
-                  </p>
+                  {!p.is_hq_post && (
+                    <p className="text-xs text-gray-400 mb-3">
+                      by {p.author_name}
+                      {p.college_name ? ` · ${p.college_name}` : ''}
+                      {p.author_branch ? ` · ${p.author_branch}` : ''}
+                    </p>
+                  )}
+                  {p.is_hq_post && <div className="mb-3" />}
                   <p className="text-gray-300 text-sm line-clamp-3 flex-1">{p.description}</p>
                   {/* HQ Problem Statement details */}
                   {p.is_hq_post && p.is_problem_stmt && (
@@ -584,6 +728,25 @@ const ExploreVault = () => {
                       <span>📄</span><span>View Report</span>
                     </a>
                   )}
+                  {/* HQ CTA buttons — contribute or maintain */}
+                  {p.is_hq_post && p.is_problem_stmt && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setContributeModal({ projectId: p.id, projectTitle: p.title, mode: 'contribute' }); }}
+                      className="mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 text-cyan-300 text-xs font-medium hover:from-cyan-500/30 hover:to-blue-500/30 transition"
+                    >
+                      <Users size={12} /> Request to Contribute
+                    </button>
+                  )}
+                  {p.is_hq_post && p.status === 'Need Maintainers' && !p.is_problem_stmt && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setContributeModal({ projectId: p.id, projectTitle: p.title, mode: 'maintain' }); }}
+                      className="mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-yellow-500/20 to-orange-500/20 border border-yellow-500/30 text-yellow-300 text-xs font-medium hover:from-yellow-500/30 hover:to-orange-500/30 transition"
+                    >
+                      <Wrench size={12} /> Apply to Maintain
+                    </button>
+                  )}
                   <p className="mt-3 text-xs text-gray-600 group-hover:text-gray-500 transition">
                     Click to view full details →
                   </p>
@@ -593,6 +756,16 @@ const ExploreVault = () => {
           )}
         </div>
       </div>
+
+      {/* Contribute / Maintain modal */}
+      {contributeModal && (
+        <VaultContributeModal
+          projectId={contributeModal.projectId}
+          projectTitle={contributeModal.projectTitle}
+          mode={contributeModal.mode}
+          onClose={() => setContributeModal(null)}
+        />
+      )}
     </div>
   );
 };
