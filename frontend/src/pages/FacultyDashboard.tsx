@@ -813,18 +813,26 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
           <p className="text-white font-semibold">
             {viewMode === 'myGroup' && groups.length === 0
               ? 'Create an evaluation group to get started'
-              : viewMode === 'unassigned'
-                ? 'No unassigned projects'
-                : activeFilterCount > 0 || search
+              : viewMode === 'myGroup' && groups.length > 0
+                ? activeFilterCount > 0 || search
                   ? 'No projects match your filters'
-                  : `No projects from ${department} yet`}
+                  : `No projects in "${activeGroup?.name}" yet`
+                : viewMode === 'unassigned'
+                  ? 'No unassigned projects'
+                  : activeFilterCount > 0 || search
+                    ? 'No projects match your filters'
+                    : `No projects from the ${department} department yet`}
           </p>
           <p className="text-gray-500 text-sm mt-2 max-w-sm mx-auto">
             {viewMode === 'myGroup' && groups.length === 0
               ? 'Share your group code with students so their projects appear here.'
-              : viewMode === 'unassigned'
-                ? 'All projects in your department are assigned to evaluation groups.'
-                : 'Students from your department will appear here once they add projects to the vault.'}
+              : viewMode === 'myGroup' && groups.length > 0
+                ? activeFilterCount > 0 || search
+                  ? 'Try clearing your filters to see all projects in this group.'
+                  : 'Students from your selected evaluation group will appear here once they add projects to the vault.'
+                : viewMode === 'unassigned'
+                  ? 'All projects in your department are assigned to evaluation groups.'
+                  : 'Students from your department will appear here once they add projects to the vault.'}
           </p>
         </div>
       )}
