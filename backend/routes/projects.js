@@ -123,9 +123,9 @@ router.get('/', requireAuth, async (req, res) => {
     // In-memory filter for tech stack (array_agg filtering in SQL requires complex HAVING)
     let filteredRows = rows;
     if (tech) {
-      const targetTech = tech.toLowerCase();
+      const targetTech = normalizeTech(tech).toLowerCase();
       filteredRows = rows.filter(row =>
-        row.tech_stacks && row.tech_stacks.some(t => t && t.toLowerCase() === targetTech)
+        row.tech_stacks && row.tech_stacks.some(t => t && normalizeTech(t).toLowerCase() === targetTech)
       );
     }
 
@@ -236,8 +236,8 @@ router.get('/department', requireAuth, async (req, res) => {
     // Client-side tech filter
     let projects = rows;
     if (tech) {
-      const t = tech.toLowerCase();
-      projects = rows.filter(r => r.tech_stacks && r.tech_stacks.some(x => x && x.toLowerCase() === t));
+      const targetTech = normalizeTech(tech).toLowerCase();
+      projects = rows.filter(r => r.tech_stacks && r.tech_stacks.some(x => x && normalizeTech(x).toLowerCase() === targetTech));
     }
 
     // Enrich group projects with member list.
@@ -319,7 +319,8 @@ router.get('/department', requireAuth, async (req, res) => {
     }, {});
     const techCount = {};
     projects.forEach(p => (p.tech_stacks || []).filter(Boolean).forEach(t => {
-      techCount[t] = (techCount[t] || 0) + 1;
+      const canonical = normalizeTech(t);
+      techCount[canonical] = (techCount[canonical] || 0) + 1;
     }));
     const topTechs = Object.entries(techCount).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => ({ name, count }));
     const byYear = projects.reduce((acc, p) => {

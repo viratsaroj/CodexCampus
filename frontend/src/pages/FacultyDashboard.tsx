@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
+import { normalizeTech } from '../utils/techNormalizer';
 import BASE_URL from '../utils/api';
 import RubricEditor from '../components/RubricEditor';
 import RubricMarkEditor from '../components/RubricMarkEditor';
@@ -27,8 +28,8 @@ import {
 
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 const THIS_YEAR = new Date().getFullYear();
-// 3 past years + current + 5 future years = 9 options total
-const GRAD_YEARS = Array.from({ length: 9 }, (_, i) => THIS_YEAR - 3 + i);
+// next year + 4 future years = 5 options (current-year batch has already graduated)
+const GRAD_YEARS = Array.from({ length: 5 }, (_, i) => THIS_YEAR + 1 + i);
 
 interface StatusColor {
   bar: string;
@@ -322,7 +323,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
       if (search)       params.set('search', search);
       if (filterStatus) params.set('status', filterStatus);
       if (filterYear)   params.set('gradYear', filterYear);
-      if (filterTech)   params.set('tech', filterTech);
+      if (filterTech)   params.set('tech', normalizeTech(filterTech));
       const data = await api.get<{ error?: string; projects?: DeptProject[]; stats?: DeptStats }>(
         `/api/projects/department?${params.toString()}`
       );
@@ -359,9 +360,10 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   // ── Unique techs & grad years for filters ─────────────────────────────────
   const allTechs = (() => {
     const seen = new Map<string, string>();
-    projects.flatMap(p => (p.tech_stacks ?? []).filter(Boolean)).forEach(t => {
-      const key = t.toLowerCase();
-      if (!seen.has(key)) seen.set(key, t);
+    projects.flatMap(p => (p.tech_stacks ?? []).filter(Boolean)).forEach(raw => {
+      const canonical = normalizeTech(raw);
+      const key = canonical.toLowerCase();
+      if (!seen.has(key)) seen.set(key, canonical);
     });
     return [...seen.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
   })();
@@ -373,7 +375,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   // ── Open group creation wizard ────────────────────────────────────────────
   const openGroupWizard = () => {
     setNewGroupName('');
-    setNewGroupYear(new Date().getFullYear() + 4);
+    setNewGroupYear(new Date().getFullYear() + 1);
     setGroupError('');
     setWizardCriteria(JSON.parse(JSON.stringify(DEFAULT_RUBRIC_CRITERIA)) as RubricCriterion[]);
 
@@ -456,6 +458,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
         setShowGroupSetup(false);
         setNewGroupName('');
         setCreateStep('details');
+        setClaimNoGroupBatch(null);
       }
     } catch (err) {
       setGroupError(err instanceof Error ? err.message : 'Failed to create group');
@@ -493,12 +496,14 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
 
   // ── Claim unassigned project ──────────────────────────────────────────────
   const claimProject = async (projectId: number, projectGradYear?: number) => {
-    // No group at all — show a targeted suggestion instead of silently doing nothing
-    if (groups.length === 0) {
+    // No group at all, or active group's batch doesn't match — show inline suggestion
+    const hasMatchingGroup = groups.some(g => g.grad_year === projectGradYear);
+    if (groups.length === 0 || !hasMatchingGroup) {
       setClaimNoGroupBatch(projectGradYear ?? null);
       return;
     }
     if (!activeGroupId) return;
+    setClaimNoGroupBatch(null);
     try {
       const result = await api.post<{ error?: string }>(`/api/projects/${projectId}/claim`, { group_id: activeGroupId });
       if (result.error) throw new Error(result.error);
@@ -684,14 +689,12 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
                     >
                       Next: Marking Scheme →
                     </button>
-                    {groups.length > 0 && (
-                      <button
-                        onClick={() => { setShowGroupSetup(false); setGroupError(''); }}
-                        className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-300 text-xs transition"
-                      >
-                        Cancel
-                      </button>
-                    )}
+                    <button
+                      onClick={() => { setShowGroupSetup(false); setGroupError(''); }}
+                      className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-300 text-xs transition"
+                    >
+                      Cancel
+                    </button>
                   </div>
                 </div>
               )}
@@ -845,28 +848,6 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
         </div>
       )}
 
-      {/* ── No-group claim suggestion banner ─────────────────────────────── */}
-      {claimNoGroupBatch !== null && (
-        <div className="glass rounded-xl px-4 py-3 flex items-start justify-between gap-3 border border-yellow-500/30 bg-yellow-500/5">
-          <div className="flex items-start gap-2 min-w-0">
-            <AlertCircle size={14} className="text-yellow-400 shrink-0 mt-0.5" />
-            <p className="text-xs text-yellow-200 leading-relaxed">
-              To claim this project you need an evaluation group for{' '}
-              <span className="font-semibold">
-                {claimNoGroupBatch ? `Batch ${claimNoGroupBatch}` : 'this batch'}
-              </span>
-              . Please create one first — use the button above and set the graduation year to{' '}
-              {claimNoGroupBatch ?? 'match the project\'s batch'}.
-            </p>
-          </div>
-          <button
-            onClick={() => setClaimNoGroupBatch(null)}
-            className="shrink-0 p-1 rounded text-gray-500 hover:text-white transition"
-          >
-            <X size={12} />
-          </button>
-        </div>
-      )}
 
       {/* ── All groups panel — collapsible dropdown ──────────────────────── */}
       {groups.length > 0 && (
@@ -1232,6 +1213,29 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
             Showing unassigned projects for <span className="font-semibold">Batch {activeGroup.grad_year}</span> only —
             matching your active group. Switch your active group to claim projects from a different batch.
           </p>
+        </div>
+      )}
+
+      {/* ── Inline claim-needs-group banner (shown near the project list) ── */}
+      {claimNoGroupBatch !== null && (
+        <div className="glass rounded-xl px-4 py-3 flex items-start justify-between gap-3 border border-yellow-500/30 bg-yellow-500/5">
+          <div className="flex items-start gap-2 min-w-0">
+            <AlertCircle size={14} className="text-yellow-400 shrink-0 mt-0.5" />
+            <p className="text-xs text-yellow-200 leading-relaxed">
+              To claim this project you need an evaluation group for{' '}
+              <span className="font-semibold">
+                {claimNoGroupBatch ? `Batch ${claimNoGroupBatch}` : 'this batch'}
+              </span>
+              . Create one using the button above and set the graduation year to{' '}
+              <span className="font-semibold">{claimNoGroupBatch ?? 'match the project\'s batch'}</span>.
+            </p>
+          </div>
+          <button
+            onClick={() => setClaimNoGroupBatch(null)}
+            className="shrink-0 p-1 rounded text-gray-500 hover:text-white transition"
+          >
+            <X size={12} />
+          </button>
         </div>
       )}
 
