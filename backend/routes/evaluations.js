@@ -3,8 +3,10 @@
  *
  * Routes:
  *   POST   /api/evaluations/groups              — faculty creates an evaluation group
- *   GET    /api/evaluations/groups/mine         — faculty fetches their own groups
+ *   GET    /api/evaluations/groups/mine         — faculty fetches their own active groups
+ *   GET    /api/evaluations/groups/archived     — faculty fetches soft-deleted groups with marks history
  *   POST   /api/evaluations/groups/validate     — validate a group code (any logged-in user)
+ *   DELETE /api/evaluations/groups/:id          — soft-deletes a group (marks & metadata preserved)
  *   POST   /api/projects/:id/marks              — faculty assigns / updates a mark  (mounted via server.js on /api/projects)
  *   GET    /api/projects/:id/marks              — faculty fetches a mark            (mounted via server.js on /api/projects)
  *   POST   /api/projects/:id/claim              — faculty claims an unassigned project into their group
@@ -88,7 +90,7 @@ router.post('/groups', requireAuth, async (req, res) => {
 });
 
 // ── GET /api/evaluations/groups/mine ─────────────────────────────────────────
-// Faculty fetches all their own evaluation groups with project + mark counts.
+// Faculty fetches all their own ACTIVE (non-deleted) evaluation groups.
 router.get('/groups/mine', requireAuth, async (req, res) => {
   if (req.user.role !== 'faculty' && req.user.role !== 'superadmin') {
     return res.status(403).json({ error: 'Only faculty can view evaluation groups' });
@@ -103,6 +105,7 @@ router.get('/groups/mine', requireAuth, async (req, res) => {
        LEFT JOIN projects p  ON p.evaluation_group_id = eg.id
        LEFT JOIN project_marks pm ON pm.project_id = p.id AND pm.faculty_id = $1
        WHERE eg.faculty_id = $1
+         AND eg.deleted_at IS NULL
        GROUP BY eg.id
        ORDER BY eg.created_at DESC`,
       [req.user.userId]
@@ -111,6 +114,103 @@ router.get('/groups/mine', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Fetch groups error:', err);
     res.status(500).json({ error: 'Failed to fetch evaluation groups' });
+  }
+});
+
+// ── GET /api/evaluations/groups/archived ─────────────────────────────────────
+// Faculty fetches soft-deleted groups along with every project mark they gave,
+// so they can review or re-export results even after deleting the group.
+router.get('/groups/archived', requireAuth, async (req, res) => {
+  if (req.user.role !== 'faculty' && req.user.role !== 'superadmin') {
+    return res.status(403).json({ error: 'Only faculty can view archived groups' });
+  }
+
+  try {
+    // 1. Fetch the soft-deleted group rows
+    const { rows: groupRows } = await db.query(
+      `SELECT id, name, code, branch, grad_year, created_at, deleted_at
+       FROM evaluation_groups
+       WHERE faculty_id = $1
+         AND deleted_at IS NOT NULL
+       ORDER BY deleted_at DESC`,
+      [req.user.userId]
+    );
+
+    if (!groupRows.length) {
+      return res.json({ groups: [] });
+    }
+
+    const groupIds = groupRows.map(g => g.id);
+
+    // 2. Fetch all project_marks this faculty gave to projects that
+    //    were in any of these archived groups at the time they were deleted.
+    //    Because evaluation_group_id was NULLed on delete we track via
+    //    the snapshot stored on the project row at mark-save time.
+    //    We join projects through project_marks (faculty_id scopes to self)
+    //    and filter by the projects whose last known group was one of ours.
+    //    NOTE: projects.evaluation_group_id is NULL after group deletion,
+    //    so we rely on project_marks having been created while the project
+    //    was assigned — we surface ALL marks the faculty ever gave
+    //    and group them by the archived group the project belonged to via
+    //    a separate snapshot query.
+    //
+    //    Practical approach: store a snapshot of group_id on project_marks.
+    //    Since that column doesn't exist yet we fall back to fetching all
+    //    marks by this faculty and attaching group context via the archived
+    //    group's branch + grad_year matching the project author.
+    const { rows: markRows } = await db.query(
+      `SELECT
+         pm.project_id,
+         pm.marks,
+         pm.max_marks,
+         pm.remarks,
+         pm.updated_at,
+         p.title,
+         p.is_group_project,
+         p.evaluation_group_id AS current_group_id,
+         u.full_name  AS author_name,
+         u.email      AS author_email,
+         u.branch     AS author_branch,
+         u.grad_year  AS author_grad_year,
+         array_agg(DISTINCT ts.name) FILTER (WHERE ts.name IS NOT NULL) AS tech_stacks
+       FROM project_marks pm
+       JOIN projects p ON p.id = pm.project_id
+       JOIN users u    ON u.id = p.lead_author_id
+       LEFT JOIN tech_stacks ts ON ts.project_id = p.id
+       WHERE pm.faculty_id = $1
+       GROUP BY pm.project_id, pm.marks, pm.max_marks, pm.remarks, pm.updated_at,
+                p.title, p.is_group_project, p.evaluation_group_id,
+                u.full_name, u.email, u.branch, u.grad_year`,
+      [req.user.userId]
+    );
+
+    // 3. Attach marks to groups: a mark belongs to an archived group when
+    //    the project's author_branch + author_grad_year match the group,
+    //    AND the project is currently unassigned (group was deleted)
+    //    OR still assigned to that same group id.
+    const groups = groupRows.map(g => {
+      const groupMarks = markRows.filter(m =>
+        (m.current_group_id === g.id || m.current_group_id === null) &&
+        m.author_branch  === g.branch &&
+        m.author_grad_year === g.grad_year
+      );
+      return {
+        id:           g.id,
+        name:         g.name,
+        code:         g.code,
+        branch:       g.branch,
+        grad_year:    g.grad_year,
+        created_at:   g.created_at,
+        deleted_at:   g.deleted_at,
+        marked_count: groupMarks.length,
+        marks:        groupMarks,
+      };
+    });
+
+    res.json({ groups });
+  } catch (err) {
+    console.error('Fetch archived groups error:', err);
+    res.status(500).json({ error: 'Failed to fetch archived groups' });
   }
 });
 
@@ -322,15 +422,16 @@ marksRouter.post('/:id/claim', requireAuth, async (req, res) => {
 });
 
 // ── DELETE /api/evaluations/groups/:id ───────────────────────────────────────
-// Faculty deletes one of their evaluation groups.
+// Faculty soft-deletes one of their evaluation groups.
 //
 // Behaviour (institutional memory vault):
+//   • The evaluation_groups row is NOT removed — deleted_at is stamped instead.
+//     This preserves the group's name, code, branch and grad_year metadata so
+//     the faculty can later view and export marks history via GET /groups/archived.
 //   • Projects that were in the group are unassigned (evaluation_group_id → NULL)
 //     but are NEVER deleted — they stay in the vault as-is.
 //   • project_marks rows are intentionally preserved.  They are the permanent
-//     academic record and must survive group deletion.  Each faculty row is
-//     scoped to (project_id, faculty_id), so no other faculty will ever see
-//     another's marks — they simply remain queryable via GET /projects/:id/marks.
+//     academic record. Each row is scoped to (project_id, faculty_id).
 router.delete('/groups/:id', requireAuth, async (req, res) => {
   if (req.user.role !== 'faculty' && req.user.role !== 'superadmin') {
     return res.status(403).json({ error: 'Only faculty can delete evaluation groups' });
@@ -340,9 +441,9 @@ router.delete('/groups/:id', requireAuth, async (req, res) => {
   if (isNaN(groupId)) return res.status(400).json({ error: 'Invalid group id' });
 
   try {
-    // Verify ownership
+    // Verify ownership (only active groups can be deleted)
     const { rows } = await db.query(
-      'SELECT id FROM evaluation_groups WHERE id = $1 AND faculty_id = $2',
+      'SELECT id FROM evaluation_groups WHERE id = $1 AND faculty_id = $2 AND deleted_at IS NULL',
       [groupId, req.user.userId]
     );
     if (!rows.length) return res.status(403).json({ error: 'Group not found or not yours' });
@@ -354,8 +455,11 @@ router.delete('/groups/:id', requireAuth, async (req, res) => {
       [groupId]
     );
 
-    // Delete the group record itself.
-    await db.query('DELETE FROM evaluation_groups WHERE id = $1', [groupId]);
+    // Soft-delete: stamp deleted_at instead of removing the row.
+    await db.query(
+      'UPDATE evaluation_groups SET deleted_at = NOW() WHERE id = $1',
+      [groupId]
+    );
 
     res.json({ success: true });
   } catch (err) {
