@@ -323,8 +323,14 @@ marksRouter.post('/:id/claim', requireAuth, async (req, res) => {
 
 // ── DELETE /api/evaluations/groups/:id ───────────────────────────────────────
 // Faculty deletes one of their evaluation groups.
-// Projects that were in the group are unassigned (evaluation_group_id → NULL)
-// but are NEVER deleted — they stay in the vault as-is.
+//
+// Behaviour (institutional memory vault):
+//   • Projects that were in the group are unassigned (evaluation_group_id → NULL)
+//     but are NEVER deleted — they stay in the vault as-is.
+//   • project_marks rows are intentionally preserved.  They are the permanent
+//     academic record and must survive group deletion.  Each faculty row is
+//     scoped to (project_id, faculty_id), so no other faculty will ever see
+//     another's marks — they simply remain queryable via GET /projects/:id/marks.
 router.delete('/groups/:id', requireAuth, async (req, res) => {
   if (req.user.role !== 'faculty' && req.user.role !== 'superadmin') {
     return res.status(403).json({ error: 'Only faculty can delete evaluation groups' });
@@ -341,19 +347,14 @@ router.delete('/groups/:id', requireAuth, async (req, res) => {
     );
     if (!rows.length) return res.status(403).json({ error: 'Group not found or not yours' });
 
-    // Clear marks data so stale scores are not shown to other faculty after deletion,
-    // then unassign all projects — projects stay intact, just lose their group link
+    // Unassign all projects that belonged to this group.
+    // project_marks rows are kept — they are permanent institutional records.
     await db.query(
-      `UPDATE projects
-       SET evaluation_group_id = NULL,
-           faculty_marks       = NULL,
-           faculty_max_marks   = NULL,
-           faculty_remarks     = NULL
-       WHERE evaluation_group_id = $1`,
+      'UPDATE projects SET evaluation_group_id = NULL WHERE evaluation_group_id = $1',
       [groupId]
     );
 
-    // Delete the group itself
+    // Delete the group record itself.
     await db.query('DELETE FROM evaluation_groups WHERE id = $1', [groupId]);
 
     res.json({ success: true });

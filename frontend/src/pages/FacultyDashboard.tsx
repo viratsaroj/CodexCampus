@@ -243,9 +243,11 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const [activeGroupId, setActiveGroupId] = useState<number | null>(null);
   const [showGroupSetup, setShowGroupSetup] = useState(false);
   const [showGroupsPanel, setShowGroupsPanel] = useState(false);
-  const [copiedCode, setCopiedCode]       = useState('');
+  const [copiedCode, setCopiedCode]           = useState('');
   const [deletingGroupId, setDeletingGroupId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  // Inline error shown inside the groups panel — NOT the global project-list error
+  const [groupDeleteError, setGroupDeleteError] = useState('');
   // Batch year from a failed claim attempt (no group exists) — drives the suggestion banner
   const [claimNoGroupBatch, setClaimNoGroupBatch] = useState<number | null>(null);
 
@@ -478,6 +480,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   // ── Delete evaluation group ───────────────────────────────────────────────
   const deleteGroup = async (groupId: number) => {
     setDeletingGroupId(groupId);
+    setGroupDeleteError('');
     try {
       const result = await api.delete<{ error?: string }>(`/api/evaluations/groups/${groupId}`);
       if (result.error) throw new Error(result.error);
@@ -488,7 +491,8 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
       }
       setConfirmDeleteId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete group');
+      // Show error inline in the groups panel — not in the global project-list error
+      setGroupDeleteError(err instanceof Error ? err.message : 'Failed to delete group');
     } finally {
       setDeletingGroupId(null);
     }
@@ -927,25 +931,30 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
                       </button>
 
                       {confirmDeleteId === g.id ? (
-                        <div className="flex items-center gap-1.5 ml-1">
-                          <span className="text-xs text-red-400">Delete?</span>
-                          <button
-                            onClick={() => deleteGroup(g.id)}
-                            disabled={deletingGroupId === g.id}
-                            className="text-xs px-2 py-0.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/30 transition disabled:opacity-50"
-                          >
-                            {deletingGroupId === g.id ? '…' : 'Yes'}
-                          </button>
-                          <button
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="text-xs px-2 py-0.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-400 transition"
-                          >
-                            No
-                          </button>
+                        <div className="flex flex-col items-end gap-1 ml-1">
+                          <p className="text-[11px] text-yellow-400/90 text-right max-w-[200px] leading-tight">
+                            Projects return to unassigned. Marks are archived — not deleted.
+                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs text-red-400">Delete group?</span>
+                            <button
+                              onClick={() => deleteGroup(g.id)}
+                              disabled={deletingGroupId === g.id}
+                              className="text-xs px-2 py-0.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/30 transition disabled:opacity-50"
+                            >
+                              {deletingGroupId === g.id ? '…' : 'Yes, delete'}
+                            </button>
+                            <button
+                              onClick={() => { setConfirmDeleteId(null); setGroupDeleteError(''); }}
+                              className="text-xs px-2 py-0.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-400 transition"
+                            >
+                              Cancel
+                            </button>
+                          </div>
                         </div>
                       ) : (
                         <button
-                          onClick={() => setConfirmDeleteId(g.id)}
+                          onClick={() => { setConfirmDeleteId(g.id); setGroupDeleteError(''); }}
                           className="p-1.5 rounded-lg text-gray-600 hover:text-red-400 hover:bg-red-500/10 transition"
                           title="Delete group"
                         >
@@ -956,6 +965,20 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
                   </div>
                 );
               })}
+
+              {/* ── Inline delete-error banner — visible right inside the panel ── */}
+              {groupDeleteError && (
+                <div className="mx-1 mb-1 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 flex items-center gap-2">
+                  <AlertCircle size={12} className="text-red-400 shrink-0" />
+                  <span className="text-xs text-red-400 flex-1">{groupDeleteError}</span>
+                  <button
+                    onClick={() => setGroupDeleteError('')}
+                    className="text-red-500 hover:text-red-300 transition"
+                  >
+                    <X size={11} />
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
