@@ -341,9 +341,15 @@ router.delete('/groups/:id', requireAuth, async (req, res) => {
     );
     if (!rows.length) return res.status(403).json({ error: 'Group not found or not yours' });
 
-    // Unassign all projects — projects stay intact, just lose their group link
+    // Clear marks data so stale scores are not shown to other faculty after deletion,
+    // then unassign all projects — projects stay intact, just lose their group link
     await db.query(
-      'UPDATE projects SET evaluation_group_id = NULL WHERE evaluation_group_id = $1',
+      `UPDATE projects
+       SET evaluation_group_id = NULL,
+           faculty_marks       = NULL,
+           faculty_max_marks   = NULL,
+           faculty_remarks     = NULL
+       WHERE evaluation_group_id = $1`,
       [groupId]
     );
 

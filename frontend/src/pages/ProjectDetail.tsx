@@ -8,6 +8,14 @@ import {
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
+import RubricMarkEditor from '../components/RubricMarkEditor';
+import {
+  RubricTemplate,
+  CriterionScore,
+  getTemplateForGroup,
+  getProjectScores,
+  saveProjectScores,
+} from '../utils/rubricStorage';
 
 // Read from localStorage — avoids an extra API call
 const getUser = (): { id?: number; role?: string; college_name?: string } => {
@@ -414,6 +422,8 @@ const ProjectDetail = () => {
   const [savingMark, setSavingMark]       = useState(false);
   const [markError, setMarkError]         = useState('');
   const [markSaved, setMarkSaved]         = useState(false);
+  // Rubric template derived from the project's evaluation group (localStorage)
+  const [rubricTemplate, setRubricTemplate] = useState<RubricTemplate | null>(null);
 
   useEffect(() => {
     const fetchProject = async () => {
@@ -447,6 +457,16 @@ const ProjectDetail = () => {
     }).catch(() => { /* marks panel stays hidden on error */ });
   }, [id, isFaculty]);
 
+  // Load rubric template for this project's evaluation group (from localStorage)
+  useEffect(() => {
+    if (!isFaculty || !project) return;
+    if (project.evaluation_group_id) {
+      setRubricTemplate(getTemplateForGroup(project.evaluation_group_id));
+    } else {
+      setRubricTemplate(null);
+    }
+  }, [isFaculty, project]);
+
   const openMarkForm = () => { setShowMarkForm(true); setMarkError(''); setMarkSaved(false); };
   const closeMarkForm = () => { setShowMarkForm(false); setMarkError(''); };
 
@@ -465,6 +485,33 @@ const ProjectDetail = () => {
       );
       if (result.error) throw new Error(result.error);
       setExistingMark({ marks, max_marks: maxMarks, remarks: remarkInput });
+      setMarkSaved(true);
+      setShowMarkForm(false);
+    } catch (err) {
+      setMarkError(err instanceof Error ? err.message : 'Failed to save marks');
+    } finally {
+      setSavingMark(false);
+    }
+  };
+
+  // ── Save via rubric evaluation ────────────────────────────────────────────
+  const saveRubricMark = async (
+    scores: CriterionScore[],
+    total: number,
+    maxTotal: number,
+    remark: string,
+  ) => {
+    setSavingMark(true);
+    setMarkError('');
+    try {
+      const result = await api.post<{ error?: string }>(
+        `/api/projects/${id}/marks`,
+        { marks: total, max_marks: maxTotal, remarks: remark }
+      );
+      if (result.error) throw new Error(result.error);
+      if (id) saveProjectScores(parseInt(id, 10), scores);
+      setExistingMark({ marks: total, max_marks: maxTotal, remarks: remark });
+      setRemarkInput(remark);
       setMarkSaved(true);
       setShowMarkForm(false);
     } catch (err) {
@@ -757,8 +804,21 @@ const ProjectDetail = () => {
               <p className="text-xs text-gray-400 italic mb-3">"{existingMark.remarks}"</p>
             )}
 
-            {/* Inline mark editor */}
-            {showMarkForm && (
+            {/* Inline mark editor — rubric-based when template exists, plain otherwise */}
+            {showMarkForm && rubricTemplate && id && (
+              <RubricMarkEditor
+                template={rubricTemplate}
+                initialScores={getProjectScores(parseInt(id, 10))}
+                remarkInput={remarkInput}
+                savingMark={savingMark}
+                markError={markError}
+                onSave={saveRubricMark}
+                onCancel={closeMarkForm}
+                onRemarkChange={setRemarkInput}
+                isGroupProject={p.is_group_project}
+              />
+            )}
+            {showMarkForm && !rubricTemplate && (
               <div className="space-y-3">
                 <div className="flex flex-wrap gap-3 items-end">
                   <div>

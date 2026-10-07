@@ -495,7 +495,7 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={handleClose}>
       <div className="glass bg-slate-900/90 w-full max-w-md rounded-2xl p-8 relative mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <button onClick={handleClose} className="absolute top-4 right-4 text-gray-400 hover:text-white transition">
+        <button type="button" onClick={handleClose} className="absolute top-4 right-4 text-gray-400 hover:text-white transition">
           <X size={20} />
         </button>
 
@@ -538,8 +538,8 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
               <>
                 {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Use the email and password you registered with</p>
-                <input type="email" placeholder="your@college.edu" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
-                <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+                <input type="email" placeholder="your@college.edu" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
+                <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
 
                 {/* Forgot password link */}
                 <div className="text-right -mt-1">
@@ -657,8 +657,8 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
               <>
                 {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Use the email and password you registered with</p>
-                <input type="email" placeholder="Faculty Email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
-                <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+                <input type="email" placeholder="Faculty Email" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
+                <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
 
                 {/* Forgot password link */}
                 <div className="text-right -mt-1">

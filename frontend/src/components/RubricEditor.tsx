@@ -16,6 +16,7 @@ interface RubricEditorProps {
   onChange: (c: RubricCriterion[]) => void;
   onConfirm: () => void;
   onBack: () => void;
+  creating?: boolean;
 }
 
 // Auto-generate 4 bands from a maxMarks value
@@ -43,7 +44,7 @@ const BAND_LABEL_COLORS = [
   'text-emerald-400',
 ];
 
-export default function RubricEditor({ criteria, onChange, onConfirm, onBack }: RubricEditorProps) {
+export default function RubricEditor({ criteria, onChange, onConfirm, onBack, creating }: RubricEditorProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showBandTip, setShowBandTip] = useState(false);
 
@@ -146,7 +147,7 @@ export default function RubricEditor({ criteria, onChange, onConfirm, onBack }: 
           return (
             <div
               key={c.id}
-              className="border border-slate-700/60 rounded-xl overflow-hidden"
+              className="border border-slate-700/60 rounded-xl"
             >
               {/* Criterion header row */}
               <div className="flex items-center gap-2 px-3 py-2.5 bg-slate-800/50">
@@ -156,7 +157,7 @@ export default function RubricEditor({ criteria, onChange, onConfirm, onBack }: 
                   value={c.label}
                   onChange={e => updateCriterion(c.id, { label: e.target.value })}
                   placeholder="Criterion name…"
-                  className="flex-1 bg-transparent border-b border-slate-600 focus:border-indigo-500 text-sm text-white placeholder-gray-500 focus:outline-none py-0.5 transition"
+                  className="flex-1 min-w-0 bg-transparent border-b border-slate-600 focus:border-indigo-500 text-sm text-white placeholder-gray-500 focus:outline-none py-0.5 transition"
                 />
                 <div className="flex items-center gap-1 shrink-0">
                   <span className="text-xs text-gray-500">Max</span>
@@ -184,20 +185,20 @@ export default function RubricEditor({ criteria, onChange, onConfirm, onBack }: 
                 <button
                   type="button"
                   onClick={() => setExpandedId(isOpen ? null : c.id)}
-                  className="p-1 rounded text-gray-400 hover:text-white hover:bg-slate-700 transition"
+                  className="p-1 rounded text-gray-400 hover:text-white hover:bg-slate-700 transition shrink-0"
                   title="Edit band descriptions"
                 >
-                  {isOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
-                {/* Remove */}
+                {/* Remove — always show so faculty can delete any pre-set criterion (min 1) */}
                 {criteria.length > 1 && (
                   <button
                     type="button"
                     onClick={() => removeCriterion(c.id)}
-                    className="p-1 rounded text-gray-600 hover:text-red-400 hover:bg-red-500/10 transition"
+                    className="p-1 rounded text-gray-600 hover:text-red-400 hover:bg-red-500/10 transition shrink-0"
                     title="Remove criterion"
                   >
-                    <X size={13} />
+                    <X size={14} />
                   </button>
                 )}
               </div>
@@ -293,10 +294,10 @@ export default function RubricEditor({ criteria, onChange, onConfirm, onBack }: 
         <button
           type="button"
           onClick={onConfirm}
-          disabled={errors.length > 0}
+          disabled={errors.length > 0 || creating}
           className="flex-1 px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-medium transition disabled:opacity-40"
         >
-          Confirm Marking Scheme & Create Group →
+          {creating ? 'Creating…' : 'Confirm Marking Scheme & Create Group →'}
         </button>
       </div>
     </div>
