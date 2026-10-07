@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import * as XLSX from 'xlsx';
 import {
   Search, Filter, X, Download, ExternalLink,
   BarChart3, BookOpen, CheckCircle2, Wrench, GraduationCap,
@@ -9,9 +10,22 @@ import {
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
+import RubricEditor from '../components/RubricEditor';
+import RubricMarkEditor from '../components/RubricMarkEditor';
+import {
+  RubricTemplate,
+  RubricCriterion,
+  CriterionScore,
+  DEFAULT_RUBRIC_CRITERIA,
+  getAllTemplates,
+  saveTemplate,
+  setGroupRubric,
+  getTemplateForGroup,
+  getProjectScores,
+  saveProjectScores,
+} from '../utils/rubricStorage';
 
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
-// Dynamic: current year through current year + 4 — no stale past or far-future years
 const THIS_YEAR = new Date().getFullYear();
 const GRAD_YEARS = Array.from({ length: 5 }, (_, i) => THIS_YEAR + i);
 
@@ -73,17 +87,103 @@ interface DeptStats {
   studentCount?: number;
 }
 
-// ── CSV export helper ─────────────────────────────────────────────────────────
-// For group projects, emits one row per member so every student's mark is recorded.
+// ── Body scroll lock helper ───────────────────────────────────────────────────
+function lockScroll()   { document.body.style.overflow = 'hidden'; }
+function unlockScroll() { document.body.style.overflow = '';       }
+
+// ── Excel export ─────────────────────────────────────────────────────────────
+// Exports with per-criterion columns when a rubric is available.
+const exportExcel = (
+  projects: DeptProject[],
+  college: string,
+  department: string,
+  groupId: number | null,
+) => {
+  const rubric = groupId ? getTemplateForGroup(groupId) : null;
+  const criteriaHeaders = rubric ? rubric.criteria.map(c => `${c.label} (/${c.maxMarks})`) : [];
+
+  const headers = [
+    'Title', 'Type', 'Author / Team Lead', 'Member Name', 'Member Email',
+    'Branch', 'Grad Year', 'Status', 'Tech Stacks', 'Live Link',
+    ...criteriaHeaders,
+    'Total Marks', 'Max Marks', '% Score', 'Remarks', 'Submitted On',
+  ];
+
+  const rows: (string | number)[][] = [];
+
+  for (const p of projects) {
+    const criteriaScores = rubric
+      ? (() => {
+          const saved = getProjectScores(p.id);
+          return rubric.criteria.map(c => {
+            const s = saved.find(x => x.criterionId === c.id);
+            return s ? s.score : '';
+          });
+        })()
+      : [];
+
+    const totalMarks = p.faculty_marks ?? '';
+    const maxMarks   = p.faculty_max_marks ?? (rubric ? rubric.criteria.reduce((s, c) => s + c.maxMarks, 0) : 100);
+    const pct = (typeof totalMarks === 'number' && maxMarks)
+      ? `${Math.round((totalMarks / maxMarks) * 100)}%`
+      : '';
+
+    const baseCols: (string | number)[] = [
+      p.title || '',
+      p.is_group_project ? 'Group' : 'Individual',
+      p.author_name || '',
+    ];
+    const tail: (string | number)[] = [
+      p.author_branch || '',
+      p.author_grad_year ?? '',
+      p.status || '',
+      (p.tech_stacks || []).filter(Boolean).join(', '),
+      p.live_link || '',
+      ...criteriaScores,
+      totalMarks,
+      maxMarks,
+      pct,
+      p.faculty_remarks || '',
+      p.created_at ? new Date(p.created_at).toLocaleDateString() : '',
+    ];
+
+    if (p.is_group_project && p.group_members && p.group_members.length > 0) {
+      for (const m of p.group_members) {
+        rows.push([
+          ...baseCols,
+          m.full_name || m.email.split('@')[0],
+          m.email,
+          ...tail,
+        ]);
+      }
+    } else {
+      rows.push([
+        ...baseCols,
+        p.author_name || '',
+        p.author_email || '',
+        ...tail,
+      ]);
+    }
+  }
+
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+
+  // Column width hints
+  const colWidths = headers.map(h => ({ wch: Math.max(h.length + 4, 16) }));
+  ws['!cols'] = colWidths;
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Marks');
+  XLSX.writeFile(wb, `${college}-${department}-marks-${new Date().toISOString().slice(0, 10)}.xlsx`);
+};
+
+// ── Legacy CSV export (kept unchanged for backward compatibility) ──────────────
 const exportCSV = (projects: DeptProject[], college: string, department: string) => {
   const headers = [
     'Title', 'Type', 'Author / Team Lead', 'Member Name', 'Member Email',
-    'Branch', 'Grad Year',
-    'Status', 'Tech Stacks', 'Live Link',
-    'Marks', 'Max Marks', 'Remarks',
-    'Submitted On',
+    'Branch', 'Grad Year', 'Status', 'Tech Stacks', 'Live Link',
+    'Marks', 'Max Marks', 'Remarks', 'Submitted On',
   ];
-
   const rows: string[][] = [];
   for (const p of projects) {
     const baseRow = [
@@ -102,27 +202,15 @@ const exportCSV = (projects: DeptProject[], college: string, department: string)
       `"${(p.faculty_remarks || '').replace(/"/g, '""')}"`,
       `"${p.created_at ? new Date(p.created_at).toLocaleDateString() : ''}"`,
     ];
-
     if (p.is_group_project && p.group_members && p.group_members.length > 0) {
       for (const m of p.group_members) {
         const displayName = m.full_name || m.email.split('@')[0];
-        rows.push([
-          ...baseRow,
-          `"${displayName.replace(/"/g, '""')}"`,
-          `"${m.email.replace(/"/g, '""')}"`,
-          ...tail,
-        ]);
+        rows.push([...baseRow, `"${displayName.replace(/"/g, '""')}"`, `"${m.email.replace(/"/g, '""')}"`, ...tail]);
       }
     } else {
-      rows.push([
-        ...baseRow,
-        `"${(p.author_name || '').replace(/"/g, '""')}"`,
-        `"${(p.author_email || '').replace(/"/g, '""')}"`,
-        ...tail,
-      ]);
+      rows.push([...baseRow, `"${(p.author_name || '').replace(/"/g, '""')}"`, `"${(p.author_email || '').replace(/"/g, '""')}"`, ...tail]);
     }
   }
-
   const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
   const blob = new Blob([csv], { type: 'text/csv' });
   const url = URL.createObjectURL(blob);
@@ -140,6 +228,9 @@ interface Profile {
 
 type ViewMode = 'myGroup' | 'unassigned' | 'full';
 
+// Wizard step for group creation
+type CreateStep = 'details' | 'rubricChoice' | 'rubricEditor';
+
 // ─────────────────────────────────────────────────────────────────────────────
 const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const navigate = useNavigate();
@@ -154,11 +245,18 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const [deletingGroupId, setDeletingGroupId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
-  // Group creation form
+  // Group creation wizard
+  const [createStep, setCreateStep]       = useState<CreateStep>('details');
   const [newGroupName, setNewGroupName]   = useState('');
   const [newGroupYear, setNewGroupYear]   = useState<number>(() => new Date().getFullYear() + 4);
   const [groupCreating, setGroupCreating] = useState(false);
   const [groupError, setGroupError]       = useState('');
+  // Rubric choice: 'inherit:<templateId>' | 'new' | null
+  const [rubricChoice, setRubricChoice]   = useState<string>('new');
+  // Criteria being edited in the wizard
+  const [wizardCriteria, setWizardCriteria] = useState<RubricCriterion[]>(() =>
+    JSON.parse(JSON.stringify(DEFAULT_RUBRIC_CRITERIA)) as RubricCriterion[]
+  );
 
   // ── Projects ─────────────────────────────────────────────────────────────
   const [projects, setProjects]   = useState<DeptProject[]>([]);
@@ -186,6 +284,12 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const activeFilterCount = (filterStatus ? 1 : 0) + (filterYear ? 1 : 0) + (filterTech ? 1 : 0);
   const college    = profile?.college_name ?? 'Your College';
   const department = profile?.branch ?? 'Your Department';
+
+  // ── Scroll lock: any modal/wizard open ───────────────────────────────────
+  useEffect(() => {
+    if (showGroupSetup) { lockScroll(); return unlockScroll; }
+    unlockScroll();
+  }, [showGroupSetup]);
 
   // ── Fetch evaluation groups ───────────────────────────────────────────────
   const fetchGroups = useCallback(async () => {
@@ -239,22 +343,17 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const myGroupProjects = activeGroupId
     ? projects.filter(p => p.evaluation_group_id === activeGroupId)
     : [];
-
   const unassignedProjects = projects.filter(p => p.evaluation_group_id == null);
-
-  // In unassigned view, scope to the active group's batch so the faculty
-  // only sees projects they can actually claim into that group.
   const unassignedForActiveGroup = activeGroup
     ? unassignedProjects.filter(p => p.author_grad_year === activeGroup.grad_year)
     : unassignedProjects;
-
   const projectsToShow: DeptProject[] = viewMode === 'myGroup'
     ? myGroupProjects
     : viewMode === 'unassigned'
       ? unassignedForActiveGroup
       : projects;
 
-  // ── All unique techs for filter dropdown ──────────────────────────────────
+  // ── Unique techs & grad years for filters ─────────────────────────────────
   const allTechs = (() => {
     const seen = new Map<string, string>();
     projects.flatMap(p => (p.tech_stacks ?? []).filter(Boolean)).forEach(t => {
@@ -264,13 +363,59 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     return [...seen.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
   })();
 
-  // ── Grad years present in actual projects (for filter dropdown) ───────────
   const projectGradYears = [...new Set(
     projects.map(p => p.author_grad_year).filter((y): y is number => y != null)
   )].sort((a, b) => a - b);
 
-  // ── Create group ──────────────────────────────────────────────────────────
-  const handleCreateGroup = async () => {
+  // ── Open group creation wizard ────────────────────────────────────────────
+  const openGroupWizard = () => {
+    setNewGroupName('');
+    setNewGroupYear(new Date().getFullYear() + 4);
+    setGroupError('');
+    setWizardCriteria(JSON.parse(JSON.stringify(DEFAULT_RUBRIC_CRITERIA)) as RubricCriterion[]);
+
+    // Decide starting step
+    if (groups.length > 0) {
+      // Pre-select the most recently created group's rubric as default choice
+      const allTemplates = getAllTemplates();
+      if (allTemplates.length > 0) {
+        setRubricChoice(`inherit:${allTemplates[0].id}`);
+      } else {
+        setRubricChoice('new');
+      }
+      setCreateStep('details'); // step 1 first, then rubricChoice
+    } else {
+      setRubricChoice('new');
+      setCreateStep('details');
+    }
+    setShowGroupSetup(true);
+  };
+
+  // ── Advance wizard: details → rubricChoice (or rubricEditor) ─────────────
+  const advanceFromDetails = () => {
+    if (!newGroupName.trim()) { setGroupError('Group name is required'); return; }
+    setGroupError('');
+    if (groups.length > 0) {
+      setCreateStep('rubricChoice');
+    } else {
+      // First ever group → go straight to editor
+      setCreateStep('rubricEditor');
+    }
+  };
+
+  // ── Advance wizard: rubricChoice → rubricEditor OR create ─────────────────
+  const advanceFromChoice = () => {
+    if (rubricChoice === 'new') {
+      setWizardCriteria(JSON.parse(JSON.stringify(DEFAULT_RUBRIC_CRITERIA)) as RubricCriterion[]);
+      setCreateStep('rubricEditor');
+    } else {
+      // Inherit — skip editor, go straight to create
+      handleCreateGroup();
+    }
+  };
+
+  // ── Final: create the group and persist rubric ────────────────────────────
+  const handleCreateGroup = async (criteriaOverride?: RubricCriterion[]) => {
     if (!newGroupName.trim()) { setGroupError('Group name is required'); return; }
     setGroupCreating(true);
     setGroupError('');
@@ -282,10 +427,31 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
       if (data.error) throw new Error(data.error);
       if (data.group) {
         const newGroup = data.group;
+
+        // ── Persist rubric ──────────────────────────────────────────────────
+        let templateId: string;
+        if (rubricChoice.startsWith('inherit:')) {
+          templateId = rubricChoice.replace('inherit:', '');
+        } else {
+          // Save new template
+          const criteria = criteriaOverride ?? wizardCriteria;
+          const template: RubricTemplate = {
+            id: `tpl_${Date.now()}`,
+            name: newGroupName.trim(),
+            criteria,
+            createdAt: new Date().toISOString(),
+          };
+          saveTemplate(template);
+          templateId = template.id;
+        }
+        setGroupRubric(newGroup.id, templateId);
+        // ───────────────────────────────────────────────────────────────────
+
         setGroups(prev => [newGroup, ...prev]);
         setActiveGroupId(newGroup.id);
         setShowGroupSetup(false);
         setNewGroupName('');
+        setCreateStep('details');
       }
     } catch (err) {
       setGroupError(err instanceof Error ? err.message : 'Failed to create group');
@@ -333,7 +499,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     }
   };
 
-  // ── Save marks ────────────────────────────────────────────────────────────
+  // ── Open mark editor ──────────────────────────────────────────────────────
   const openMarkEditor = (p: DeptProject) => {
     setEditingMarkId(p.id);
     setMarkInput(p.faculty_marks != null ? String(p.faculty_marks) : '');
@@ -347,6 +513,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     setMarkError('');
   };
 
+  // ── Save plain marks (no rubric) ──────────────────────────────────────────
   const saveMark = async (projectId: number) => {
     const marks    = parseFloat(markInput);
     const maxMarks = parseFloat(maxMarkInput);
@@ -362,7 +529,6 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
         { marks, max_marks: maxMarks, remarks: remarkInput }
       );
       if (result.error) throw new Error(result.error);
-      // Update local state immediately — no full refetch needed
       setProjects(prev => prev.map(p =>
         p.id === projectId
           ? { ...p, faculty_marks: marks, faculty_max_marks: maxMarks, faculty_remarks: remarkInput }
@@ -376,17 +542,276 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     }
   };
 
-  // ── View label for dropdown ───────────────────────────────────────────────
+  // ── Save rubric marks ─────────────────────────────────────────────────────
+  const saveRubricMark = async (
+    projectId: number,
+    scores: CriterionScore[],
+    total: number,
+    maxTotal: number,
+    remark: string,
+  ) => {
+    setSavingMark(true);
+    setMarkError('');
+    try {
+      const result = await api.post<{ error?: string }>(
+        `/api/projects/${projectId}/marks`,
+        { marks: total, max_marks: maxTotal, remarks: remark }
+      );
+      if (result.error) throw new Error(result.error);
+      // Persist per-criterion breakdown locally
+      saveProjectScores(projectId, scores);
+      setProjects(prev => prev.map(p =>
+        p.id === projectId
+          ? { ...p, faculty_marks: total, faculty_max_marks: maxTotal, faculty_remarks: remark }
+          : p
+      ));
+      setEditingMarkId(null);
+    } catch (err) {
+      setMarkError(err instanceof Error ? err.message : 'Failed to save marks');
+    } finally {
+      setSavingMark(false);
+    }
+  };
+
   const viewLabel = viewMode === 'myGroup'
     ? activeGroup ? `${activeGroup.name} · ${activeGroup.code}` : 'My Group'
     : viewMode === 'unassigned'
       ? `Unassigned · Batch ${activeGroup?.grad_year ?? ''} (${unassignedForActiveGroup.length})`
       : `Full Department (${projects.length})`;
 
+  // All unique templates available for inheritance suggestion
+  const allTemplates = getAllTemplates();
+
   return (
     <div className="space-y-6">
 
-      {/* ── Group setup panel — shown when no groups exist ────────────────── */}
+      {/* ── Group creation modal overlay ─────────────────────────────────── */}
+      {showGroupSetup && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backdropFilter: 'blur(6px)', backgroundColor: 'rgba(0,0,0,0.55)' }}
+        >
+          {/* Modal card */}
+          <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl">
+            {/* Sticky modal header */}
+            <div className="sticky top-0 z-10 flex items-center justify-between px-5 pt-5 pb-3 bg-slate-900 border-b border-slate-800">
+              <div>
+                <h3 className="font-semibold text-white text-sm flex items-center gap-2">
+                  <PlusCircle size={14} className="text-indigo-400" />
+                  {createStep === 'details'
+                    ? 'Create Evaluation Group'
+                    : createStep === 'rubricChoice'
+                      ? 'Marking Scheme'
+                      : 'Configure Marking Scheme'}
+                </h3>
+                {/* Step indicator */}
+                <div className="flex items-center gap-1.5 mt-1.5">
+                  {(['details', groups.length > 0 ? 'rubricChoice' : null, 'rubricEditor'] as (CreateStep | null)[])
+                    .filter(Boolean)
+                    .map((step, i) => (
+                      <span
+                        key={step}
+                        className={`h-1 rounded-full transition-all ${
+                          createStep === step
+                            ? 'w-6 bg-indigo-400'
+                            : i < (['details', groups.length > 0 ? 'rubricChoice' : null, 'rubricEditor'].filter(Boolean)).indexOf(createStep)
+                              ? 'w-3 bg-indigo-600'
+                              : 'w-3 bg-slate-700'
+                        }`}
+                      />
+                    ))}
+                  <span className="text-[11px] text-gray-500 ml-1">
+                    {createStep === 'details' ? 'Step 1 of ' + (groups.length > 0 ? 3 : 2)
+                      : createStep === 'rubricChoice' ? 'Step 2 of 3'
+                      : groups.length > 0 ? 'Step 3 of 3' : 'Step 2 of 2'}
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => { setShowGroupSetup(false); setCreateStep('details'); setGroupError(''); }}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-slate-700 transition"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {/* Modal body */}
+            <div className="px-5 py-4">
+
+              {/* ── STEP 1: Group details ─────────────────────────────────── */}
+              {createStep === 'details' && (
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs text-gray-400 mb-1 block">Group Name</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. IT FYP 2029 — Section 1"
+                      value={newGroupName}
+                      onChange={e => setNewGroupName(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') advanceFromDetails(); }}
+                      autoFocus
+                      className="w-full bg-slate-800/50 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-400 mb-1 block">Batch (Graduation Year)</label>
+                    <select
+                      value={newGroupYear}
+                      onChange={e => setNewGroupYear(Number(e.target.value))}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      {GRAD_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                  </div>
+                  {groupError && (
+                    <p className="text-xs text-red-400 flex items-center gap-1">
+                      <AlertCircle size={12} /> {groupError}
+                    </p>
+                  )}
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      onClick={advanceFromDetails}
+                      className="flex-1 px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-medium transition"
+                    >
+                      Next: Marking Scheme →
+                    </button>
+                    {groups.length > 0 && (
+                      <button
+                        onClick={() => { setShowGroupSetup(false); setGroupError(''); }}
+                        className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-300 text-xs transition"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ── STEP 2 (when groups exist): Rubric choice ─────────────── */}
+              {createStep === 'rubricChoice' && (
+                <div className="space-y-4">
+                  <p className="text-sm text-gray-300">
+                    Choose a marking scheme for <span className="font-semibold text-white">"{newGroupName}"</span>:
+                  </p>
+
+                  <div className="space-y-2">
+                    {/* Inherit options */}
+                    {allTemplates.map(t => {
+                      const totalMax = t.criteria.reduce((s, c) => s + c.maxMarks, 0);
+                      const val = `inherit:${t.id}`;
+                      return (
+                        <label
+                          key={t.id}
+                          className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                            rubricChoice === val
+                              ? 'border-indigo-500/60 bg-indigo-500/10'
+                              : 'border-slate-700/60 bg-slate-800/30 hover:border-slate-600'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="rubricChoice"
+                            value={val}
+                            checked={rubricChoice === val}
+                            onChange={() => setRubricChoice(val)}
+                            className="mt-0.5 accent-indigo-500"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-white truncate">{t.name}</p>
+                            <p className="text-xs text-gray-400 mt-0.5">
+                              {t.criteria.length} criteria · Max {totalMax} marks ·
+                              {t.criteria.map(c => ` ${c.label}`).join(',')}
+                            </p>
+                          </div>
+                          <span className="shrink-0 text-xs px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                            Reuse
+                          </span>
+                        </label>
+                      );
+                    })}
+
+                    {/* Create new option */}
+                    <label
+                      className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                        rubricChoice === 'new'
+                          ? 'border-violet-500/60 bg-violet-500/10'
+                          : 'border-slate-700/60 bg-slate-800/30 hover:border-slate-600'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="rubricChoice"
+                        value="new"
+                        checked={rubricChoice === 'new'}
+                        onChange={() => setRubricChoice('new')}
+                        className="mt-0.5 accent-violet-500"
+                      />
+                      <div>
+                        <p className="text-sm font-medium text-white">Create a new marking scheme</p>
+                        <p className="text-xs text-gray-400 mt-0.5">
+                          Customise criteria, score bands and descriptions from scratch (or from the default rubric)
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-xs px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25">
+                        New
+                      </span>
+                    </label>
+                  </div>
+
+                  {groupError && (
+                    <p className="text-xs text-red-400 flex items-center gap-1">
+                      <AlertCircle size={12} /> {groupError}
+                    </p>
+                  )}
+
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      onClick={() => { setGroupError(''); setCreateStep('details'); }}
+                      className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-300 text-xs transition"
+                    >
+                      ← Back
+                    </button>
+                    <button
+                      onClick={advanceFromChoice}
+                      disabled={groupCreating}
+                      className="flex-1 px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-medium transition disabled:opacity-50"
+                    >
+                      {groupCreating
+                        ? 'Creating…'
+                        : rubricChoice === 'new'
+                          ? 'Next: Customise Scheme →'
+                          : 'Create Group with This Scheme →'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* ── STEP 2/3: Rubric editor ───────────────────────────────── */}
+              {createStep === 'rubricEditor' && (
+                <RubricEditor
+                  criteria={wizardCriteria}
+                  onChange={setWizardCriteria}
+                  onConfirm={() => handleCreateGroup(wizardCriteria)}
+                  onBack={() => {
+                    setGroupError('');
+                    setCreateStep(groups.length > 0 ? 'rubricChoice' : 'details');
+                  }}
+                />
+              )}
+
+              {/* Creating spinner overlay inside modal */}
+              {groupCreating && createStep !== 'rubricEditor' && (
+                <div className="flex justify-center py-2">
+                  <RefreshCw size={16} className="animate-spin text-indigo-400" />
+                </div>
+              )}
+
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Group setup CTA — shown when no groups exist ─────────────────── */}
       {!groupsLoading && groups.length === 0 && !showGroupSetup && (
         <div className="glass rounded-2xl p-6 border border-dashed border-indigo-500/40">
           <div className="flex items-start gap-4">
@@ -399,7 +824,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
                 Create a group to start assigning marks. Share the code with your students so their projects are linked to you.
               </p>
               <button
-                onClick={() => setShowGroupSetup(true)}
+                onClick={openGroupWizard}
                 className="mt-3 flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-medium transition"
               >
                 <PlusCircle size={13} />
@@ -410,64 +835,9 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
         </div>
       )}
 
-      {/* ── Group creation form ───────────────────────────────────────────── */}
-      {(showGroupSetup || (groups.length === 0 && showGroupSetup)) && (
-        <div className="glass rounded-2xl p-6">
-          <h3 className="font-semibold text-white text-sm mb-4 flex items-center gap-2">
-            <PlusCircle size={14} className="text-indigo-400" />
-            Create Evaluation Group
-          </h3>
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs text-gray-400 mb-1 block">Group Name</label>
-              <input
-                type="text"
-                placeholder="e.g. IT FYP 2029 — Section 1"
-                value={newGroupName}
-                onChange={e => setNewGroupName(e.target.value)}
-                className="w-full bg-slate-800/50 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            <div>
-              <label className="text-xs text-gray-400 mb-1 block">Batch (Graduation Year)</label>
-              <select
-                value={newGroupYear}
-                onChange={e => setNewGroupYear(Number(e.target.value))}
-                className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              >
-                {GRAD_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
-              </select>
-            </div>
-            {groupError && (
-              <p className="text-xs text-red-400 flex items-center gap-1">
-                <AlertCircle size={12} /> {groupError}
-              </p>
-            )}
-            <div className="flex gap-2">
-              <button
-                onClick={handleCreateGroup}
-                disabled={groupCreating}
-                className="px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-medium transition disabled:opacity-50"
-              >
-                {groupCreating ? 'Creating…' : 'Create Group'}
-              </button>
-              {groups.length > 0 && (
-                <button
-                  onClick={() => { setShowGroupSetup(false); setGroupError(''); }}
-                  className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-300 text-xs transition"
-                >
-                  Cancel
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ── All groups panel — collapsible dropdown ──────────────────────── */}
       {groups.length > 0 && (
         <div className="glass rounded-xl overflow-hidden">
-          {/* Header / trigger row */}
           <button
             onClick={() => setShowGroupsPanel(v => !v)}
             className="w-full flex items-center justify-between px-4 py-3 hover:bg-slate-800/40 transition"
@@ -486,7 +856,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
             <div className="flex items-center gap-2">
               {groups.length < 5 && (
                 <button
-                  onClick={e => { e.stopPropagation(); setShowGroupSetup(true); }}
+                  onClick={e => { e.stopPropagation(); openGroupWizard(); }}
                   className="text-xs text-indigo-400 hover:text-indigo-300 transition flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-indigo-500/10"
                 >
                   <PlusCircle size={12} /> New
@@ -496,78 +866,82 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
             </div>
           </button>
 
-          {/* Collapsible body */}
           {showGroupsPanel && (
             <div className="border-t border-slate-700/50 px-2 pb-2 pt-1 space-y-1">
-              {groups.map(g => (
-                <div
-                  key={g.id}
-                  className={`flex items-center gap-2 px-3 py-2.5 rounded-lg transition ${
-                    activeGroupId === g.id
-                      ? 'bg-indigo-500/10 border border-indigo-500/30'
-                      : 'hover:bg-slate-800/60 border border-transparent'
-                  }`}
-                >
-                  {/* Selectable area — dot + name + stats. Clicking here selects group and closes panel */}
+              {groups.map(g => {
+                const rubric = getTemplateForGroup(g.id);
+                return (
                   <div
-                    className="flex flex-1 items-center gap-3 min-w-0 cursor-pointer"
-                    onClick={() => { setActiveGroupId(g.id); setViewMode('myGroup'); setShowGroupsPanel(false); }}
+                    key={g.id}
+                    className={`flex items-center gap-2 px-3 py-2.5 rounded-lg transition ${
+                      activeGroupId === g.id
+                        ? 'bg-indigo-500/10 border border-indigo-500/30'
+                        : 'hover:bg-slate-800/60 border border-transparent'
+                    }`}
                   >
-                    <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeGroupId === g.id ? 'bg-indigo-400' : 'bg-slate-600'}`} />
-                    <div className="min-w-0">
-                      <span className="text-sm font-medium text-white truncate block">{g.name}</span>
-                      <span className="text-xs text-gray-500">
-                        Batch {g.grad_year} · {g.project_count} project{g.project_count !== 1 ? 's' : ''} · {g.marked_count} marked
+                    <div
+                      className="flex flex-1 items-center gap-3 min-w-0 cursor-pointer"
+                      onClick={() => { setActiveGroupId(g.id); setViewMode('myGroup'); setShowGroupsPanel(false); }}
+                    >
+                      <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeGroupId === g.id ? 'bg-indigo-400' : 'bg-slate-600'}`} />
+                      <div className="min-w-0">
+                        <span className="text-sm font-medium text-white truncate block">{g.name}</span>
+                        <span className="text-xs text-gray-500">
+                          Batch {g.grad_year} · {g.project_count} project{g.project_count !== 1 ? 's' : ''} · {g.marked_count} marked
+                          {rubric && (
+                            <span className="ml-1.5 text-indigo-400/80">
+                              · {rubric.criteria.length} criteria rubric
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs text-gray-500 hidden sm:inline">Code:</span>
+                      <span className="font-mono font-bold text-indigo-300 bg-indigo-500/10 px-3 py-1 rounded-lg text-sm tracking-widest">
+                        {g.code}
                       </span>
+                      <button
+                        onClick={() => copyCode(g.code)}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-slate-700 transition"
+                        title={`Copy ${g.code}`}
+                      >
+                        {copiedCode === g.code
+                          ? <Check size={13} className="text-emerald-400" />
+                          : <Copy size={13} />}
+                      </button>
+
+                      {confirmDeleteId === g.id ? (
+                        <div className="flex items-center gap-1.5 ml-1">
+                          <span className="text-xs text-red-400">Delete?</span>
+                          <button
+                            onClick={() => deleteGroup(g.id)}
+                            disabled={deletingGroupId === g.id}
+                            className="text-xs px-2 py-0.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/30 transition disabled:opacity-50"
+                          >
+                            {deletingGroupId === g.id ? '…' : 'Yes'}
+                          </button>
+                          <button
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="text-xs px-2 py-0.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-400 transition"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmDeleteId(g.id)}
+                          className="p-1.5 rounded-lg text-gray-600 hover:text-red-400 hover:bg-red-500/10 transition"
+                          title="Delete group"
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
                     </div>
                   </div>
-
-                  {/* Code + copy + delete — NOT inside selectable area, panel stays open */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-xs text-gray-500 hidden sm:inline">Code:</span>
-                    <span className="font-mono font-bold text-indigo-300 bg-indigo-500/10 px-3 py-1 rounded-lg text-sm tracking-widest">
-                      {g.code}
-                    </span>
-                    <button
-                      onClick={() => copyCode(g.code)}
-                      className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-slate-700 transition"
-                      title={`Copy ${g.code}`}
-                    >
-                      {copiedCode === g.code
-                        ? <Check size={13} className="text-emerald-400" />
-                        : <Copy size={13} />}
-                    </button>
-
-                    {/* Delete with inline confirm */}
-                    {confirmDeleteId === g.id ? (
-                      <div className="flex items-center gap-1.5 ml-1">
-                        <span className="text-xs text-red-400">Delete?</span>
-                        <button
-                          onClick={() => deleteGroup(g.id)}
-                          disabled={deletingGroupId === g.id}
-                          className="text-xs px-2 py-0.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/30 transition disabled:opacity-50"
-                        >
-                          {deletingGroupId === g.id ? '…' : 'Yes'}
-                        </button>
-                        <button
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="text-xs px-2 py-0.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-400 transition"
-                        >
-                          No
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => setConfirmDeleteId(g.id)}
-                        className="p-1.5 rounded-lg text-gray-600 hover:text-red-400 hover:bg-red-500/10 transition"
-                        title="Delete group"
-                      >
-                        <X size={13} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -576,26 +950,11 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
       {/* ── Stats cards ───────────────────────────────────────────────────── */}
       {stats && !loading && (
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <StatCard
-            icon={Users} color="text-cyan-400" bg="bg-cyan-500/10"
-            label="Students Registered" value={stats.studentCount ?? 0}
-          />
-          <StatCard
-            icon={BookOpen} color="text-blue-400" bg="bg-blue-500/10"
-            label="Total Projects" value={stats.total}
-          />
-          <StatCard
-            icon={CheckCircle2} color="text-emerald-400" bg="bg-emerald-500/10"
-            label="Handover Ready" value={stats.byStatus?.['Handover Ready'] ?? 0}
-          />
-          <StatCard
-            icon={Wrench} color="text-yellow-400" bg="bg-yellow-500/10"
-            label="Need Maintainers" value={stats.byStatus?.['Need Maintainers'] ?? 0}
-          />
-          <StatCard
-            icon={GraduationCap} color="text-purple-400" bg="bg-purple-500/10"
-            label="Active FYPs" value={stats.byStatus?.['Active FYP'] ?? 0}
-          />
+          <StatCard icon={Users}        color="text-cyan-400"    bg="bg-cyan-500/10"    label="Students Registered" value={stats.studentCount ?? 0} />
+          <StatCard icon={BookOpen}     color="text-blue-400"    bg="bg-blue-500/10"    label="Total Projects"      value={stats.total} />
+          <StatCard icon={CheckCircle2} color="text-emerald-400" bg="bg-emerald-500/10" label="Handover Ready"      value={stats.byStatus?.['Handover Ready'] ?? 0} />
+          <StatCard icon={Wrench}       color="text-yellow-400"  bg="bg-yellow-500/10"  label="Need Maintainers"    value={stats.byStatus?.['Need Maintainers'] ?? 0} />
+          <StatCard icon={GraduationCap} color="text-purple-400" bg="bg-purple-500/10"  label="Active FYPs"         value={stats.byStatus?.['Active FYP'] ?? 0} />
         </div>
       )}
 
@@ -613,10 +972,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
                 <div key={name} className="flex items-center gap-3">
                   <span className="text-xs text-gray-400 w-24 truncate shrink-0">{name}</span>
                   <div className="flex-1 bg-slate-700/50 rounded-full h-2">
-                    <div
-                      className="bg-cyan-500 h-2 rounded-full transition-all duration-500"
-                      style={{ width: `${pct}%` }}
-                    />
+                    <div className="bg-cyan-500 h-2 rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
                   </div>
                   <span className="text-xs text-gray-400 w-8 text-right shrink-0">{count}</span>
                 </div>
@@ -695,7 +1051,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
             type="text"
             placeholder="Search projects..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={e => setSearch(e.target.value)}
             className="w-full bg-slate-800/50 border border-slate-700 rounded-full py-2.5 pl-10 pr-4 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
           />
           {search && (
@@ -723,6 +1079,18 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
           {showFilters ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
         </button>
 
+        {/* Export Excel (primary) */}
+        <button
+          onClick={() => exportExcel(projectsToShow, college, department, activeGroupId)}
+          disabled={projectsToShow.length === 0}
+          title="Export to Excel (.xlsx)"
+          className="flex items-center gap-2 px-4 py-2.5 rounded-full border border-emerald-700/50 bg-emerald-800/20 text-emerald-300 hover:text-white hover:border-emerald-600 text-sm transition disabled:opacity-40 shrink-0"
+        >
+          <Download size={14} />
+          <span className="hidden sm:inline">Export Excel</span>
+        </button>
+
+        {/* Export CSV (secondary, legacy) */}
         <button
           onClick={() => exportCSV(projectsToShow, college, department)}
           disabled={projectsToShow.length === 0}
@@ -730,7 +1098,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
           className="flex items-center gap-2 px-4 py-2.5 rounded-full border border-slate-700 bg-slate-800/50 text-gray-300 hover:text-white hover:border-slate-500 text-sm transition disabled:opacity-40 shrink-0"
         >
           <Download size={14} />
-          <span className="hidden sm:inline">Export CSV</span>
+          <span className="hidden sm:inline">CSV</span>
         </button>
 
         <button onClick={fetchDept} title="Refresh" className="p-2.5 rounded-full border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
@@ -745,7 +1113,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
             <label className="text-xs text-gray-400 mb-1 block">Status</label>
             <select
               value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
+              onChange={e => setFilterStatus(e.target.value)}
               className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="">All Statuses</option>
@@ -756,7 +1124,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
             <label className="text-xs text-gray-400 mb-1 block">Graduation Year</label>
             <select
               value={filterYear}
-              onChange={(e) => setFilterYear(e.target.value)}
+              onChange={e => setFilterYear(e.target.value)}
               className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="">All Years</option>
@@ -767,7 +1135,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
             <label className="text-xs text-gray-400 mb-1 block">Tech Stack</label>
             <select
               value={filterTech}
-              onChange={(e) => setFilterTech(e.target.value)}
+              onChange={e => setFilterTech(e.target.value)}
               className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="">All Technologies</option>
@@ -789,20 +1157,17 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
       {activeFilterCount > 0 && (
         <div className="flex flex-wrap gap-2">
           {filterStatus && (
-            <span onClick={() => setFilterStatus('')}
-              className="flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs cursor-pointer hover:bg-indigo-500/25">
+            <span onClick={() => setFilterStatus('')} className="flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs cursor-pointer hover:bg-indigo-500/25">
               {filterStatus} <X size={10} />
             </span>
           )}
           {filterYear && (
-            <span onClick={() => setFilterYear('')}
-              className="flex items-center gap-1 px-3 py-1 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-300 text-xs cursor-pointer hover:bg-purple-500/25">
+            <span onClick={() => setFilterYear('')} className="flex items-center gap-1 px-3 py-1 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-300 text-xs cursor-pointer hover:bg-purple-500/25">
               Class of {filterYear} <X size={10} />
             </span>
           )}
           {filterTech && (
-            <span onClick={() => setFilterTech('')}
-              className="flex items-center gap-1 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs cursor-pointer hover:bg-cyan-500/25">
+            <span onClick={() => setFilterTech('')} className="flex items-center gap-1 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs cursor-pointer hover:bg-cyan-500/25">
               {filterTech} <X size={10} />
             </span>
           )}
@@ -881,35 +1246,44 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
             {viewMode === 'myGroup' && activeGroup ? ` in ${activeGroup.name}` : ''}
             {viewMode === 'unassigned' ? ' unassigned' : ''}
           </p>
-          {projectsToShow.map(p => (
-            <DeptProjectRow
-              key={p.id}
-              project={p}
-              viewMode={viewMode}
-              isEditing={editingMarkId === p.id}
-              markInput={markInput}
-              maxMarkInput={maxMarkInput}
-              remarkInput={remarkInput}
-              savingMark={savingMark}
-              markError={markError}
-              onView={() => navigate(`/project/${p.id}`)}
-              onEditMark={() => openMarkEditor(p)}
-              onCancelMark={cancelMarkEditor}
-              onSaveMark={() => saveMark(p.id)}
-              onMarkChange={setMarkInput}
-              onMaxMarkChange={setMaxMarkInput}
-              onRemarkChange={setRemarkInput}
-              onClaim={() => claimProject(p.id)}
-            />
-          ))}
+          {projectsToShow.map(p => {
+            const groupRubric = (viewMode === 'myGroup' && activeGroupId)
+              ? getTemplateForGroup(activeGroupId)
+              : (p.evaluation_group_id ? getTemplateForGroup(p.evaluation_group_id) : null);
+
+            return (
+              <DeptProjectRow
+                key={p.id}
+                project={p}
+                viewMode={viewMode}
+                isEditing={editingMarkId === p.id}
+                markInput={markInput}
+                maxMarkInput={maxMarkInput}
+                remarkInput={remarkInput}
+                savingMark={savingMark}
+                markError={markError}
+                rubricTemplate={groupRubric}
+                onView={() => navigate(`/project/${p.id}`)}
+                onEditMark={() => openMarkEditor(p)}
+                onCancelMark={cancelMarkEditor}
+                onSaveMark={() => saveMark(p.id)}
+                onSaveRubricMark={(scores, total, max, remark) =>
+                  saveRubricMark(p.id, scores, total, max, remark)
+                }
+                onMarkChange={setMarkInput}
+                onMaxMarkChange={setMaxMarkInput}
+                onRemarkChange={setRemarkInput}
+                onClaim={() => claimProject(p.id)}
+              />
+            );
+          })}
         </div>
       )}
     </div>
   );
 };
 
-// ── Sub-components ─────────────────────────────────────────────────────────────
-
+// ─────────────────────────────────────────────────────────────────────────────
 interface StatCardProps {
   icon: LucideIcon;
   color: string;
@@ -919,17 +1293,18 @@ interface StatCardProps {
 }
 
 const StatCard = ({ icon: Icon, color, bg, label, value }: StatCardProps) => (
-  <div className="glass rounded-xl p-4 flex items-center gap-3">
-    <div className={`${bg} p-2.5 rounded-lg`}>
+  <div className="glass rounded-2xl p-4 flex items-center gap-3">
+    <div className={`${bg} p-2.5 rounded-xl shrink-0`}>
       <Icon size={18} className={color} />
     </div>
     <div>
-      <p className="text-2xl font-bold text-white leading-none">{value}</p>
-      <p className="text-xs text-gray-400 mt-0.5">{label}</p>
+      <p className="text-xs text-gray-400">{label}</p>
+      <p className="text-lg font-bold text-white">{value}</p>
     </div>
   </div>
 );
 
+// ─────────────────────────────────────────────────────────────────────────────
 interface DeptProjectRowProps {
   project: DeptProject;
   viewMode: ViewMode;
@@ -939,10 +1314,12 @@ interface DeptProjectRowProps {
   remarkInput: string;
   savingMark: boolean;
   markError: string;
+  rubricTemplate: RubricTemplate | null;
   onView: () => void;
   onEditMark: () => void;
   onCancelMark: () => void;
   onSaveMark: () => void;
+  onSaveRubricMark: (scores: CriterionScore[], total: number, max: number, remark: string) => void;
   onMarkChange: (v: string) => void;
   onMaxMarkChange: (v: string) => void;
   onRemarkChange: (v: string) => void;
@@ -953,7 +1330,8 @@ const DeptProjectRow = ({
   project: p, viewMode, isEditing,
   markInput, maxMarkInput, remarkInput,
   savingMark, markError,
-  onView, onEditMark, onCancelMark, onSaveMark,
+  rubricTemplate,
+  onView, onEditMark, onCancelMark, onSaveMark, onSaveRubricMark,
   onMarkChange, onMaxMarkChange, onRemarkChange,
   onClaim,
 }: DeptProjectRowProps) => {
@@ -961,9 +1339,11 @@ const DeptProjectRow = ({
   const hasMarks = p.faculty_marks != null;
   const members = p.group_members ?? [];
 
-  // Helper: display name for a member (full_name if registered, else local part of email)
   const memberLabel = (m: GroupMember) =>
     m.full_name ? m.full_name : m.email.split('@')[0];
+
+  // Pre-load existing rubric scores for this project (for edit mode)
+  const savedScores = getProjectScores(p.id);
 
   return (
     <div className="glass rounded-xl p-4 flex flex-col gap-3 hover:border-indigo-500/30 transition group">
@@ -972,17 +1352,14 @@ const DeptProjectRow = ({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h4 className="font-semibold text-sm group-hover:text-indigo-300 transition truncate">{p.title}</h4>
-            {/* Group Project tag */}
             {p.is_group_project && (
               <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25 shrink-0 font-medium">
-                <Users size={10} />
-                Group Project
+                <Users size={10} /> Group Project
               </span>
             )}
             {p.status && (
               <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${badge.badge}`}>{p.status}</span>
             )}
-            {/* Mark badge */}
             {hasMarks && !isEditing && (
               <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/20 shrink-0 font-mono">
                 {p.faculty_marks}/{p.faculty_max_marks ?? 100}
@@ -1000,7 +1377,6 @@ const DeptProjectRow = ({
         </div>
 
         <div className="flex items-center gap-3 shrink-0" onClick={e => e.stopPropagation()}>
-          {/* Tech tags */}
           <div className="hidden sm:flex flex-wrap gap-1">
             {(p.tech_stacks ?? []).filter(Boolean).slice(0, 3).map(t => (
               <span key={t} className="bg-slate-700 px-2 py-0.5 rounded text-xs">{t}</span>
@@ -1008,11 +1384,7 @@ const DeptProjectRow = ({
           </div>
 
           {p.live_link && (
-            <a
-              href={p.live_link} target="_blank" rel="noopener noreferrer"
-              className="text-cyan-400 hover:text-cyan-300 transition"
-              title="View project"
-            >
+            <a href={p.live_link} target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:text-cyan-300 transition" title="View project">
               <ExternalLink size={14} />
             </a>
           )}
@@ -1034,7 +1406,6 @@ const DeptProjectRow = ({
             </button>
           )}
 
-          {/* Mark / Claim action */}
           {viewMode === 'unassigned' ? (
             <button
               onClick={onClaim}
@@ -1058,19 +1429,16 @@ const DeptProjectRow = ({
         </div>
       </div>
 
-      {/* ── Group members panel (faculty-only, shown inline below main row) ── */}
+      {/* ── Group members panel ── */}
       {p.is_group_project && members.length > 0 && (
-        <div
-          className="border-t border-violet-500/15 pt-2.5 mt-0.5"
-          onClick={e => e.stopPropagation()}
-        >
+        <div className="border-t border-violet-500/15 pt-2.5 mt-0.5" onClick={e => e.stopPropagation()}>
           <p className="text-[11px] text-violet-400 font-semibold mb-1.5 flex items-center gap-1">
             <Users size={11} /> Team Members ({members.length})
           </p>
           <div className="flex flex-wrap gap-2">
             {members.map(m => (
               <span
-                key={m.user_id}
+                key={m.user_id ?? m.email}
                 title={m.email}
                 className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border ${
                   m.is_lead
@@ -1095,72 +1463,91 @@ const DeptProjectRow = ({
 
       {/* ── Inline mark editor ── */}
       {isEditing && (
-        <div
-          className="border-t border-slate-700/60 pt-3 space-y-2"
-          onClick={e => e.stopPropagation()}
-        >
-          {p.is_group_project && members.length > 0 && (
-            <p className="text-xs text-violet-300/80 flex items-center gap-1">
-              <Users size={11} />
-              This mark will apply to all {members.length} group member{members.length !== 1 ? 's' : ''}.
-            </p>
+        <>
+          {/* Rubric-based editor */}
+          {rubricTemplate ? (
+            <RubricMarkEditor
+              template={rubricTemplate}
+              initialScores={savedScores}
+              remarkInput={remarkInput}
+              savingMark={savingMark}
+              markError={markError}
+              onSave={onSaveRubricMark}
+              onCancel={onCancelMark}
+              onRemarkChange={onRemarkChange}
+              isGroupProject={p.is_group_project}
+              memberCount={members.length}
+            />
+          ) : (
+            /* Plain editor (no rubric) — identical to the original */
+            <div
+              className="border-t border-slate-700/60 pt-3 space-y-2"
+              onClick={e => e.stopPropagation()}
+            >
+              {p.is_group_project && members.length > 0 && (
+                <p className="text-xs text-violet-300/80 flex items-center gap-1">
+                  <Users size={11} />
+                  This mark will apply to all {members.length} group member{members.length !== 1 ? 's' : ''}.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2 items-end">
+                <div>
+                  <label className="text-xs text-gray-500 mb-1 block">Marks</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    value={markInput}
+                    onChange={e => onMarkChange(e.target.value)}
+                    placeholder="85"
+                    className="w-24 bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-500 mb-1 block">Out of</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={maxMarkInput}
+                    onChange={e => onMaxMarkChange(e.target.value)}
+                    className="w-20 bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div className="flex-1 min-w-[150px]">
+                  <label className="text-xs text-gray-500 mb-1 block">Remarks (optional)</label>
+                  <input
+                    type="text"
+                    value={remarkInput}
+                    onChange={e => onRemarkChange(e.target.value)}
+                    placeholder="e.g. Good frontend work"
+                    maxLength={500}
+                    className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={onSaveMark}
+                    disabled={savingMark}
+                    className="px-4 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-medium transition disabled:opacity-50"
+                  >
+                    {savingMark ? 'Saving…' : 'Save'}
+                  </button>
+                  <button
+                    onClick={onCancelMark}
+                    className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-300 text-xs transition"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+              {markError && (
+                <p className="text-xs text-red-400 flex items-center gap-1">
+                  <AlertCircle size={11} /> {markError}
+                </p>
+              )}
+            </div>
           )}
-          <div className="flex flex-wrap gap-2 items-end">
-            <div>
-              <label className="text-xs text-gray-500 mb-1 block">Marks</label>
-              <input
-                type="number"
-                min={0}
-                step={0.5}
-                value={markInput}
-                onChange={e => onMarkChange(e.target.value)}
-                placeholder="85"
-                className="w-24 bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            <div>
-              <label className="text-xs text-gray-500 mb-1 block">Out of</label>
-              <input
-                type="number"
-                min={1}
-                value={maxMarkInput}
-                onChange={e => onMaxMarkChange(e.target.value)}
-                className="w-20 bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            <div className="flex-1 min-w-[150px]">
-              <label className="text-xs text-gray-500 mb-1 block">Remarks (optional)</label>
-              <input
-                type="text"
-                value={remarkInput}
-                onChange={e => onRemarkChange(e.target.value)}
-                placeholder="e.g. Good frontend work"
-                maxLength={500}
-                className="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={onSaveMark}
-                disabled={savingMark}
-                className="px-4 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-medium transition disabled:opacity-50"
-              >
-                {savingMark ? 'Saving…' : 'Save'}
-              </button>
-              <button
-                onClick={onCancelMark}
-                className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-300 text-xs transition"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-          {markError && (
-            <p className="text-xs text-red-400 flex items-center gap-1">
-              <AlertCircle size={11} /> {markError}
-            </p>
-          )}
-        </div>
+        </>
       )}
     </div>
   );
@@ -1168,10 +1555,15 @@ const DeptProjectRow = ({
 
 const DeptSkeleton = () => (
   <div className="space-y-3">
-    {[1, 2, 3, 4].map(i => (
+    {[...Array(3)].map((_, i) => (
       <div key={i} className="glass rounded-xl p-4 animate-pulse">
-        <div className="h-4 bg-slate-700 rounded w-1/2 mb-2" />
-        <div className="h-3 bg-slate-700/60 rounded w-1/3" />
+        <div className="flex items-center gap-3">
+          <div className="flex-1 space-y-2">
+            <div className="h-4 bg-slate-700 rounded w-1/3" />
+            <div className="h-3 bg-slate-800 rounded w-1/4" />
+          </div>
+          <div className="h-7 w-20 bg-slate-700 rounded-lg" />
+        </div>
       </div>
     ))}
   </div>
