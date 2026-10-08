@@ -637,14 +637,39 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
   const leadAuthorId = req.user.userId;
 
   // Resolve optional evaluation group code → group id
+  // The code must belong to an active group whose branch AND grad_year exactly
+  // match the submitting student's profile.  If the code is valid but belongs to
+  // a different batch/branch the project still submits successfully — it just
+  // won't be linked to that group (evaluation_group_id stays NULL).  The faculty
+  // can claim it later once the correct group exists.
   let resolvedGroupId = null;
   if (evaluationGroupCode && evaluationGroupCode.trim()) {
     const codeUpper = evaluationGroupCode.trim().toUpperCase();
     const { rows: groupRows } = await db.query(
-      'SELECT id FROM evaluation_groups WHERE code = $1',
+      `SELECT id, branch, grad_year
+       FROM evaluation_groups
+       WHERE code = $1 AND deleted_at IS NULL`,
       [codeUpper]
     );
-    if (groupRows.length) resolvedGroupId = groupRows[0].id;
+    if (groupRows.length) {
+      const grp = groupRows[0];
+      // Fetch the submitting student's branch + grad_year for comparison
+      const { rows: studentRows } = await db.query(
+        'SELECT branch, grad_year FROM users WHERE id = $1',
+        [leadAuthorId]
+      );
+      if (studentRows.length) {
+        const student = studentRows[0];
+        const { normalizeDept: nd } = require('../utils/deptNormalizer');
+        if (
+          nd(student.branch || '') === nd(grp.branch || '') &&
+          Number(student.grad_year) === Number(grp.grad_year)
+        ) {
+          resolvedGroupId = grp.id; // ✅ batch + branch match — link to group
+        }
+        // else: mismatch — project submits unlinked; faculty can claim it later
+      }
+    }
     // If code not found — silently ignore, project submits without group assignment
   }
 

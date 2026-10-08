@@ -5,7 +5,7 @@ import { api } from '../utils/api';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 
-const getUser = (): { college_name?: string; role?: string } => {
+const getUser = (): { college_name?: string; role?: string; grad_year?: number; branch?: string } => {
   try { return JSON.parse(localStorage.getItem('user') ?? 'null') ?? {}; }
   catch { return {}; }
 };
@@ -66,6 +66,9 @@ const AddToVault = () => {
   const [success, setSuccess]   = useState(false);
   const [docFile, setDocFile]   = useState<File | null>(null);
   const [docError, setDocError] = useState('');
+
+  // Group code batch-mismatch warning (non-blocking)
+  const [groupCodeWarning, setGroupCodeWarning] = useState('');
 
   // Duplicate detection (student project path only)
   const [similarProjects, setSimilarProjects] = useState<SimilarProject[]>([]);
@@ -506,8 +509,50 @@ const AddToVault = () => {
                 </h3>
                 <div>
                   <label className="block text-sm text-gray-300 mb-1">Faculty Group Code</label>
-                  <input type="text" placeholder="e.g. IT29A" maxLength={20} className={inputClass}
-                    value={form.evaluationGroupCode} onChange={setField('evaluationGroupCode')} autoComplete="off" />
+                  <input
+                    type="text"
+                    placeholder="e.g. IT29A"
+                    maxLength={20}
+                    className={inputClass}
+                    value={form.evaluationGroupCode}
+                    onChange={e => {
+                      setField('evaluationGroupCode')(e);
+                      setGroupCodeWarning(''); // clear stale warning while typing
+                    }}
+                    onBlur={async () => {
+                      const code = form.evaluationGroupCode.trim();
+                      if (!code) { setGroupCodeWarning(''); return; }
+                      try {
+                        const res = await api.post<{
+                          valid: boolean;
+                          grad_year?: number;
+                          branch?: string;
+                        }>('/api/evaluations/groups/validate', { code });
+                        if (!res.valid) {
+                          setGroupCodeWarning('');
+                          return;
+                        }
+                        const studentGradYear = user.grad_year;
+                        if (studentGradYear && res.grad_year && res.grad_year !== studentGradYear) {
+                          setGroupCodeWarning(
+                            `This code belongs to Batch ${res.grad_year} (${res.branch ?? ''}) but your profile is Batch ${studentGradYear}. ` +
+                            `Your project will still be submitted and visible in the department vault — your faculty can claim it once a matching group exists.`
+                          );
+                        } else {
+                          setGroupCodeWarning(''); // valid and batch matches
+                        }
+                      } catch {
+                        setGroupCodeWarning('');
+                      }
+                    }}
+                    autoComplete="off"
+                  />
+                  {groupCodeWarning && (
+                    <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>{groupCodeWarning}</span>
+                    </div>
+                  )}
                   <p className="text-xs text-gray-500 mt-1">
                     Ask your evaluating faculty for this code. Leave blank if you don't have one.
                   </p>
