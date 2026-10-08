@@ -4,14 +4,13 @@ import * as XLSX from 'xlsx';
 import {
   User, Mail, Phone, GraduationCap, Building2, GitBranch,
   Calendar, FolderOpen, Bookmark, ChevronRight, ExternalLink,
-  Edit2, X, Send, CheckCircle, LogOut, Save, Plus, Trash2, BarChart3, KeyRound, Globe,
+  Edit2, X, Send, CheckCircle, LogOut, Save, Plus, Trash2, BarChart3, KeyRound,
   History, Clock, Download, RefreshCw, ChevronDown, ChevronUp,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
 import FacultyDashboard from './FacultyDashboard';
-import AdminDashboard from './AdminDashboard';
 
 // ── Mobile regex (matches backend) ────────────────────────────────────────────
 const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
@@ -415,7 +414,6 @@ const Dashboard = () => {
   // ── Marks History (faculty only) ──────────────────────────────────────────
   const [archivedGroups, setArchivedGroups]       = useState<ArchivedGroup[]>([]);
   const [archivedLoading, setArchivedLoading]     = useState(false);
-  const [showArchivedPanel, setShowArchivedPanel] = useState(false);
   const [expandedArchiveId, setExpandedArchiveId] = useState<number | null>(null);
 
   const [editingProject, setEditingProject] = useState<EditableProject | null>(null);
@@ -490,6 +488,9 @@ const Dashboard = () => {
         .catch(() => {})
         .finally(() => setLoadingSaved(false));
     }
+    if (activeTab === 'marks') {
+      fetchArchivedGroups();
+    }
   }, [activeTab]);
 
   const handleTab = (tab: string) => {
@@ -497,13 +498,14 @@ const Dashboard = () => {
     setSearchParams(tab === 'profile' ? {} : { tab });
   };
 
-  const displayName = profile?.full_name ?? '';
-  const initials = displayName
-    ? displayName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
-    : '?';
-
+  const displayName   = profile?.full_name ?? '';
   const isFaculty     = profile?.role === 'faculty';
   const isSuperAdmin  = profile?.role === 'superadmin';
+  const initials = isSuperAdmin
+    ? 'A'
+    : displayName
+      ? displayName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
+      : '?';
 
   interface TabDef {
     id: string;
@@ -519,8 +521,8 @@ const Dashboard = () => {
       : []
     ),
     { id: 'saved',     label: 'Saved Projects',           icon: Bookmark,    color: 'text-purple-400' },
-    ...(isSuperAdmin
-      ? [{ id: 'admin', label: 'Admin Panel', icon: Globe, color: 'text-red-400' } as TabDef]
+    ...(isFaculty
+      ? [{ id: 'marks', label: 'Marks History', icon: History, color: 'text-amber-400' } as TabDef]
       : []
     ),
   ];
@@ -670,31 +672,6 @@ const Dashboard = () => {
           </div>
         </div>
         <FacultyDashboard profile={profile} />
-      </div>
-    );
-  }
-
-  // Superadmin viewing Admin Panel — full-width
-  if (isSuperAdmin && activeTab === 'admin') {
-    return (
-      <div className="space-y-6 max-w-5xl mx-auto">
-        {/* Super Admin banner */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-violet-950 to-purple-900 p-8 border border-violet-700/50">
-          <div className="relative z-10">
-            <p className="text-violet-300 text-sm font-semibold uppercase tracking-widest mb-2">Project Admin</p>
-            <h2 className="text-3xl font-extrabold text-white leading-tight">CodexCampusHQ Panel</h2>
-            <p className="text-purple-200 mt-1.5 text-base font-medium">
-              Full Platform Access: manage colleges, users, reports &amp; requests
-            </p>
-          </div>
-          {/* Decorative blob */}
-          <div className="absolute -right-20 -top-20 opacity-10 pointer-events-none">
-            <svg width="400" height="400" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-              <path fill="#ffffff" d="M44.7,-76.4C58.8,-69.2,71.8,-59.1,81.4,-46.3C91,-33.5,97.2,-18,97,-2.6C96.8,12.8,90.2,28.1,80.7,41.2C71.2,54.3,58.8,65.2,44.5,73.1C30.2,81,15.1,85.9,-0.3,86.4C-15.7,86.9,-31.4,83.1,-45.3,75.1C-59.2,67.1,-71.3,54.9,-79.8,40.6C-88.3,26.3,-93.2,9.9,-91.3,-5.7C-89.4,-21.3,-80.7,-36,-70.5,-47.9C-60.3,-59.8,-48.6,-68.9,-35.3,-75.6C-22,-82.3,-7.1,-86.6,7,-98.6C21.1,-110.6,30.6,-83.6,44.7,-76.4Z" transform="translate(100 100)" />
-            </svg>
-          </div>
-        </div>
-        <AdminDashboard />
       </div>
     );
   }
@@ -915,178 +892,159 @@ const Dashboard = () => {
                   {saved.map((p) => <ProjectCard key={p.id} project={p} />)}
                 </div>
               )}
+            </div>
+          )}
 
-              {/* ── Marks History (faculty only) ── */}
-              {isFaculty && (
-                <div className="glass rounded-xl overflow-hidden">
-                  <button
-                    onClick={() => {
-                      if (!showArchivedPanel && archivedGroups.length === 0 && !archivedLoading) {
-                        fetchArchivedGroups();
-                      }
-                      setShowArchivedPanel(v => !v);
-                    }}
-                    className="w-full flex items-center justify-between px-4 py-3 hover:bg-slate-800/40 transition"
+          {/* ── Marks History ── */}
+          {activeTab === 'marks' && isFaculty && (
+            <div className="space-y-4">
+              <h3 className="text-xl font-bold">Marks History</h3>
+              <p className="text-xs text-gray-500">(deleted groups)</p>
+
+              {/* Loading state */}
+              {archivedLoading && (
+                <div className="flex items-center gap-2 py-6 justify-center">
+                  <RefreshCw size={13} className="animate-spin text-gray-500" />
+                  <span className="text-xs text-gray-500">Loading history…</span>
+                </div>
+              )}
+
+              {/* Empty state */}
+              {!archivedLoading && archivedGroups.length === 0 && (
+                <p className="text-xs text-gray-500 text-center py-8">
+                  No deleted groups yet. When you delete an evaluation group its marks are archived here.
+                </p>
+              )}
+
+              {/* Archived group rows */}
+              {!archivedLoading && archivedGroups.map(ag => (
+                <div
+                  key={ag.id}
+                  className="rounded-lg border border-slate-700/50 bg-slate-800/30 overflow-hidden"
+                >
+                  {/* Group header row */}
+                  <div
+                    className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-slate-700/30 transition"
+                    onClick={() => setExpandedArchiveId(v => v === ag.id ? null : ag.id)}
                   >
-                    <div className="flex items-center gap-2">
-                      <History size={13} className="text-amber-400" />
-                      <span className="text-xs font-semibold text-gray-300">Marks History</span>
-                      <span className="text-xs text-gray-500">(deleted groups)</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-medium text-white truncate">{ag.name}</span>
+                        <span className="font-mono text-xs text-amber-300/70 bg-amber-500/10 px-2 py-0.5 rounded">
+                          {ag.code}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                        <span className="text-xs text-gray-500">
+                          {ag.branch} · Batch {ag.grad_year}
+                        </span>
+                        <span className="text-xs text-gray-600">·</span>
+                        <span className="text-xs text-gray-500">
+                          {ag.marked_count} project{ag.marked_count !== 1 ? 's' : ''} marked
+                        </span>
+                        <span className="text-xs text-gray-600">·</span>
+                        <span className="flex items-center gap-1 text-xs text-gray-500">
+                          <Clock size={10} />
+                          Deleted {new Date(ag.deleted_at).toLocaleDateString()}
+                        </span>
+                      </div>
                     </div>
-                    {showArchivedPanel ? <ChevronUp size={14} className="text-gray-400" /> : <ChevronDown size={14} className="text-gray-400" />}
-                  </button>
 
-                  {showArchivedPanel && (
-                    <div className="border-t border-slate-700/50 px-3 pb-3 pt-2 space-y-2">
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={e => { e.stopPropagation(); exportArchivedExcel(ag, profile?.college_name ?? ''); }}
+                        disabled={ag.marked_count === 0}
+                        title="Download marks as Excel"
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-800/20 border border-emerald-700/40 text-emerald-300 hover:text-white hover:border-emerald-600 text-xs transition disabled:opacity-30"
+                      >
+                        <Download size={12} />
+                        <span className="hidden sm:inline">Excel</span>
+                      </button>
+                      {expandedArchiveId === ag.id
+                        ? <ChevronUp size={13} className="text-gray-400" />
+                        : <ChevronDown size={13} className="text-gray-400" />}
+                    </div>
+                  </div>
 
-                      {/* Loading state */}
-                      {archivedLoading && (
-                        <div className="flex items-center gap-2 py-3 justify-center">
-                          <RefreshCw size={13} className="animate-spin text-gray-500" />
-                          <span className="text-xs text-gray-500">Loading history…</span>
-                        </div>
-                      )}
-
-                      {/* Empty state */}
-                      {!archivedLoading && archivedGroups.length === 0 && (
-                        <p className="text-xs text-gray-500 text-center py-4">
-                          No deleted groups yet. When you delete an evaluation group its marks are archived here.
-                        </p>
-                      )}
-
-                      {/* Archived group rows */}
-                      {!archivedLoading && archivedGroups.map(ag => (
-                        <div
-                          key={ag.id}
-                          className="rounded-lg border border-slate-700/50 bg-slate-800/30 overflow-hidden"
-                        >
-                          {/* Group header row */}
-                          <div
-                            className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-slate-700/30 transition"
-                            onClick={() => setExpandedArchiveId(v => v === ag.id ? null : ag.id)}
-                          >
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-sm font-medium text-white truncate">{ag.name}</span>
-                                <span className="font-mono text-xs text-amber-300/70 bg-amber-500/10 px-2 py-0.5 rounded">
-                                  {ag.code}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                                <span className="text-xs text-gray-500">
-                                  {ag.branch} · Batch {ag.grad_year}
-                                </span>
-                                <span className="text-xs text-gray-600">·</span>
-                                <span className="text-xs text-gray-500">
-                                  {ag.marked_count} project{ag.marked_count !== 1 ? 's' : ''} marked
-                                </span>
-                                <span className="text-xs text-gray-600">·</span>
-                                <span className="flex items-center gap-1 text-xs text-gray-500">
-                                  <Clock size={10} />
-                                  Deleted {new Date(ag.deleted_at).toLocaleDateString()}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                onClick={e => { e.stopPropagation(); exportArchivedExcel(ag, profile?.college_name ?? ''); }}
-                                disabled={ag.marked_count === 0}
-                                title="Download marks as Excel"
-                                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-800/20 border border-emerald-700/40 text-emerald-300 hover:text-white hover:border-emerald-600 text-xs transition disabled:opacity-30"
-                              >
-                                <Download size={12} />
-                                <span className="hidden sm:inline">Excel</span>
-                              </button>
-                              {expandedArchiveId === ag.id
-                                ? <ChevronUp size={13} className="text-gray-400" />
-                                : <ChevronDown size={13} className="text-gray-400" />}
-                            </div>
-                          </div>
-
-                          {/* Expanded marks table */}
-                          {expandedArchiveId === ag.id && (
-                            <div className="border-t border-slate-700/40 px-3 py-2">
-                              {ag.marks.length === 0 ? (
-                                <p className="text-xs text-gray-500 py-2 text-center">No marks recorded for this group.</p>
-                              ) : (
-                                <div className="overflow-x-auto">
-                                  <table className="w-full text-xs">
-                                    <thead>
-                                      <tr className="text-gray-500 border-b border-slate-700/40">
-                                        <th className="text-left py-1.5 pr-3 font-medium">Project</th>
-                                        <th className="text-left py-1.5 pr-3 font-medium">Author</th>
-                                        <th className="text-right py-1.5 pr-3 font-medium">Score</th>
-                                        <th className="text-right py-1.5 font-medium">Marked On</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-700/30">
-                                      {ag.marks.map(m => {
-                                        const pct = m.max_marks
-                                          ? Math.round((m.marks / m.max_marks) * 100)
-                                          : null;
-                                        return (
-                                          <tr key={m.project_id} className="hover:bg-slate-700/20">
-                                            <td className="py-1.5 pr-3 text-gray-300 max-w-[180px] truncate">
-                                              {m.title}
-                                              {m.is_group_project && (
-                                                <span className="ml-1 text-indigo-400/60 text-[10px]">(group)</span>
-                                              )}
-                                            </td>
-                                            <td className="py-1.5 pr-3 text-gray-400 truncate max-w-[120px]">
-                                              {m.author_name}
-                                            </td>
-                                            <td className="py-1.5 pr-3 text-right whitespace-nowrap">
-                                              <span className="text-white font-medium">{m.marks}</span>
-                                              <span className="text-gray-500">/{m.max_marks}</span>
-                                              {pct !== null && (
-                                                <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                                                  pct >= 75 ? 'bg-emerald-500/15 text-emerald-300'
-                                                    : pct >= 50 ? 'bg-yellow-500/15 text-yellow-300'
-                                                    : 'bg-red-500/15 text-red-300'
-                                                }`}>
-                                                  {pct}%
-                                                </span>
-                                              )}
-                                            </td>
-                                            <td className="py-1.5 text-right text-gray-500 whitespace-nowrap">
-                                              {new Date(m.updated_at).toLocaleDateString()}
-                                            </td>
-                                          </tr>
-                                        );
-                                      })}
-                                    </tbody>
-                                  </table>
-                                  {ag.marks.some(m => m.remarks) && (
-                                    <div className="mt-2 space-y-1">
-                                      <p className="text-[10px] text-gray-600 uppercase tracking-wider">Remarks</p>
-                                      {ag.marks.filter(m => m.remarks).map(m => (
-                                        <div key={m.project_id} className="flex gap-2 text-xs text-gray-400">
-                                          <span className="text-gray-600 shrink-0">{m.title}:</span>
-                                          <span>{m.remarks}</span>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  )}
+                  {/* Expanded marks table */}
+                  {expandedArchiveId === ag.id && (
+                    <div className="border-t border-slate-700/40 px-3 py-2">
+                      {ag.marks.length === 0 ? (
+                        <p className="text-xs text-gray-500 py-2 text-center">No marks recorded for this group.</p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs">
+                            <thead>
+                              <tr className="text-gray-500 border-b border-slate-700/40">
+                                <th className="text-left py-1.5 pr-3 font-medium">Project</th>
+                                <th className="text-left py-1.5 pr-3 font-medium">Author</th>
+                                <th className="text-right py-1.5 pr-3 font-medium">Score</th>
+                                <th className="text-right py-1.5 font-medium">Marked On</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-700/30">
+                              {ag.marks.map(m => {
+                                const pct = m.max_marks
+                                  ? Math.round((m.marks / m.max_marks) * 100)
+                                  : null;
+                                return (
+                                  <tr key={m.project_id} className="hover:bg-slate-700/20">
+                                    <td className="py-1.5 pr-3 text-gray-300 max-w-[180px] truncate">
+                                      {m.title}
+                                      {m.is_group_project && (
+                                        <span className="ml-1 text-indigo-400/60 text-[10px]">(group)</span>
+                                      )}
+                                    </td>
+                                    <td className="py-1.5 pr-3 text-gray-400 truncate max-w-[120px]">
+                                      {m.author_name}
+                                    </td>
+                                    <td className="py-1.5 pr-3 text-right whitespace-nowrap">
+                                      <span className="text-white font-medium">{m.marks}</span>
+                                      <span className="text-gray-500">/{m.max_marks}</span>
+                                      {pct !== null && (
+                                        <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                                          pct >= 75 ? 'bg-emerald-500/15 text-emerald-300'
+                                            : pct >= 50 ? 'bg-yellow-500/15 text-yellow-300'
+                                            : 'bg-red-500/15 text-red-300'
+                                        }`}>
+                                          {pct}%
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="py-1.5 text-right text-gray-500 whitespace-nowrap">
+                                      {new Date(m.updated_at).toLocaleDateString()}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                          {ag.marks.some(m => m.remarks) && (
+                            <div className="mt-2 space-y-1">
+                              <p className="text-[10px] text-gray-600 uppercase tracking-wider">Remarks</p>
+                              {ag.marks.filter(m => m.remarks).map(m => (
+                                <div key={m.project_id} className="flex gap-2 text-xs text-gray-400">
+                                  <span className="text-gray-600 shrink-0">{m.title}:</span>
+                                  <span>{m.remarks}</span>
                                 </div>
-                              )}
+                              ))}
                             </div>
                           )}
                         </div>
-                      ))}
-
-                      {/* Refresh link */}
-                      {!archivedLoading && archivedGroups.length > 0 && (
-                        <button
-                          onClick={fetchArchivedGroups}
-                          className="text-xs text-gray-600 hover:text-gray-400 transition flex items-center gap-1 mx-auto pt-1"
-                        >
-                          <RefreshCw size={10} /> Refresh
-                        </button>
                       )}
                     </div>
                   )}
                 </div>
+              ))}
+
+              {/* Refresh link */}
+              {!archivedLoading && archivedGroups.length > 0 && (
+                <button
+                  onClick={fetchArchivedGroups}
+                  className="text-xs text-gray-600 hover:text-gray-400 transition flex items-center gap-1 mx-auto pt-1"
+                >
+                  <RefreshCw size={10} /> Refresh
+                </button>
               )}
             </div>
           )}

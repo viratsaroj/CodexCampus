@@ -1405,7 +1405,7 @@ const DeptProjectRow = ({
 }: DeptProjectRowProps) => {
   const badge = statusColors[p.status ?? 'Unknown'] ?? statusColors['Unknown'];
   const hasMarks = p.faculty_marks != null;
-  const members = p.group_members ?? [];
+  const members = [...(p.group_members ?? [])].sort((a, b) => Number(b.is_lead) - Number(a.is_lead));
 
   const memberLabel = (m: GroupMember) =>
     m.full_name ? m.full_name : m.email.split('@')[0];

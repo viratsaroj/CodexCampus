@@ -47,7 +47,24 @@ const AdminDashboard = () => {
   const [tab, setTab] = useState('overview');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-5xl mx-auto">
+      {/* Super Admin banner */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-violet-950 to-purple-900 p-8 border border-violet-700/50">
+        <div className="relative z-10">
+          <p className="text-violet-300 text-sm font-semibold uppercase tracking-widest mb-2">Project Admin</p>
+          <h2 className="text-3xl font-extrabold text-white leading-tight">CodexCampusHQ Panel</h2>
+          <p className="text-purple-200 mt-1.5 text-base font-medium">
+            Full Platform Access: manage colleges, users, reports &amp; requests
+          </p>
+        </div>
+        {/* Decorative blob */}
+        <div className="absolute -right-20 -top-20 opacity-10 pointer-events-none">
+          <svg width="400" height="400" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+            <path fill="#ffffff" d="M44.7,-76.4C58.8,-69.2,71.8,-59.1,81.4,-46.3C91,-33.5,97.2,-18,97,-2.6C96.8,12.8,90.2,28.1,80.7,41.2C71.2,54.3,58.8,65.2,44.5,73.1C30.2,81,15.1,85.9,-0.3,86.4C-15.7,86.9,-31.4,83.1,-45.3,75.1C-59.2,67.1,-71.3,54.9,-79.8,40.6C-88.3,26.3,-93.2,9.9,-91.3,-5.7C-89.4,-21.3,-80.7,-36,-70.5,-47.9C-60.3,-59.8,-48.6,-68.9,-35.3,-75.6C-22,-82.3,-7.1,-86.6,7,-98.6C21.1,-110.6,30.6,-83.6,44.7,-76.4Z" transform="translate(100 100)" />
+          </svg>
+        </div>
+      </div>
+
       {/* Tab bar — scrollable on mobile */}
       <div className="flex gap-1 bg-slate-800/50 p-1 rounded-xl overflow-x-auto">
         {TABS.map(({ id, label, icon: Icon }) => (
