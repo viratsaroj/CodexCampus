@@ -4,7 +4,7 @@ import {
   Users, Building2, FolderOpen, Globe, Search,
   ChevronLeft, ChevronRight, ExternalLink, RefreshCw,
   BarChart3, GraduationCap, AlertCircle, Trash2, Download,
-  AlertOctagon, CheckCircle2, XCircle, ShieldAlert, Clock, Wrench,
+  AlertOctagon, CheckCircle2, XCircle, ShieldAlert, Clock,
   ClipboardList, Lock, Eye, EyeOff, Plus,
   type LucideIcon,
 } from 'lucide-react';
@@ -36,8 +36,6 @@ const TABS: AdminTab[] = [
   { id: 'projects',      label: 'Projects',         icon: FolderOpen    },
   { id: 'requests',      label: 'Requests',         icon: AlertCircle   },
   { id: 'reports',       label: 'Reports',          icon: ShieldAlert   },
-  { id: 'contributions', label: 'Contributions',    icon: GraduationCap },
-  { id: 'maintainers',   label: 'Maintainer Apps',  icon: Wrench        },
   { id: 'applications',  label: 'Applications',     icon: ClipboardList },
   { id: 'ideavault',     label: 'IdeaVault',        icon: Lock          },
 ];
@@ -87,8 +85,6 @@ const AdminDashboard = () => {
       {tab === 'projects'      && <ProjectsTab />}
       {tab === 'requests'      && <RequestsTab />}
       {tab === 'reports'       && <ReportsTab />}
-      {tab === 'contributions' && <ContributionsTab />}
-      {tab === 'maintainers'   && <MaintainersTab />}
       {tab === 'applications'  && <ApplicationsTab />}
       {tab === 'ideavault'     && <IdeaVaultTab />}
     </div>
@@ -1234,7 +1230,7 @@ const ApplicationsTab = () => {
 
   const handleExport = () => {
     const token = localStorage.getItem('token');
-    window.open(`${BASE_URL}/api/admin/export?type=applications&post_type=${subTab}&token=${token || ''}`);
+    window.open(`${BASE_URL}/api/admin/export?type=applications&post_type=${subTab}&format=xlsx&token=${token || ''}`);
   };
 
   const totalPages = Math.ceil(total / LIMIT);
@@ -1270,7 +1266,7 @@ const ApplicationsTab = () => {
         </button>
         <button type="button" onClick={handleExport}
           className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-emerald-400 transition text-xs">
-          <Download size={13} /> Export CSV
+          <Download size={13} /> Export Excel
         </button>
       </div>
 

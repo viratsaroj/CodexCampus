@@ -684,7 +684,8 @@ router.put('/reports/:id/status', requireAuth, requireSuperAdmin, async (req, re
 // Auth token passed as query param ?token= because browser window.open()
 // cannot set Authorization headers.
 // ─────────────────────────────────────────────────────────────────────────────
-const jwt = require('jsonwebtoken');
+const jwt  = require('jsonwebtoken');
+const XLSX = require('xlsx');
 
 router.get('/export', async (req, res) => {
   // Validate token from query param (browser download cannot set headers)
@@ -801,7 +802,7 @@ router.get('/export', async (req, res) => {
     }
 
     if (type === 'applications') {
-      const { post_type: exportPostType } = req.query;
+      const { post_type: exportPostType, format } = req.query;
       const params = [];
       let where = 'WHERE 1=1';
       if (exportPostType) { where += ` AND aa.post_type = $1`; params.push(exportPostType); }
@@ -817,6 +818,28 @@ router.get('/export', async (req, res) => {
         ${where}
         ORDER BY aa.created_at DESC
       `, params);
+
+      if (format === 'xlsx') {
+        const sheetData = [
+          ['ID', 'Post Title', 'Post Type', 'Applicant Name', 'Email', 'Mobile',
+           'Year', 'College', 'LinkedIn', 'GitHub', 'Resume', 'Message', 'Status', 'Admin Note', 'Submitted At'],
+          ...rows.map(r => [
+            r.id, r.post_title, r.post_type,
+            r.applicant_name, r.applicant_email, r.applicant_mobile || '',
+            r.current_year || '', r.college_name || '',
+            r.linkedin_url || '', r.github_url || '', r.resume_link || '',
+            r.message || '', r.status, r.admin_note || '',
+            r.created_at ? r.created_at.toISOString() : '',
+          ]),
+        ];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheetData), 'Applications');
+        const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+        const xlsxFilename = `codexcampus-applications-${ts}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${xlsxFilename}"`);
+        return res.send(buffer);
+      }
 
       csvContent += 'id,post_title,post_type,applicant_name,applicant_email,mobile,current_year,college_name,linkedin_url,github_url,resume_link,message,status,admin_note,submitted_at\n';
       for (const r of rows) {
