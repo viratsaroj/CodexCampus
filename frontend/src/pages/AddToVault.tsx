@@ -474,7 +474,7 @@ const AddToVault = () => {
                 <label className="block text-sm text-gray-300 mb-1">Project Status</label>
                 <select className={inputClass} value={form.status} onChange={setField('status')}>
                   <option value="Handover Ready">Handover Ready</option>
-                  <option value="Need Maintainers">Need Maintainers</option>
+                  <option value="Need Maintainers">Need Improvement</option>
                   <option value="Active FYP">Active FYP</option>
                 </select>
               </div>

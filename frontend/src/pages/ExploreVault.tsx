@@ -54,6 +54,11 @@ const statusColors: Record<string, string> = {
   'Active': 'bg-blue-500/20 text-blue-300',
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  'Need Maintainers': 'Need Improvement',
+};
+const statusLabel = (s: string) => STATUS_LABELS[s] ?? s;
+
 // ── Collapsible section wrapper ───────────────────────────────────────────────
 interface FilterSectionProps {
   title: string;
@@ -453,7 +458,7 @@ const ExploreVault = () => {
           {STATUS_OPTIONS.map((s) => (
             <label key={s} className="flex items-center space-x-2 cursor-pointer text-sm text-gray-300 hover:text-white transition">
               <input type="checkbox" checked={selectedStatus.includes(s)} onChange={() => toggleStatus(s)} className="accent-purple-400 w-3.5 h-3.5" />
-              <span>{s}</span>
+              <span>{statusLabel(s)}</span>
             </label>
           ))}
         </div>
@@ -723,7 +728,7 @@ const ExploreVault = () => {
                       ))}
                       {p.status && !isAdminPost && (
                         <span className={`ml-auto text-xs px-2 py-1 rounded-full font-medium ${statusColors[p.status] ?? 'bg-slate-600/30 text-gray-300'}`}>
-                          {p.status}
+                          {statusLabel(p.status)}
                         </span>
                       )}
                     </div>

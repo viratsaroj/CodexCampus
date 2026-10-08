@@ -26,7 +26,6 @@ import {
   saveProjectScores,
 } from '../utils/rubricStorage';
 
-const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 const THIS_YEAR = new Date().getFullYear();
 // next year + 4 future years = 5 options (current-year batch has already graduated)
 const GRAD_YEARS = Array.from({ length: 5 }, (_, i) => THIS_YEAR + 1 + i);
@@ -998,7 +997,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
           <StatCard icon={Users}        color="text-cyan-400"    bg="bg-cyan-500/10"    label="Students Registered" value={stats.studentCount ?? 0} />
           <StatCard icon={BookOpen}     color="text-blue-400"    bg="bg-blue-500/10"    label="Total Projects"      value={stats.total} />
           <StatCard icon={CheckCircle2} color="text-emerald-400" bg="bg-emerald-500/10" label="Handover Ready"      value={stats.byStatus?.['Handover Ready'] ?? 0} />
-          <StatCard icon={Wrench}       color="text-yellow-400"  bg="bg-yellow-500/10"  label="Need Maintainers"    value={stats.byStatus?.['Need Maintainers'] ?? 0} />
+          <StatCard icon={Wrench}       color="text-yellow-400"  bg="bg-yellow-500/10"  label="Need Improvement"    value={stats.byStatus?.['Need Maintainers'] ?? 0} />
           <StatCard icon={GraduationCap} color="text-purple-400" bg="bg-purple-500/10"  label="Active FYPs"         value={stats.byStatus?.['Active FYP'] ?? 0} />
         </div>
       )}
@@ -1162,7 +1161,9 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
               className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="">All Statuses</option>
-              {STATUS_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
+              <option value="Handover Ready">Handover Ready</option>
+              <option value="Need Maintainers">Need Improvement</option>
+              <option value="Active FYP">Active FYP</option>
             </select>
           </div>
           <div className="flex-1 min-w-[130px]">

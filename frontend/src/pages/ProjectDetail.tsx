@@ -31,6 +31,10 @@ const statusColors: Record<string, string> = {
   'Active':           'bg-blue-500/20    text-blue-300    border-blue-500/30',
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  'Need Maintainers': 'Need Improvement',
+};
+
 type AdminPostType = 'project' | 'hq_post' | 'announcement' | 'notice' | 'problem_statement' | 'hackathon';
 
 // Post type badge config (mirrors ExploreVault)
@@ -652,7 +656,7 @@ const ProjectDetail = () => {
           <div className="flex items-center gap-3 flex-shrink-0">
             {p.status && (
               <span className={`text-xs px-3 py-1.5 rounded-full font-medium border ${statusColors[p.status] ?? 'bg-slate-600/30 text-gray-300 border-slate-600/30'}`}>
-                {p.status}
+                {STATUS_LABELS[p.status] ?? p.status}
               </span>
             )}
             <button

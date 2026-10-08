@@ -133,7 +133,6 @@ const EmptyState = ({ icon: Icon, color, title, subtitle, ctaLabel, ctaHref }: E
   </div>
 );
 
-const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 
 interface ProjectCardProps {
   project: Project;
@@ -285,9 +284,9 @@ const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }
               className="w-full bg-slate-800/60 border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
             >
               <option value="">— Select Status —</option>
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
+              <option value="Handover Ready">Handover Ready</option>
+              <option value="Need Maintainers">Need Improvement</option>
+              <option value="Active FYP">Active FYP</option>
             </select>
           </div>
 
