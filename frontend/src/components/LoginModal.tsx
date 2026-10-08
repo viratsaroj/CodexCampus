@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { X, Building2, Send, CheckCircle, GraduationCap } from 'lucide-react';
 import BASE_URL from '../utils/api';
 import { api } from '../utils/api';
@@ -195,6 +195,18 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
   const [facReqError, setFacReqError] = useState('');
   const [facReqWarningType, setFacReqWarningType] = useState<FacReqWarning>('none');
   const [facReqExistingCode, setFacReqExistingCode] = useState('');
+
+  // Lock background scroll and scroll to top while modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const scrollY = window.scrollY;
+    window.scrollTo(0, 0);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+      window.scrollTo(0, scrollY);
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

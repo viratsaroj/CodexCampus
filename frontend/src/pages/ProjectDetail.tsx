@@ -77,6 +77,7 @@ interface Project {
   // New post-type system
   post_type?: AdminPostType;
   acknowledged?: boolean;
+  expires_at?: string | null;
 }
 
 interface SectionProps {
@@ -120,7 +121,16 @@ const ContributeModal = ({ projectId, projectTitle, mode, onClose }: ContributeM
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
-  // No scroll lock — overlay uses overflow-y-auto so no body manipulation needed
+  // Lock background scroll and scroll to top while modal is open
+  useEffect(() => {
+    const scrollY = window.scrollY;
+    window.scrollTo(0, 0);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+      window.scrollTo(0, scrollY);
+    };
+  }, []);
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }));
@@ -275,7 +285,16 @@ const ReportModal = ({ projectId, onClose }: ReportModalProps) => {
   const [error, setError]           = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  // No scroll lock — overlay handles its own scroll
+  // Lock background scroll and scroll to top while modal is open
+  useEffect(() => {
+    const scrollY = window.scrollY;
+    window.scrollTo(0, 0);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+      window.scrollTo(0, scrollY);
+    };
+  }, []);
 
   const CATEGORIES = [
     { val: 'suspicious_file', label: 'Suspicious File or Link' },
@@ -599,15 +618,21 @@ const ProjectDetail = () => {
 
       {/* Header card */}
       <div className="glass rounded-2xl p-8">
-        {/* Badges row — post type + group project */}
+        {/* Badges row — post type + archived + group project */}
         {(() => {
           const pt = p.post_type ?? (p.is_hq_post ? 'hq_post' : 'project');
           const badge = pt !== 'project' ? POST_TYPE_BADGE[pt] : null;
-          return (badge || p.is_group_project) ? (
+          const isExpired = pt !== 'project' && !!p.expires_at && new Date(p.expires_at) <= new Date();
+          return (badge || p.is_group_project || isExpired) ? (
             <div className="flex items-center gap-2 mb-3 flex-wrap">
               {badge && (
                 <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full ${badge.bg} ${badge.color} border ${badge.border}`}>
                   {badge.label}
+                </span>
+              )}
+              {isExpired && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-700/80 text-gray-400 border border-slate-600/50">
+                  🗄 Archived
                 </span>
               )}
               {p.is_group_project && pt === 'project' && (
@@ -704,7 +729,10 @@ const ProjectDetail = () => {
               rel="noopener noreferrer"
               className="flex items-center gap-2 text-sm text-cyan-400 hover:underline"
             >
-              <ExternalLink size={14} /> View Project / Repo
+              <ExternalLink size={14} />
+              {(p.post_type ?? (p.is_hq_post ? 'hq_post' : 'project')) === 'hackathon'
+                ? 'Register Now'
+                : 'View Project / Repo'}
             </a>
           )}
           {p.doc_url && (

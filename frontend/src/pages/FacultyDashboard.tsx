@@ -1427,7 +1427,9 @@ const DeptProjectRow = ({
               </span>
             )}
             {p.status && (
-              <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${badge.badge}`}>{p.status}</span>
+              <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${badge.badge}`}>
+                {p.status === 'Need Maintainers' ? 'Need Improvement' : p.status}
+              </span>
             )}
             {/* Only show marks badge when the project is still inside an evaluation group.
                 If the group was deleted (evaluation_group_id === null) the marks are stale

@@ -33,6 +33,7 @@ interface Project {
   is_group_project?: boolean;
   post_type?: AdminPostType;
   acknowledged?: boolean;
+  expires_at?: string | null;
 }
 
 // Post type badge config — only for superadmin-authored types
@@ -155,7 +156,16 @@ const VaultContributeModal = ({ projectId, projectTitle, mode, onClose }: VaultC
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
-  // Removed: body scroll lock — no overflow:hidden, no scroll jump
+  // Lock background scroll and scroll to top while modal is open
+  useEffect(() => {
+    const scrollY = window.scrollY;
+    window.scrollTo(0, 0);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+      window.scrollTo(0, scrollY);
+    };
+  }, []);
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }));
@@ -289,8 +299,13 @@ const ExploreVault = () => {
   // Apply modal for superadmin posts
   const [applyModal, setApplyModal]       = useState<{ postId: number; postType: 'hq_post' | 'problem_statement' | 'hackathon'; postTitle: string } | null>(null);
   const [applyModalKey, setApplyModalKey] = useState(0);
-  // Acknowledgement tracking per post id
-  const [ackedIds, setAckedIds] = useState<Set<number>>(new Set());
+  // Acknowledgement tracking per post id — persisted to localStorage
+  const [ackedIds, setAckedIds] = useState<Set<number>>(() => {
+    try {
+      const raw = localStorage.getItem('codex_acked_ids');
+      return raw ? new Set<number>(JSON.parse(raw) as number[]) : new Set<number>();
+    } catch { return new Set<number>(); }
+  });
 
   // Superadmin: fetch distinct colleges for the college filter
   const [collegeOptions, setCollegeOptions] = useState<string[]>([]);
@@ -348,6 +363,18 @@ const ExploreVault = () => {
       if (selectedStatus.length > 1) {
         results = results.filter((p) => p.status !== undefined && selectedStatus.includes(p.status));
       }
+
+      // Sort: notice/announcement first, then hq_post, then everything else
+      const POST_TYPE_ORDER: Record<string, number> = {
+        notice: 0, announcement: 1, hq_post: 2,
+        problem_statement: 3, hackathon: 4, project: 5,
+      };
+      results = [...results].sort((a, b) => {
+        const aPt = a.post_type ?? (a.is_hq_post ? 'hq_post' : 'project');
+        const bPt = b.post_type ?? (b.is_hq_post ? 'hq_post' : 'project');
+        return (POST_TYPE_ORDER[aPt] ?? 5) - (POST_TYPE_ORDER[bPt] ?? 5);
+      });
+
       setProjects(results);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load projects.');
@@ -383,13 +410,23 @@ const ExploreVault = () => {
     setSelectedCollege('');
   };
 
-  // Acknowledge a post (announcement/notice) — optimistic toggle
+  // Acknowledge a post (announcement/notice) — optimistic, persisted to localStorage
   const handleAcknowledge = async (postId: number) => {
-    setAckedIds(prev => { const n = new Set(prev); n.add(postId); return n; });
+    setAckedIds(prev => {
+      const n = new Set(prev);
+      n.add(postId);
+      try { localStorage.setItem('codex_acked_ids', JSON.stringify([...n])); } catch { /* non-fatal */ }
+      return n;
+    });
     try {
       await api.post(`/api/projects/${postId}/acknowledge`, {});
     } catch {
-      setAckedIds(prev => { const n = new Set(prev); n.delete(postId); return n; });
+      setAckedIds(prev => {
+        const n = new Set(prev);
+        n.delete(postId);
+        try { localStorage.setItem('codex_acked_ids', JSON.stringify([...n])); } catch { /* non-fatal */ }
+        return n;
+      });
     }
   };
 
@@ -669,18 +706,24 @@ const ExploreVault = () => {
                 const isAckType   = ACK_TYPES.has(pt as AdminPostType);
                 const isApplyType = APPLY_TYPES.has(pt as AdminPostType);
                 const isAcked     = ackedIds.has(p.id) || !!p.acknowledged;
+                const isExpired   = isAdminPost && !!p.expires_at && new Date(p.expires_at) <= new Date();
 
                 return (
                   <div
                     key={p.id}
                     onClick={() => navigate(`/project/${p.id}`)}
-                    className={`glass p-6 rounded-xl hover:border-cyan-500/50 transition group relative flex flex-col cursor-pointer ${isAdminPost ? 'border-cyan-500/20' : ''}`}
+                    className={`glass p-6 rounded-xl hover:border-cyan-500/50 transition group relative flex flex-col cursor-pointer ${isAdminPost ? 'border-cyan-500/20' : ''} ${isExpired ? 'opacity-60' : ''}`}
                   >
                     {/* Type badge row */}
                     <div className="flex items-center gap-1.5 mb-2 flex-wrap">
                       {badgeCfg && (
                         <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${badgeCfg.bg} ${badgeCfg.color} border ${badgeCfg.border}`}>
                           {badgeCfg.label}
+                        </span>
+                      )}
+                      {isExpired && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-700/80 text-gray-400 border border-slate-600/50">
+                          🗄 Archived
                         </span>
                       )}
                       {p.is_group_project && !isAdminPost && (

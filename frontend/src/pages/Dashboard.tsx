@@ -150,7 +150,9 @@ const ProjectCard = ({ project: p, onEdit }: ProjectCardProps) => {
         <h4 className="font-semibold text-base leading-tight flex-1 group-hover:text-cyan-300 transition">{p.title}</h4>
         <div className="flex items-center gap-2 flex-shrink-0">
           {p.status && (
-            <span className="text-xs px-2 py-1 rounded-full bg-slate-700 text-gray-300">{p.status}</span>
+            <span className="text-xs px-2 py-1 rounded-full bg-slate-700 text-gray-300">
+              {p.status === 'Need Maintainers' ? 'Need Improvement' : p.status}
+            </span>
           )}
           {onEdit && (
             <button
