@@ -455,13 +455,19 @@ const ProjectDetail = () => {
       setLoading(true);
       setError('');
       try {
-        const data = await api.get<{ error?: string; project?: Project }>(`/api/projects/${id}`);
+        const [data, savedData] = await Promise.all([
+          api.get<{ error?: string; project?: Project }>(`/api/projects/${id}`),
+          api.get<{ projects?: { id: number }[] }>('/api/users/saved'),
+        ]);
         if (data.error) throw new Error(data.error);
         if (data.project) {
           setProject(data.project);
           // Pre-seed acknowledgement state from API
           if (data.project.acknowledged) setIsAcked(true);
         }
+        // Seed saved state so bookmark reflects real DB state on first load
+        const savedSet = new Set((savedData.projects ?? []).map((p) => p.id));
+        setSaved(savedSet.has(Number(id)));
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load project');
       } finally {
@@ -679,7 +685,7 @@ const ProjectDetail = () => {
           })()}
 
           <div className="flex items-center gap-3 flex-shrink-0">
-            {p.status && (
+            {p.status && (p.post_type ?? (p.is_hq_post ? 'hq_post' : 'project')) === 'project' && (
               <span className={`text-xs px-3 py-1.5 rounded-full font-medium border ${statusColors[p.status] ?? 'bg-slate-600/30 text-gray-300 border-slate-600/30'}`}>
                 {STATUS_LABELS[p.status] ?? p.status}
               </span>
@@ -828,7 +834,7 @@ const ProjectDetail = () => {
                   </button>
                 </div>
               )}
-              {p.is_hq_post && p.status === 'Need Maintainers' && (
+              {p.is_hq_post && p.status === 'Need Maintainers' && pt === 'project' && (
                 <div className="mt-5 flex flex-wrap gap-3">
                   <button type="button" onClick={() => setContributeMode('maintain')}
                     className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-yellow-500/20">

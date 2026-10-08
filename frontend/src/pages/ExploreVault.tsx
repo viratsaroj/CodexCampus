@@ -295,6 +295,17 @@ const ExploreVault = () => {
   const [selectedYear, setSelectedYear] = useState('');
   const [selectedCollege, setSelectedCollege] = useState('');
   const [savedIds, setSavedIds] = useState<Set<number>>(new Set());
+
+  // Seed saved state from the server on mount so bookmark icons reflect real DB state
+  useEffect(() => {
+    api.get<{ projects?: { id: number }[] }>('/api/users/saved')
+      .then(data => {
+        const ids = (data.projects ?? []).map((p) => p.id);
+        setSavedIds(new Set(ids));
+      })
+      .catch(() => { /* non-fatal — leave empty on error */ });
+  }, []);
+
   const [contributeModal, setContributeModal] = useState<{ projectId: number; projectTitle: string; mode: 'contribute' | 'maintain' } | null>(null);
   // Apply modal for superadmin posts
   const [applyModal, setApplyModal]       = useState<{ postId: number; postType: 'hq_post' | 'problem_statement' | 'hackathon'; postTitle: string } | null>(null);
