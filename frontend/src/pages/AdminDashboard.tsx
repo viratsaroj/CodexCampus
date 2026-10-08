@@ -66,7 +66,7 @@ const AdminDashboard = () => {
       </div>
 
       {/* Tab bar — scrollable on mobile */}
-      <div className="flex gap-1 bg-slate-800/50 p-1 rounded-xl overflow-x-auto">
+      <div className="flex gap-1 bg-slate-800/50 p-1 rounded-xl overflow-x-auto [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: 'none' }}>
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
