@@ -7,7 +7,9 @@ import ExploreVault from './pages/ExploreVault';
 import Dashboard from './pages/Dashboard';
 import AddToVault from './pages/AddToVault';
 import ProjectDetail from './pages/ProjectDetail';
+import AdminDashboard from './pages/AdminDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
+import AdminRoute from './components/AdminRoute';
 import Footer from './components/Footer';
 import LoginModal from './components/LoginModal';
 import BugReportModal from './components/BugReportModal';
@@ -50,6 +52,11 @@ function App() {
               <Route path="/project/:id" element={<ProjectDetail />} />
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/add-to-vault" element={<AddToVault />} />
+            </Route>
+
+            {/* SuperAdmin-only Route */}
+            <Route element={<AdminRoute />}>
+              <Route path="/admin" element={<AdminDashboard />} />
             </Route>
           </Routes>
         </main>

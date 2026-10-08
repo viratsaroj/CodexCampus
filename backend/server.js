@@ -118,10 +118,59 @@ app.use('/api/evaluations', evaluationRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/admin', adminLimiter, adminRoutes);
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Free-Tier Automation — in-process scheduled jobs (no paid services)
+// All intervals are wrapped in try/catch so one failure cannot crash others.
+// ─────────────────────────────────────────────────────────────────────────────
+const startAutomation = () => {
+  // 1. OTP sweep — purge expired OTPs every 30 minutes
+  setInterval(async () => {
+    try {
+      const { rowCount } = await db.query('DELETE FROM otps WHERE expires_at < NOW()');
+      if (rowCount > 0) console.log(`[auto] Purged ${rowCount} expired OTP(s) at ${new Date().toISOString()}`);
+    } catch (err) { console.error('[auto] OTP cleanup error:', err.message); }
+  }, 30 * 60 * 1000);
+
+  // 2. Post expiry — archive announcement/notice/hackathon posts past their expires_at every 6 hours
+  setInterval(async () => {
+    try {
+      const { rowCount } = await db.query(`
+        UPDATE projects SET status = 'Archived'
+        WHERE post_type IN ('announcement', 'notice', 'hackathon')
+          AND expires_at IS NOT NULL
+          AND expires_at < NOW()
+          AND status != 'Archived'
+      `);
+      if (rowCount > 0) console.log(`[auto] Archived ${rowCount} expired post(s) at ${new Date().toISOString()}`);
+    } catch (err) { console.error('[auto] Post expiry error:', err.message); }
+  }, 6 * 60 * 60 * 1000);
+
+  // 3. Stale requests — auto-expire pending college/faculty requests older than 30 days
+  setInterval(async () => {
+    try {
+      const [cr, fr] = await Promise.all([
+        db.query(`UPDATE college_requests SET status = 'auto_expired' WHERE status = 'pending' AND created_at < NOW() - INTERVAL '30 days'`),
+        db.query(`UPDATE faculty_requests  SET status = 'auto_expired' WHERE status = 'pending' AND created_at < NOW() - INTERVAL '30 days'`),
+      ]);
+      const total = (cr.rowCount || 0) + (fr.rowCount || 0);
+      if (total > 0) console.log(`[auto] Auto-expired ${total} stale request(s) at ${new Date().toISOString()}`);
+    } catch (err) { console.error('[auto] Stale request cleanup error:', err.message); }
+  }, 24 * 60 * 60 * 1000);
+
+  // 4. DB keepalive — prevent Supabase connection pool idle timeout every 4 minutes
+  setInterval(async () => {
+    try { await db.query('SELECT 1'); }
+    catch (err) { console.error('[auto] DB keepalive error:', err.message); }
+  }, 4 * 60 * 1000);
+
+  console.log('[auto] Automation jobs started (OTP cleanup, post expiry, stale requests, DB keepalive)');
+};
+
 // Start Server
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
+    startAutomation();
   });
 }
 

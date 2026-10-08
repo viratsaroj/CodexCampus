@@ -5,7 +5,7 @@ import {
   Search, Filter, X, Download, ExternalLink,
   BarChart3, BookOpen, CheckCircle2, Wrench, GraduationCap,
   ChevronDown, ChevronUp, RefreshCw, Star, Copy, Check,
-  PlusCircle, Pencil, AlertCircle, Users, History, Clock,
+  PlusCircle, Pencil, AlertCircle, Users,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
@@ -51,33 +51,6 @@ interface EvaluationGroup {
   grad_year: number;
   project_count: number;
   marked_count: number;
-}
-
-interface ArchivedMark {
-  project_id: number;
-  title: string;
-  is_group_project: boolean;
-  author_name: string;
-  author_email: string;
-  author_branch: string;
-  author_grad_year: number;
-  marks: number;
-  max_marks: number;
-  remarks: string | null;
-  updated_at: string;
-  tech_stacks: string[] | null;
-}
-
-interface ArchivedGroup {
-  id: number;
-  name: string;
-  code: string;
-  branch: string;
-  grad_year: number;
-  created_at: string;
-  deleted_at: string;
-  marked_count: number;
-  marks: ArchivedMark[];
 }
 
 interface GroupMember {
@@ -251,42 +224,6 @@ const exportCSV = (projects: DeptProject[], college: string, department: string)
 };
 
 // ── Export archived group marks to Excel ──────────────────────────────────────
-const exportArchivedExcel = (group: ArchivedGroup, college: string) => {
-  const headers = [
-    'Title', 'Type', 'Author / Team Lead', 'Author Email',
-    'Branch', 'Grad Year', 'Tech Stacks',
-    'Marks', 'Max Marks', '% Score', 'Remarks', 'Marked On',
-  ];
-
-  const rows = group.marks.map(m => {
-    const pct = m.max_marks ? `${Math.round((m.marks / m.max_marks) * 100)}%` : '';
-    return [
-      m.title || '',
-      m.is_group_project ? 'Group' : 'Individual',
-      m.author_name || '',
-      m.author_email || '',
-      m.author_branch || '',
-      m.author_grad_year ?? '',
-      (m.tech_stacks || []).filter(Boolean).join(', '),
-      m.marks,
-      m.max_marks,
-      pct,
-      m.remarks || '',
-      m.updated_at ? new Date(m.updated_at).toLocaleDateString() : '',
-    ];
-  });
-
-  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-  ws['!cols'] = headers.map(h => ({ wch: Math.max(h.length + 4, 16) }));
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Marks');
-  XLSX.writeFile(
-    wb,
-    `${college}-${group.branch}-Batch${group.grad_year}-${group.name}-marks.xlsx`
-  );
-};
-
 interface Profile {
   college_name?: string;
   branch?: string;
@@ -314,12 +251,6 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const [groupDeleteError, setGroupDeleteError] = useState('');
   // Batch year from a failed claim attempt (no group exists) — drives the suggestion banner
   const [claimNoGroupBatch, setClaimNoGroupBatch] = useState<number | null>(null);
-
-  // ── Archived / deleted groups history ────────────────────────────────────
-  const [archivedGroups, setArchivedGroups]       = useState<ArchivedGroup[]>([]);
-  const [archivedLoading, setArchivedLoading]     = useState(false);
-  const [showArchivedPanel, setShowArchivedPanel] = useState(false);
-  const [expandedArchiveId, setExpandedArchiveId] = useState<number | null>(null);
 
   // Group creation wizard
   const [createStep, setCreateStep]       = useState<CreateStep>('details');
@@ -367,6 +298,13 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     unlockScroll();
   }, [showGroupSetup]);
 
+  // ── Auto-dismiss the claim-needs-group toast after 4 s ───────────────────
+  useEffect(() => {
+    if (claimNoGroupBatch === null) return;
+    const t = setTimeout(() => setClaimNoGroupBatch(null), 4000);
+    return () => clearTimeout(t);
+  }, [claimNoGroupBatch]);
+
   // ── Fetch evaluation groups ───────────────────────────────────────────────
   const fetchGroups = useCallback(async () => {
     setGroupsLoading(true);
@@ -385,19 +323,6 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   }, [activeGroupId]);
 
   useEffect(() => { fetchGroups(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Fetch archived (deleted) groups ──────────────────────────────────────
-  const fetchArchivedGroups = useCallback(async () => {
-    setArchivedLoading(true);
-    try {
-      const data = await api.get<{ groups?: ArchivedGroup[] }>('/api/evaluations/groups/archived');
-      setArchivedGroups(data.groups ?? []);
-    } catch {
-      // silently — panel shows empty state
-    } finally {
-      setArchivedLoading(false);
-    }
-  }, []);
 
   // ── Fetch projects ────────────────────────────────────────────────────────
   const fetchDept = useCallback(async () => {
@@ -1067,179 +992,6 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
         </div>
       )}
 
-      {/* ── Archived Groups History panel ────────────────────────────────── */}
-      <div className="glass rounded-xl overflow-hidden">
-        <button
-          onClick={() => {
-            if (!showArchivedPanel && archivedGroups.length === 0 && !archivedLoading) {
-              fetchArchivedGroups();
-            }
-            setShowArchivedPanel(v => !v);
-          }}
-          className="w-full flex items-center justify-between px-4 py-3 hover:bg-slate-800/40 transition"
-        >
-          <div className="flex items-center gap-2">
-            <History size={13} className="text-amber-400" />
-            <span className="text-xs font-semibold text-gray-300">Marks History</span>
-            <span className="text-xs text-gray-500">(deleted groups)</span>
-          </div>
-          {showArchivedPanel ? <ChevronUp size={14} className="text-gray-400" /> : <ChevronDown size={14} className="text-gray-400" />}
-        </button>
-
-        {showArchivedPanel && (
-          <div className="border-t border-slate-700/50 px-3 pb-3 pt-2 space-y-2">
-
-            {/* Loading state */}
-            {archivedLoading && (
-              <div className="flex items-center gap-2 py-3 justify-center">
-                <RefreshCw size={13} className="animate-spin text-gray-500" />
-                <span className="text-xs text-gray-500">Loading history…</span>
-              </div>
-            )}
-
-            {/* Empty state */}
-            {!archivedLoading && archivedGroups.length === 0 && (
-              <p className="text-xs text-gray-500 text-center py-4">
-                No deleted groups yet. When you delete an evaluation group its marks are archived here.
-              </p>
-            )}
-
-            {/* Archived group rows */}
-            {!archivedLoading && archivedGroups.map(ag => (
-              <div
-                key={ag.id}
-                className="rounded-lg border border-slate-700/50 bg-slate-800/30 overflow-hidden"
-              >
-                {/* Group header row */}
-                <div
-                  className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-slate-700/30 transition"
-                  onClick={() => setExpandedArchiveId(v => v === ag.id ? null : ag.id)}
-                >
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-medium text-white truncate">{ag.name}</span>
-                      <span className="font-mono text-xs text-amber-300/70 bg-amber-500/10 px-2 py-0.5 rounded">
-                        {ag.code}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                      <span className="text-xs text-gray-500">
-                        {ag.branch} · Batch {ag.grad_year}
-                      </span>
-                      <span className="text-xs text-gray-600">·</span>
-                      <span className="text-xs text-gray-500">
-                        {ag.marked_count} project{ag.marked_count !== 1 ? 's' : ''} marked
-                      </span>
-                      <span className="text-xs text-gray-600">·</span>
-                      <span className="flex items-center gap-1 text-xs text-gray-500">
-                        <Clock size={10} />
-                        Deleted {new Date(ag.deleted_at).toLocaleDateString()}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {/* Download Excel button */}
-                    <button
-                      onClick={e => { e.stopPropagation(); exportArchivedExcel(ag, college); }}
-                      disabled={ag.marked_count === 0}
-                      title="Download marks as Excel"
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-800/20 border border-emerald-700/40 text-emerald-300 hover:text-white hover:border-emerald-600 text-xs transition disabled:opacity-30"
-                    >
-                      <Download size={12} />
-                      <span className="hidden sm:inline">Excel</span>
-                    </button>
-                    {expandedArchiveId === ag.id
-                      ? <ChevronUp size={13} className="text-gray-400" />
-                      : <ChevronDown size={13} className="text-gray-400" />}
-                  </div>
-                </div>
-
-                {/* Expanded marks table */}
-                {expandedArchiveId === ag.id && (
-                  <div className="border-t border-slate-700/40 px-3 py-2">
-                    {ag.marks.length === 0 ? (
-                      <p className="text-xs text-gray-500 py-2 text-center">No marks recorded for this group.</p>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="text-gray-500 border-b border-slate-700/40">
-                              <th className="text-left py-1.5 pr-3 font-medium">Project</th>
-                              <th className="text-left py-1.5 pr-3 font-medium">Author</th>
-                              <th className="text-right py-1.5 pr-3 font-medium">Score</th>
-                              <th className="text-right py-1.5 font-medium">Marked On</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-700/30">
-                            {ag.marks.map(m => {
-                              const pct = m.max_marks
-                                ? Math.round((m.marks / m.max_marks) * 100)
-                                : null;
-                              return (
-                                <tr key={m.project_id} className="hover:bg-slate-700/20">
-                                  <td className="py-1.5 pr-3 text-gray-300 max-w-[180px] truncate">
-                                    {m.title}
-                                    {m.is_group_project && (
-                                      <span className="ml-1 text-indigo-400/60 text-[10px]">(group)</span>
-                                    )}
-                                  </td>
-                                  <td className="py-1.5 pr-3 text-gray-400 truncate max-w-[120px]">
-                                    {m.author_name}
-                                  </td>
-                                  <td className="py-1.5 pr-3 text-right whitespace-nowrap">
-                                    <span className="text-white font-medium">{m.marks}</span>
-                                    <span className="text-gray-500">/{m.max_marks}</span>
-                                    {pct !== null && (
-                                      <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                                        pct >= 75 ? 'bg-emerald-500/15 text-emerald-300'
-                                          : pct >= 50 ? 'bg-yellow-500/15 text-yellow-300'
-                                          : 'bg-red-500/15 text-red-300'
-                                      }`}>
-                                        {pct}%
-                                      </span>
-                                    )}
-                                  </td>
-                                  <td className="py-1.5 text-right text-gray-500 whitespace-nowrap">
-                                    {new Date(m.updated_at).toLocaleDateString()}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                        {/* Remarks summary if any */}
-                        {ag.marks.some(m => m.remarks) && (
-                          <div className="mt-2 space-y-1">
-                            <p className="text-[10px] text-gray-600 uppercase tracking-wider">Remarks</p>
-                            {ag.marks.filter(m => m.remarks).map(m => (
-                              <div key={m.project_id} className="flex gap-2 text-xs text-gray-400">
-                                <span className="text-gray-600 shrink-0">{m.title}:</span>
-                                <span>{m.remarks}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-
-            {/* Refresh link */}
-            {!archivedLoading && archivedGroups.length > 0 && (
-              <button
-                onClick={fetchArchivedGroups}
-                className="text-xs text-gray-600 hover:text-gray-400 transition flex items-center gap-1 mx-auto pt-1"
-              >
-                <RefreshCw size={10} /> Refresh
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
       {/* ── Stats cards ───────────────────────────────────────────────────── */}
       {stats && !loading && (
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -1495,26 +1247,26 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
         </div>
       )}
 
-      {/* ── Inline claim-needs-group banner (shown near the project list) ── */}
+      {/* ── Claim-needs-group toast (fixed bottom-right, auto-dismisses) ── */}
       {claimNoGroupBatch !== null && (
-        <div className="glass rounded-xl px-4 py-3 flex items-start justify-between gap-3 border border-yellow-500/30 bg-yellow-500/5">
-          <div className="flex items-start gap-2 min-w-0">
-            <AlertCircle size={14} className="text-yellow-400 shrink-0 mt-0.5" />
-            <p className="text-xs text-yellow-200 leading-relaxed">
+        <div className="fixed bottom-6 right-6 z-50 max-w-sm w-[calc(100vw-3rem)] animate-in slide-in-from-bottom-2 fade-in duration-200">
+          <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-yellow-500/40 bg-slate-900/95 shadow-xl backdrop-blur-sm">
+            <AlertCircle size={15} className="text-yellow-400 shrink-0 mt-0.5" />
+            <p className="text-xs text-yellow-200 leading-relaxed flex-1">
               To claim this project you need an evaluation group for{' '}
               <span className="font-semibold">
                 {claimNoGroupBatch ? `Batch ${claimNoGroupBatch}` : 'this batch'}
               </span>
-              . Create one using the button above and set the graduation year to{' '}
-              <span className="font-semibold">{claimNoGroupBatch ?? 'match the project\'s batch'}</span>.
+              . Create one and set the graduation year to{' '}
+              <span className="font-semibold">{claimNoGroupBatch ?? "match the project's batch"}</span>.
             </p>
+            <button
+              onClick={() => setClaimNoGroupBatch(null)}
+              className="shrink-0 p-0.5 rounded text-gray-500 hover:text-white transition"
+            >
+              <X size={12} />
+            </button>
           </div>
-          <button
-            onClick={() => setClaimNoGroupBatch(null)}
-            className="shrink-0 p-1 rounded text-gray-500 hover:text-white transition"
-          >
-            <X size={12} />
-          </button>
         </div>
       )}
 

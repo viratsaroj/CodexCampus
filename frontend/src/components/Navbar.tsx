@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Menu, X, BookOpen, LogOut, FolderOpen, Bookmark, User, BarChart3 } from 'lucide-react';
+import { Menu, X, BookOpen, LogOut, FolderOpen, Bookmark, User, BarChart3, ShieldCheck } from 'lucide-react';
 import LoginModal from './LoginModal';
 import ContactModal from './ContactModal';
 
@@ -78,6 +78,11 @@ const Navbar = () => {
                 ) : (
                   <Link to="/add-to-vault" className="hover:text-cyan-400 transition text-sm font-medium">Add to Vault</Link>
                 )}
+                {isSuperAdmin && (
+                  <Link to="/admin" className="flex items-center gap-1.5 text-amber-300 hover:text-amber-200 transition text-sm font-medium">
+                    <ShieldCheck size={14} />Admin Panel
+                  </Link>
+                )}
 
                 {/* Avatar → direct link to dashboard */}
                 <Link
@@ -149,6 +154,11 @@ const Navbar = () => {
                 ) : (
                   <Link to="/add-to-vault" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
                     <FolderOpen size={15} className="text-blue-400" /><span>Add to Vault</span>
+                  </Link>
+                )}
+                {isSuperAdmin && (
+                  <Link to="/admin" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-amber-500/10 transition text-sm text-amber-300">
+                    <ShieldCheck size={15} className="text-amber-400" /><span>Admin Panel</span>
                   </Link>
                 )}
                 <Link to="/dashboard" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">

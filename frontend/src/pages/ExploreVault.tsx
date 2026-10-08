@@ -1,14 +1,17 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, ChevronDown, ChevronUp, Users, Wrench, CheckCircle2, type LucideIcon } from 'lucide-react';
+import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, ChevronDown, ChevronUp, Users, Wrench, CheckCircle2, Bell, type LucideIcon } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
+import ApplyModal from '../components/ApplyModal';
 
 const TECH_OPTIONS = ['React', 'Python', 'Node.js', 'MongoDB', 'PostgreSQL', 'Django', 'Flutter', 'Java', 'C++'];
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 const DEPARTMENT_OPTIONS = ['CSE', 'IT', 'AI/ML', 'ECE', 'MCA', 'MBA', 'Other'];
 const CURRENT_YEAR = new Date().getFullYear();
 const GRAD_YEAR_OPTIONS = Array.from({ length: 4 }, (_, i) => CURRENT_YEAR + 1 + i);
+
+type AdminPostType = 'project' | 'hq_post' | 'announcement' | 'notice' | 'problem_statement' | 'hackathon';
 
 interface Project {
   id: number;
@@ -28,7 +31,21 @@ interface Project {
   stipend_amount?: string;
   duration?: string;
   is_group_project?: boolean;
+  post_type?: AdminPostType;
+  acknowledged?: boolean;
 }
+
+// Post type badge config — only for superadmin-authored types
+const POST_TYPE_BADGE: Record<string, { label: string; color: string; bg: string; border: string }> = {
+  hq_post:           { label: '✦ CodexCampusHQ', color: 'text-cyan-300',   bg: 'bg-cyan-500/20',   border: 'border-cyan-500/30' },
+  announcement:      { label: '📢 Announcement',  color: 'text-amber-300',  bg: 'bg-amber-500/20',  border: 'border-amber-500/30' },
+  notice:            { label: '⚡ Notice',         color: 'text-red-300',    bg: 'bg-red-500/20',    border: 'border-red-500/30' },
+  problem_statement: { label: '🧩 Problem',        color: 'text-purple-300', bg: 'bg-purple-500/20', border: 'border-purple-500/30' },
+  hackathon:         { label: '🏆 Hackathon',      color: 'text-green-300',  bg: 'bg-green-500/20',  border: 'border-green-500/30' },
+};
+
+const APPLY_TYPES = new Set<AdminPostType>(['hq_post', 'problem_statement', 'hackathon']);
+const ACK_TYPES   = new Set<AdminPostType>(['announcement', 'notice']);
 
 const statusColors: Record<string, string> = {
   'Handover Ready': 'bg-emerald-500/20 text-emerald-300',
@@ -133,18 +150,7 @@ const VaultContributeModal = ({ projectId, projectTitle, mode, onClose }: VaultC
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    const scrollY = window.scrollY;
-    document.body.style.top = `-${scrollY}px`;
-    document.body.style.position = 'fixed';
-    document.body.style.width = '100%';
-    return () => {
-      document.body.style.position = '';
-      document.body.style.top = '';
-      document.body.style.width = '';
-      window.scrollTo(0, scrollY);
-    };
-  }, []);
+  // Removed: body scroll lock — no overflow:hidden, no scroll jump
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }));
@@ -175,9 +181,12 @@ const VaultContributeModal = ({ projectId, projectTitle, mode, onClose }: VaultC
   const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-md px-4 py-6"
-      onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto py-8 px-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)' }}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-lg my-auto shadow-2xl">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-base font-semibold text-white">
@@ -272,6 +281,11 @@ const ExploreVault = () => {
   const [selectedCollege, setSelectedCollege] = useState('');
   const [savedIds, setSavedIds] = useState<Set<number>>(new Set());
   const [contributeModal, setContributeModal] = useState<{ projectId: number; projectTitle: string; mode: 'contribute' | 'maintain' } | null>(null);
+  // Apply modal for superadmin posts
+  const [applyModal, setApplyModal]       = useState<{ postId: number; postType: 'hq_post' | 'problem_statement' | 'hackathon'; postTitle: string } | null>(null);
+  const [applyModalKey, setApplyModalKey] = useState(0);
+  // Acknowledgement tracking per post id
+  const [ackedIds, setAckedIds] = useState<Set<number>>(new Set());
 
   // Superadmin: fetch distinct colleges for the college filter
   const [collegeOptions, setCollegeOptions] = useState<string[]>([]);
@@ -362,6 +376,22 @@ const ExploreVault = () => {
     setSelectedDept('');
     setSelectedYear('');
     setSelectedCollege('');
+  };
+
+  // Acknowledge a post (announcement/notice) — optimistic toggle
+  const handleAcknowledge = async (postId: number) => {
+    setAckedIds(prev => { const n = new Set(prev); n.add(postId); return n; });
+    try {
+      await api.post(`/api/projects/${postId}/acknowledge`, {});
+    } catch {
+      setAckedIds(prev => { const n = new Set(prev); n.delete(postId); return n; });
+    }
+  };
+
+  // Open apply modal with a fresh key to guarantee clean mount
+  const openApplyModal = (postId: number, postType: 'hq_post' | 'problem_statement' | 'hackathon', postTitle: string) => {
+    setApplyModal({ postId, postType, postTitle });
+    setApplyModalKey(k => k + 1);
   };
 
   const toggleSave = async (projectId: number) => {
@@ -627,143 +657,189 @@ const ExploreVault = () => {
 
           {!loading && !error && projects.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              {projects.map((p) => (
-                <div
-                  key={p.id}
-                  onClick={() => navigate(`/project/${p.id}`)}
-                  className={`glass p-6 rounded-xl hover:border-cyan-500/50 transition group relative flex flex-col cursor-pointer ${p.is_hq_post ? 'border-cyan-500/20 bg-cyan-500/3' : ''}`}
-                >
-                  {/* Badges row — HQ + Group Project */}
-                  {(p.is_hq_post || p.is_group_project) && (
+              {projects.map((p) => {
+                const pt = p.post_type ?? (p.is_hq_post ? 'hq_post' : 'project');
+                const badgeCfg = pt !== 'project' ? POST_TYPE_BADGE[pt] : null;
+                const isAdminPost = pt !== 'project';
+                const isAckType   = ACK_TYPES.has(pt as AdminPostType);
+                const isApplyType = APPLY_TYPES.has(pt as AdminPostType);
+                const isAcked     = ackedIds.has(p.id) || !!p.acknowledged;
+
+                return (
+                  <div
+                    key={p.id}
+                    onClick={() => navigate(`/project/${p.id}`)}
+                    className={`glass p-6 rounded-xl hover:border-cyan-500/50 transition group relative flex flex-col cursor-pointer ${isAdminPost ? 'border-cyan-500/20' : ''}`}
+                  >
+                    {/* Type badge row */}
                     <div className="flex items-center gap-1.5 mb-2 flex-wrap">
-                      {p.is_hq_post && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gradient-to-r from-cyan-500/25 to-blue-500/25 text-cyan-300 border border-cyan-500/30">
-                          ✦ CodexCampusHQ
+                      {badgeCfg && (
+                        <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${badgeCfg.bg} ${badgeCfg.color} border ${badgeCfg.border}`}>
+                          {badgeCfg.label}
                         </span>
                       )}
-                      {p.is_hq_post && p.is_problem_stmt && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/20">
-                          Open to Contributors
-                        </span>
-                      )}
-                      {p.is_group_project && (
+                      {p.is_group_project && !isAdminPost && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25">
                           👥 Group Project
                         </span>
                       )}
                     </div>
-                  )}
-                  <div className="flex justify-between items-start mb-1">
-                    <h3 className="text-base font-bold group-hover:text-cyan-300 transition leading-tight pr-8">{p.title}</h3>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); toggleSave(p.id); }}
-                      className="absolute top-4 right-4 text-gray-500 hover:text-cyan-400 transition"
-                      title={savedIds.has(p.id) ? 'Unsave' : 'Save project'}
-                    >
-                      {savedIds.has(p.id) ? <BookmarkCheck size={18} className="text-cyan-400" /> : <Bookmark size={18} />}
-                    </button>
-                  </div>
-                  {!p.is_hq_post && (
-                    <p className="text-xs text-gray-400 mb-3">
-                      by {p.author_name}
-                      {p.college_name ? ` · ${p.college_name}` : ''}
-                      {p.author_branch ? ` · ${p.author_branch}` : ''}
-                    </p>
-                  )}
-                  {p.is_hq_post && <div className="mb-3" />}
-                  <p className="text-gray-300 text-sm line-clamp-3 flex-1">{p.description}</p>
-                  {/* HQ Problem Statement details */}
-                  {p.is_hq_post && p.is_problem_stmt && (
-                    <div className="mt-3 space-y-1 text-xs">
-                      {p.skills_required && (
-                        <p className="text-gray-400"><span className="text-gray-500">Skills:</span> {p.skills_required}</p>
-                      )}
-                      {p.roles_needed && (
-                        <p className="text-gray-400"><span className="text-gray-500">Roles:</span> {p.roles_needed}</p>
-                      )}
-                      {p.stipend_amount && (
-                        <p className="text-emerald-400 font-medium"><span className="text-gray-500">Stipend:</span> {p.stipend_amount}</p>
-                      )}
-                      {p.duration && (
-                        <p className="text-gray-400"><span className="text-gray-500">Duration:</span> {p.duration}</p>
+
+                    <div className="flex justify-between items-start mb-1">
+                      <h3 className="text-base font-bold group-hover:text-cyan-300 transition leading-tight pr-8">{p.title}</h3>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); toggleSave(p.id); }}
+                        className="absolute top-4 right-4 text-gray-500 hover:text-cyan-400 transition"
+                        title={savedIds.has(p.id) ? 'Unsave' : 'Save'}
+                      >
+                        {savedIds.has(p.id) ? <BookmarkCheck size={18} className="text-cyan-400" /> : <Bookmark size={18} />}
+                      </button>
+                    </div>
+
+                    {!isAdminPost && (
+                      <p className="text-xs text-gray-400 mb-3">
+                        by {p.author_name}
+                        {p.college_name ? ` · ${p.college_name}` : ''}
+                        {p.author_branch ? ` · ${p.author_branch}` : ''}
+                      </p>
+                    )}
+                    {isAdminPost && <div className="mb-2" />}
+
+                    <p className="text-gray-300 text-sm line-clamp-3 flex-1">{p.description}</p>
+
+                    {/* Conditional extra fields — only render if value is non-empty */}
+                    {isAdminPost && (
+                      <div className="mt-3 space-y-1 text-xs">
+                        {p.skills_required?.trim() && <p className="text-gray-400"><span className="text-gray-500">Skills:</span> {p.skills_required}</p>}
+                        {p.roles_needed?.trim()    && <p className="text-gray-400"><span className="text-gray-500">Roles:</span> {p.roles_needed}</p>}
+                        {p.stipend_amount?.trim()  && <p className="text-emerald-400 font-medium"><span className="text-gray-500">Stipend:</span> {p.stipend_amount}</p>}
+                        {p.duration?.trim()        && <p className="text-gray-400"><span className="text-gray-500">Duration:</span> {p.duration}</p>}
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex flex-wrap gap-2 items-center">
+                      {!isAdminPost && p.tech_stacks && p.tech_stacks.filter(Boolean).slice(0, 4).map((t) => (
+                        <span key={t} className="bg-slate-700 px-2 py-1 rounded text-xs">{t}</span>
+                      ))}
+                      {p.status && !isAdminPost && (
+                        <span className={`ml-auto text-xs px-2 py-1 rounded-full font-medium ${statusColors[p.status] ?? 'bg-slate-600/30 text-gray-300'}`}>
+                          {p.status}
+                        </span>
                       )}
                     </div>
-                  )}
-                  <div className="mt-4 flex flex-wrap gap-2 items-center">
-                    {p.tech_stacks && p.tech_stacks.filter(Boolean).slice(0, 4).map((t) => (
-                      <span key={t} className="bg-slate-700 px-2 py-1 rounded text-xs">{t}</span>
-                    ))}
-                    {p.status && (
-                      <span className={`ml-auto text-xs px-2 py-1 rounded-full font-medium ${statusColors[p.status] ?? 'bg-slate-600/30 text-gray-300'}`}>
-                        {p.status}
-                      </span>
+
+                    {p.live_link?.trim() && (
+                      <a
+                        href={p.live_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-3 flex items-center space-x-1 text-xs text-cyan-400 hover:underline"
+                      >
+                        <ExternalLink size={12} />
+                        <span>{pt === 'hackathon' ? 'Register Now' : 'View Project'}</span>
+                      </a>
                     )}
+                    {p.doc_url && (
+                      <a
+                        href="#"
+                        className="mt-1 flex items-center space-x-1 text-xs text-blue-400 hover:underline"
+                        onClick={async (e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const token = localStorage.getItem('token');
+                          const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
+                            headers: { Authorization: `Bearer ${token}` },
+                          });
+                          const { url } = await res.json() as { url?: string };
+                          if (url) window.open(url, '_blank');
+                        }}
+                      >
+                        <span>📄</span><span>View Report</span>
+                      </a>
+                    )}
+
+                    {/* CTA buttons — vary per post type */}
+                    {isApplyType && !isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openApplyModal(p.id, pt as 'hq_post' | 'problem_statement' | 'hackathon', p.title);
+                        }}
+                        className="mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 text-cyan-300 text-xs font-medium hover:from-cyan-500/30 hover:to-blue-500/30 transition"
+                      >
+                        <Users size={12} /> Apply Now
+                      </button>
+                    )}
+
+                    {isAckType && !isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!isAcked) handleAcknowledge(p.id);
+                        }}
+                        className={`mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition ${
+                          isAcked
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400 cursor-default'
+                            : 'border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+                        }`}
+                      >
+                        <Bell size={12} />
+                        {isAcked ? '✓ Read' : 'Acknowledge'}
+                      </button>
+                    )}
+
+                    {/* Legacy contribute/maintain buttons for older hq_post / project flow */}
+                    {pt === 'project' && p.is_hq_post && p.is_problem_stmt && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setContributeModal({ projectId: p.id, projectTitle: p.title, mode: 'contribute' }); }}
+                        className="mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 text-cyan-300 text-xs font-medium hover:from-cyan-500/30 hover:to-blue-500/30 transition"
+                      >
+                        <Users size={12} /> Request to Contribute
+                      </button>
+                    )}
+                    {pt === 'project' && p.is_hq_post && p.status === 'Need Maintainers' && !p.is_problem_stmt && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setContributeModal({ projectId: p.id, projectTitle: p.title, mode: 'maintain' }); }}
+                        className="mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-yellow-500/20 to-orange-500/20 border border-yellow-500/30 text-yellow-300 text-xs font-medium hover:from-yellow-500/30 hover:to-orange-500/30 transition"
+                      >
+                        <Wrench size={12} /> Apply to Maintain
+                      </button>
+                    )}
+
+                    <p className="mt-3 text-xs text-gray-600 group-hover:text-gray-500 transition">
+                      Click to view full details →
+                    </p>
                   </div>
-                  {p.live_link && (
-                    <a
-                      href={p.live_link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="mt-3 flex items-center space-x-1 text-xs text-cyan-400 hover:underline"
-                    >
-                      <ExternalLink size={12} /><span>View Project</span>
-                    </a>
-                  )}
-                  {p.doc_url && (
-                    <a
-                      href="#"
-                      className="mt-1 flex items-center space-x-1 text-xs text-blue-400 hover:underline"
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const token = localStorage.getItem('token');
-                        const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
-                          headers: { Authorization: `Bearer ${token}` },
-                        });
-                        const { url } = await res.json() as { url?: string };
-                        if (url) window.open(url, '_blank');
-                      }}
-                    >
-                      <span>📄</span><span>View Report</span>
-                    </a>
-                  )}
-                  {/* HQ CTA buttons — contribute or maintain */}
-                  {p.is_hq_post && p.is_problem_stmt && (
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); setContributeModal({ projectId: p.id, projectTitle: p.title, mode: 'contribute' }); }}
-                      className="mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 text-cyan-300 text-xs font-medium hover:from-cyan-500/30 hover:to-blue-500/30 transition"
-                    >
-                      <Users size={12} /> Request to Contribute
-                    </button>
-                  )}
-                  {p.is_hq_post && p.status === 'Need Maintainers' && !p.is_problem_stmt && (
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); setContributeModal({ projectId: p.id, projectTitle: p.title, mode: 'maintain' }); }}
-                      className="mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-yellow-500/20 to-orange-500/20 border border-yellow-500/30 text-yellow-300 text-xs font-medium hover:from-yellow-500/30 hover:to-orange-500/30 transition"
-                    >
-                      <Wrench size={12} /> Apply to Maintain
-                    </button>
-                  )}
-                  <p className="mt-3 text-xs text-gray-600 group-hover:text-gray-500 transition">
-                    Click to view full details →
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       </div>
 
-      {/* Contribute / Maintain modal */}
+      {/* Contribute / Maintain modal (legacy project flow) */}
       {contributeModal && (
         <VaultContributeModal
           projectId={contributeModal.projectId}
           projectTitle={contributeModal.projectTitle}
           mode={contributeModal.mode}
           onClose={() => setContributeModal(null)}
+        />
+      )}
+
+      {/* Apply Now modal (new superadmin post types) */}
+      {applyModal && (
+        <ApplyModal
+          key={applyModalKey}
+          postId={applyModal.postId}
+          postType={applyModal.postType}
+          postTitle={applyModal.postTitle}
+          onClose={() => setApplyModal(null)}
         />
       )}
     </div>

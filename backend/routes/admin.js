@@ -800,6 +800,37 @@ router.get('/export', async (req, res) => {
       }
     }
 
+    if (type === 'applications') {
+      const { post_type: exportPostType } = req.query;
+      const params = [];
+      let where = 'WHERE 1=1';
+      if (exportPostType) { where += ` AND aa.post_type = $1`; params.push(exportPostType); }
+
+      const { rows } = await db.query(`
+        SELECT aa.id, p.title AS post_title, aa.post_type,
+               aa.applicant_name, aa.applicant_email, aa.applicant_mobile,
+               aa.current_year, aa.college_name,
+               aa.linkedin_url, aa.github_url, aa.resume_link,
+               aa.message, aa.status, aa.admin_note, aa.created_at
+        FROM admin_applications aa
+        JOIN projects p ON p.id = aa.post_id
+        ${where}
+        ORDER BY aa.created_at DESC
+      `, params);
+
+      csvContent += 'id,post_title,post_type,applicant_name,applicant_email,mobile,current_year,college_name,linkedin_url,github_url,resume_link,message,status,admin_note,submitted_at\n';
+      for (const r of rows) {
+        csvContent += [
+          r.id, esc(r.post_title), esc(r.post_type),
+          esc(r.applicant_name), esc(r.applicant_email), esc(r.applicant_mobile || ''),
+          esc(r.current_year || ''), esc(r.college_name || ''),
+          esc(r.linkedin_url || ''), esc(r.github_url || ''), esc(r.resume_link || ''),
+          esc(r.message || ''), r.status, esc(r.admin_note || ''),
+          r.created_at ? r.created_at.toISOString() : '',
+        ].join(',') + '\n';
+      }
+    }
+
     const filename = `codexcampus-${type}-${ts}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -807,6 +838,253 @@ router.get('/export', async (req, res) => {
   } catch (err) {
     console.error('Export error:', err);
     res.status(500).json({ error: 'Export failed' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Admin Applications (HQ / Hackathon / Problem Statement applicants)
+// GET    /api/admin/applications            — list, filter ?post_type= &status= &post_id=
+// PUT    /api/admin/applications/:id        — update status + admin_note
+// DELETE /api/admin/applications/:id        — hard delete
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/applications', requireAuth, requireSuperAdmin, async (req, res) => {
+  const { post_type, post_id, status } = req.query;
+  const page   = Math.max(1, parseInt(req.query.page)  || 1);
+  const limit  = Math.min(100, parseInt(req.query.limit) || 40);
+  const offset = (page - 1) * limit;
+
+  try {
+    const params = [];
+    let idx = 1;
+    let where = 'WHERE 1=1';
+    if (post_type) { where += ` AND aa.post_type = $${idx++}`; params.push(post_type); }
+    if (post_id)   { where += ` AND aa.post_id = $${idx++}`;   params.push(parseInt(post_id, 10)); }
+    if (status)    { where += ` AND aa.status = $${idx++}`;    params.push(status); }
+
+    const countQuery = `SELECT COUNT(*) FROM admin_applications aa ${where}`;
+    const dataQuery  = `
+      SELECT aa.id, aa.post_id, p.title AS post_title, aa.post_type,
+             aa.applicant_name, aa.applicant_email, aa.applicant_mobile,
+             aa.current_year, aa.college_name,
+             aa.linkedin_url, aa.github_url, aa.resume_link,
+             aa.message, aa.status, aa.admin_note, aa.created_at, aa.updated_at
+      FROM admin_applications aa
+      JOIN projects p ON p.id = aa.post_id
+      ${where}
+      ORDER BY aa.created_at DESC
+      LIMIT $${idx} OFFSET $${idx + 1}
+    `;
+
+    const [countRes, dataRes] = await Promise.all([
+      db.query(countQuery, params),
+      db.query(dataQuery, [...params, limit, offset]),
+    ]);
+
+    res.json({
+      applications: dataRes.rows,
+      total: parseInt(countRes.rows[0].count),
+      page,
+      limit,
+    });
+  } catch (err) {
+    console.error('Admin applications error:', err);
+    res.status(500).json({ error: 'Failed to fetch applications' });
+  }
+});
+
+router.put('/applications/:id', requireAuth, requireSuperAdmin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+  const { status, adminNote } = req.body;
+  const allowed = ['pending', 'reviewed', 'accepted', 'rejected'];
+  if (status && !allowed.includes(status)) return res.status(400).json({ error: 'Invalid status value' });
+
+  try {
+    const setParts = ['updated_at = NOW()'];
+    const params   = [];
+    let idx = 1;
+    if (status)    { setParts.push(`status = $${idx++}`);     params.push(status); }
+    if (adminNote !== undefined) { setParts.push(`admin_note = $${idx++}`); params.push(adminNote || null); }
+    params.push(id);
+    const { rowCount } = await db.query(
+      `UPDATE admin_applications SET ${setParts.join(', ')} WHERE id = $${idx}`,
+      params
+    );
+    if (rowCount === 0) return res.status(404).json({ error: 'Application not found' });
+    res.json({ message: 'Updated.' });
+  } catch (err) {
+    console.error('Update application error:', err);
+    res.status(500).json({ error: 'Failed to update application' });
+  }
+});
+
+router.delete('/applications/:id', requireAuth, requireSuperAdmin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+  try {
+    const { rowCount } = await db.query('DELETE FROM admin_applications WHERE id = $1', [id]);
+    if (rowCount === 0) return res.status(404).json({ error: 'Application not found' });
+    res.json({ message: 'Deleted.' });
+  } catch (err) {
+    console.error('Delete application error:', err);
+    res.status(500).json({ error: 'Failed to delete' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Post Acknowledgements (Announcement / Notice "read" tracking)
+// GET /api/admin/posts/:id/acknowledgements — count + list of who acknowledged
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/posts/:id/acknowledgements', requireAuth, requireSuperAdmin, async (req, res) => {
+  const postId = parseInt(req.params.id, 10);
+  if (isNaN(postId)) return res.status(400).json({ error: 'Invalid post id' });
+  const page   = Math.max(1, parseInt(req.query.page) || 1);
+  const limit  = Math.min(100, parseInt(req.query.limit) || 50);
+  const offset = (page - 1) * limit;
+
+  try {
+    const [countRes, dataRes] = await Promise.all([
+      db.query('SELECT COUNT(*) FROM post_acknowledgements WHERE post_id = $1', [postId]),
+      db.query(`
+        SELECT u.id, u.full_name, u.email, u.college_name, pa.acknowledged_at
+        FROM post_acknowledgements pa
+        JOIN users u ON u.id = pa.user_id
+        WHERE pa.post_id = $1
+        ORDER BY pa.acknowledged_at DESC
+        LIMIT $2 OFFSET $3
+      `, [postId, limit, offset]),
+    ]);
+    res.json({
+      total: parseInt(countRes.rows[0].count),
+      acknowledgements: dataRes.rows,
+      page,
+      limit,
+    });
+  } catch (err) {
+    console.error('Acknowledgements error:', err);
+    res.status(500).json({ error: 'Failed to fetch acknowledgements' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// IdeaVault (private superadmin ideas — never exposed to other users)
+// GET    /api/admin/ideas            — list, filter ?status= &priority= &category=
+// POST   /api/admin/ideas            — create
+// PUT    /api/admin/ideas/:id        — update
+// DELETE /api/admin/ideas/:id        — delete
+// PUT    /api/admin/ideas/:id/publish-request — mark as publish_requested
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/ideas', requireAuth, requireSuperAdmin, async (req, res) => {
+  const { status, priority, category } = req.query;
+  try {
+    const params = [];
+    let idx = 1;
+    let where = 'WHERE 1=1';
+    if (status)   { where += ` AND status = $${idx++}`;   params.push(status); }
+    if (priority) { where += ` AND priority = $${idx++}`; params.push(priority); }
+    if (category) { where += ` AND category ILIKE $${idx++}`; params.push(`%${category}%`); }
+
+    const { rows } = await db.query(
+      `SELECT * FROM idea_vault ${where} ORDER BY
+         CASE priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END,
+         created_at DESC`,
+      params
+    );
+    res.json({ ideas: rows });
+  } catch (err) {
+    console.error('IdeaVault list error:', err);
+    res.status(500).json({ error: 'Failed to fetch ideas' });
+  }
+});
+
+router.post('/ideas', requireAuth, requireSuperAdmin, async (req, res) => {
+  const { title, description, category, priority, status, tags, notes, target_release } = req.body;
+  if (!title || !title.trim()) return res.status(400).json({ error: 'Title is required.' });
+  if (title.trim().length > 300) return res.status(400).json({ error: 'Title must be 300 characters or fewer.' });
+  const validPriorities = ['low', 'medium', 'high', 'critical'];
+  const validStatuses   = ['idea', 'planned', 'in_progress', 'shipped', 'archived'];
+  const safePriority = validPriorities.includes(priority) ? priority : 'medium';
+  const safeStatus   = validStatuses.includes(status)     ? status   : 'idea';
+
+  try {
+    const { rows } = await db.query(
+      `INSERT INTO idea_vault (title, description, category, priority, status, tags, notes, target_release)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [title.trim(), description || null, category || null, safePriority, safeStatus,
+       tags || null, notes || null, target_release || null]
+    );
+    res.status(201).json({ idea: rows[0] });
+  } catch (err) {
+    console.error('IdeaVault create error:', err);
+    res.status(500).json({ error: 'Failed to create idea' });
+  }
+});
+
+router.put('/ideas/:id', requireAuth, requireSuperAdmin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+  const { title, description, category, priority, status, tags, notes, target_release } = req.body;
+  const validPriorities = ['low', 'medium', 'high', 'critical'];
+  const validStatuses   = ['idea', 'planned', 'in_progress', 'shipped', 'archived', 'publish_requested'];
+
+  try {
+    const setParts = ['updated_at = NOW()'];
+    const params   = [];
+    let idx = 1;
+    if (title        !== undefined) { setParts.push(`title = $${idx++}`);          params.push(title?.trim() || null); }
+    if (description  !== undefined) { setParts.push(`description = $${idx++}`);    params.push(description || null); }
+    if (category     !== undefined) { setParts.push(`category = $${idx++}`);       params.push(category || null); }
+    if (priority     !== undefined && validPriorities.includes(priority)) {
+      setParts.push(`priority = $${idx++}`); params.push(priority);
+    }
+    if (status !== undefined && validStatuses.includes(status)) {
+      setParts.push(`status = $${idx++}`); params.push(status);
+    }
+    if (tags           !== undefined) { setParts.push(`tags = $${idx++}`);           params.push(tags || null); }
+    if (notes          !== undefined) { setParts.push(`notes = $${idx++}`);          params.push(notes || null); }
+    if (target_release !== undefined) { setParts.push(`target_release = $${idx++}`); params.push(target_release || null); }
+
+    params.push(id);
+    const { rowCount } = await db.query(
+      `UPDATE idea_vault SET ${setParts.join(', ')} WHERE id = $${idx}`,
+      params
+    );
+    if (rowCount === 0) return res.status(404).json({ error: 'Idea not found' });
+    res.json({ message: 'Updated.' });
+  } catch (err) {
+    console.error('IdeaVault update error:', err);
+    res.status(500).json({ error: 'Failed to update idea' });
+  }
+});
+
+router.delete('/ideas/:id', requireAuth, requireSuperAdmin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+  try {
+    const { rowCount } = await db.query('DELETE FROM idea_vault WHERE id = $1', [id]);
+    if (rowCount === 0) return res.status(404).json({ error: 'Idea not found' });
+    res.json({ message: 'Deleted.' });
+  } catch (err) {
+    console.error('IdeaVault delete error:', err);
+    res.status(500).json({ error: 'Failed to delete idea' });
+  }
+});
+
+// Publish request — requires superadmin password re-confirmation on the frontend
+// Backend simply sets status = 'publish_requested'; actual publish is a future manual action
+router.put('/ideas/:id/publish-request', requireAuth, requireSuperAdmin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) return res.status(400).json({ error: 'Invalid id' });
+  try {
+    const { rowCount } = await db.query(
+      `UPDATE idea_vault SET status = 'publish_requested', updated_at = NOW() WHERE id = $1`,
+      [id]
+    );
+    if (rowCount === 0) return res.status(404).json({ error: 'Idea not found' });
+    res.json({ message: 'Marked as publish requested.' });
+  } catch (err) {
+    console.error('IdeaVault publish-request error:', err);
+    res.status(500).json({ error: 'Failed to mark publish request' });
   }
 });
 

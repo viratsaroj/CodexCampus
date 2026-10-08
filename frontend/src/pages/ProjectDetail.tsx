@@ -3,12 +3,13 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ExternalLink, User, Building2, GitBranch,
   Calendar, Bookmark, BookmarkCheck, Zap, Bug, CheckCircle2, Mail,
-  Users, X, AlertOctagon, ChevronDown, Pencil, Star, Wrench,
+  Users, X, AlertOctagon, ChevronDown, Pencil, Star, Wrench, Bell,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
 import RubricMarkEditor from '../components/RubricMarkEditor';
+import ApplyModal from '../components/ApplyModal';
 import {
   RubricTemplate,
   CriterionScore,
@@ -29,6 +30,20 @@ const statusColors: Record<string, string> = {
   'Active FYP':       'bg-blue-500/20    text-blue-300    border-blue-500/30',
   'Active':           'bg-blue-500/20    text-blue-300    border-blue-500/30',
 };
+
+type AdminPostType = 'project' | 'hq_post' | 'announcement' | 'notice' | 'problem_statement' | 'hackathon';
+
+// Post type badge config (mirrors ExploreVault)
+const POST_TYPE_BADGE: Record<string, { label: string; color: string; bg: string; border: string }> = {
+  hq_post:           { label: '✦ CodexCampusHQ', color: 'text-cyan-300',   bg: 'bg-cyan-500/20',   border: 'border-cyan-500/30' },
+  announcement:      { label: '📢 Announcement',  color: 'text-amber-300',  bg: 'bg-amber-500/20',  border: 'border-amber-500/30' },
+  notice:            { label: '⚡ Notice',         color: 'text-red-300',    bg: 'bg-red-500/20',    border: 'border-red-500/30' },
+  problem_statement: { label: '🧩 Problem Statement', color: 'text-purple-300', bg: 'bg-purple-500/20', border: 'border-purple-500/30' },
+  hackathon:         { label: '🏆 Hackathon',      color: 'text-green-300',  bg: 'bg-green-500/20',  border: 'border-green-500/30' },
+};
+
+const APPLY_TYPES   = new Set<AdminPostType>(['hq_post', 'problem_statement', 'hackathon']);
+const ACK_TYPES     = new Set<AdminPostType>(['announcement', 'notice']);
 
 interface Project {
   id: number;
@@ -55,6 +70,9 @@ interface Project {
   evaluation_group_id?: number | null;
   group_faculty_id?: number | null;
   is_group_project?: boolean;
+  // New post-type system
+  post_type?: AdminPostType;
+  acknowledged?: boolean;
 }
 
 interface SectionProps {
@@ -98,19 +116,7 @@ const ContributeModal = ({ projectId, projectTitle, mode, onClose }: ContributeM
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
-  // Lock body scroll without jumping to top
-  useEffect(() => {
-    const scrollY = window.scrollY;
-    document.body.style.top = `-${scrollY}px`;
-    document.body.style.position = 'fixed';
-    document.body.style.width = '100%';
-    return () => {
-      document.body.style.position = '';
-      document.body.style.top = '';
-      document.body.style.width = '';
-      window.scrollTo(0, scrollY);
-    };
-  }, []);
+  // No scroll lock — overlay uses overflow-y-auto so no body manipulation needed
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }));
@@ -147,15 +153,12 @@ const ContributeModal = ({ projectId, projectTitle, mode, onClose }: ContributeM
   const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
 
   return (
-    /* Fixed overlay covering the entire viewport including footer */
     <div
-      className="fixed inset-0 z-[200] overflow-y-auto bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto py-8 px-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)' }}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
-      {/* Centering wrapper — sits inside the scrollable overlay */}
-      <div className="flex min-h-full items-center justify-center px-4 py-8"
-        onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-        <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-lg shadow-2xl">
+        <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-lg my-auto shadow-2xl">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-base font-semibold text-white">
@@ -253,7 +256,6 @@ const ContributeModal = ({ projectId, projectTitle, mode, onClose }: ContributeM
             </form>
           )}
         </div>
-      </div>
     </div>
   );
 };
@@ -269,15 +271,7 @@ const ReportModal = ({ projectId, onClose }: ReportModalProps) => {
   const [error, setError]           = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  useEffect(() => {
-    const scrollY = window.scrollY;
-    window.scrollTo(0, 0);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = '';
-      window.scrollTo(0, scrollY);
-    };
-  }, []);
+  // No scroll lock — overlay handles its own scroll
 
   const CATEGORIES = [
     { val: 'suspicious_file', label: 'Suspicious File or Link' },
@@ -308,9 +302,12 @@ const ReportModal = ({ projectId, onClose }: ReportModalProps) => {
   const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4 py-6"
-      onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="glass rounded-2xl p-6 w-full max-w-md border border-slate-700 max-h-[90vh] overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto py-8 px-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="glass rounded-2xl p-6 w-full max-w-md border border-slate-700 my-auto">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <AlertOctagon size={16} className="text-red-400" />
@@ -409,6 +406,11 @@ const ProjectDetail = () => {
   const [saveLoading, setSaveLoading] = useState(false);
   const [contributeMode, setContributeMode] = useState<'contribute' | 'maintain' | null>(null);
   const [showReport, setShowReport] = useState(false);
+  // Apply modal for superadmin post types
+  const [showApply, setShowApply]   = useState(false);
+  const [applyModalKey, setApplyModalKey] = useState(0);
+  // Acknowledgement state (optimistic)
+  const [isAcked, setIsAcked]       = useState(false);
 
   // ── Faculty mark state ────────────────────────────────────────────────────
   const currentUser = getUser();
@@ -432,7 +434,11 @@ const ProjectDetail = () => {
       try {
         const data = await api.get<{ error?: string; project?: Project }>(`/api/projects/${id}`);
         if (data.error) throw new Error(data.error);
-        if (data.project) setProject(data.project);
+        if (data.project) {
+          setProject(data.project);
+          // Pre-seed acknowledgement state from API
+          if (data.project.acknowledged) setIsAcked(true);
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load project');
       } finally {
@@ -521,6 +527,20 @@ const ProjectDetail = () => {
     }
   };
 
+  const handleAcknowledge = async () => {
+    setIsAcked(true); // optimistic
+    try {
+      await api.post(`/api/projects/${id}/acknowledge`, {});
+    } catch {
+      setIsAcked(false); // revert on failure
+    }
+  };
+
+  const openApplyModal = () => {
+    setShowApply(true);
+    setApplyModalKey(k => k + 1);
+  };
+
   const toggleSave = async () => {
     setSaveLoading(true);
     try {
@@ -575,54 +595,59 @@ const ProjectDetail = () => {
 
       {/* Header card */}
       <div className="glass rounded-2xl p-8">
-        {/* Badges row — HQ + Group Project */}
-        {(p.is_hq_post || p.is_group_project) && (
-          <div className="flex items-center gap-2 mb-3 flex-wrap">
-            {p.is_hq_post && (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-gradient-to-r from-cyan-500/25 to-blue-500/25 text-cyan-300 border border-cyan-500/30">
-                ✦ CodexCampusHQ
-              </span>
-            )}
-            {p.is_hq_post && p.is_problem_stmt && (
-              <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-500/15 text-yellow-300 border border-yellow-500/20">
-                Open to Contributors
-              </span>
-            )}
-            {p.is_group_project && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25">
-                👥 Group Project
-              </span>
-            )}
-          </div>
-        )}
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div className="flex-1 min-w-0">
-              <h1 className="text-2xl md:text-3xl font-bold leading-tight">{p.title}</h1>
-              <div className="flex flex-wrap gap-3 mt-3 text-sm text-gray-400">
-                <span className="flex items-center gap-1.5">
-                  <User size={13} className="text-cyan-400" />
-                  {p.is_hq_post ? 'CodexCampusHQ' : p.author_name}
-                </span>
-                {!p.is_hq_post && p.college_name && (
-                  <span className="flex items-center gap-1.5">
-                    <Building2 size={13} className="text-blue-400" />
-                    {p.college_name}
-                  </span>
-                )}
-              {!p.is_hq_post && p.author_branch && (
-                <span className="flex items-center gap-1.5">
-                  <GitBranch size={13} className="text-purple-400" />
-                  {p.author_branch}
+        {/* Badges row — post type + group project */}
+        {(() => {
+          const pt = p.post_type ?? (p.is_hq_post ? 'hq_post' : 'project');
+          const badge = pt !== 'project' ? POST_TYPE_BADGE[pt] : null;
+          return (badge || p.is_group_project) ? (
+            <div className="flex items-center gap-2 mb-3 flex-wrap">
+              {badge && (
+                <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full ${badge.bg} ${badge.color} border ${badge.border}`}>
+                  {badge.label}
                 </span>
               )}
-              {!p.is_hq_post && p.author_grad_year && (
-                <span className="flex items-center gap-1.5">
-                  <Calendar size={13} className="text-emerald-400" />
-                  Class of {p.author_grad_year}
+              {p.is_group_project && pt === 'project' && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25">
+                  👥 Group Project
                 </span>
               )}
             </div>
-          </div>
+          ) : null;
+        })()}
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          {(() => {
+            const pt = p.post_type ?? (p.is_hq_post ? 'hq_post' : 'project');
+            const isAdminPost = pt !== 'project';
+            return (
+              <div className="flex-1 min-w-0">
+                <h1 className="text-2xl md:text-3xl font-bold leading-tight">{p.title}</h1>
+                <div className="flex flex-wrap gap-3 mt-3 text-sm text-gray-400">
+                  <span className="flex items-center gap-1.5">
+                    <User size={13} className="text-cyan-400" />
+                    {isAdminPost ? 'CodexCampus' : p.author_name}
+                  </span>
+                  {!isAdminPost && p.college_name && (
+                    <span className="flex items-center gap-1.5">
+                      <Building2 size={13} className="text-blue-400" />
+                      {p.college_name}
+                    </span>
+                  )}
+                  {!isAdminPost && p.author_branch && (
+                    <span className="flex items-center gap-1.5">
+                      <GitBranch size={13} className="text-purple-400" />
+                      {p.author_branch}
+                    </span>
+                  )}
+                  {!isAdminPost && p.author_grad_year && (
+                    <span className="flex items-center gap-1.5">
+                      <Calendar size={13} className="text-emerald-400" />
+                      Class of {p.author_grad_year}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="flex items-center gap-3 flex-shrink-0">
             {p.status && (
@@ -695,28 +720,28 @@ const ProjectDetail = () => {
           )}
         </div>
 
-        {/* HQ Problem Statement — extra details */}
-        {p.is_hq_post && p.is_problem_stmt && (
+        {/* Extra details block — only render fields that are non-empty */}
+        {(p.skills_required?.trim() || p.roles_needed?.trim() || p.stipend_amount?.trim() || p.duration?.trim()) && (
           <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
-            {p.skills_required && (
+            {p.skills_required?.trim() && (
               <div className="col-span-2 bg-slate-800/50 rounded-xl px-4 py-3">
                 <p className="text-xs text-gray-500 mb-1">Skills Required</p>
                 <p className="text-white">{p.skills_required}</p>
               </div>
             )}
-            {p.roles_needed && (
+            {p.roles_needed?.trim() && (
               <div className="bg-slate-800/50 rounded-xl px-4 py-3">
                 <p className="text-xs text-gray-500 mb-1">Roles Needed</p>
                 <p className="text-white">{p.roles_needed}</p>
               </div>
             )}
-            {p.stipend_amount && (
+            {p.stipend_amount?.trim() && (
               <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">
                 <p className="text-xs text-gray-500 mb-1">Stipend</p>
                 <p className="text-emerald-300 font-semibold">{p.stipend_amount}</p>
               </div>
             )}
-            {p.duration && (
+            {p.duration?.trim() && (
               <div className="bg-slate-800/50 rounded-xl px-4 py-3">
                 <p className="text-xs text-gray-500 mb-1">Duration</p>
                 <p className="text-white">{p.duration}</p>
@@ -725,30 +750,67 @@ const ProjectDetail = () => {
           </div>
         )}
 
-        {/* Contribute CTA — HQ problem statement posts */}
-        {p.is_hq_post && p.is_problem_stmt && (
-          <div className="mt-5">
-            <button type="button" onClick={() => setContributeMode('contribute')}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
-              <Users size={15} /> Request to Contribute
-            </button>
-          </div>
-        )}
+        {/* ── CTA buttons — differ per post type ───────────────────────────── */}
+        {(() => {
+          const pt = p.post_type ?? (p.is_hq_post ? 'hq_post' : 'project');
+          const isSuperAdmin = currentUser.role === 'superadmin';
+          const isApplyType  = APPLY_TYPES.has(pt as AdminPostType);
+          const isAckType    = ACK_TYPES.has(pt as AdminPostType);
 
-        {/* Maintainer CTA — HQ "Need Maintainers" posts */}
-        {p.is_hq_post && p.status === 'Need Maintainers' && (
-          <div className="mt-5 flex flex-wrap gap-3">
-            <button type="button" onClick={() => setContributeMode('maintain')}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-yellow-500/20">
-              <Wrench size={15} /> Apply to Maintain This Project
-            </button>
-            {/* Also allow contribution requests on "Need Maintainers" posts */}
-            <button type="button" onClick={() => setContributeMode('contribute')}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
-              <Users size={15} /> Request to Contribute
-            </button>
-          </div>
-        )}
+          // New post types — Apply Now
+          if (isApplyType && !isSuperAdmin) return (
+            <div className="mt-5">
+              <button type="button" onClick={openApplyModal}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
+                <Users size={15} /> Apply Now
+              </button>
+            </div>
+          );
+
+          // New post types — Acknowledge
+          if (isAckType && !isSuperAdmin) return (
+            <div className="mt-5">
+              <button
+                type="button"
+                onClick={!isAcked ? handleAcknowledge : undefined}
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm transition ${
+                  isAcked
+                    ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 cursor-default'
+                    : 'bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
+                }`}
+              >
+                <Bell size={15} />
+                {isAcked ? '✓ Acknowledged' : 'Acknowledge this notice'}
+              </button>
+            </div>
+          );
+
+          // Legacy project CTAs (contribute / maintain) — unchanged
+          return (
+            <>
+              {p.is_hq_post && p.is_problem_stmt && (
+                <div className="mt-5">
+                  <button type="button" onClick={() => setContributeMode('contribute')}
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
+                    <Users size={15} /> Request to Contribute
+                  </button>
+                </div>
+              )}
+              {p.is_hq_post && p.status === 'Need Maintainers' && (
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <button type="button" onClick={() => setContributeMode('maintain')}
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-yellow-500/20">
+                    <Wrench size={15} /> Apply to Maintain This Project
+                  </button>
+                  <button type="button" onClick={() => setContributeMode('contribute')}
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold text-sm hover:opacity-90 transition shadow-lg shadow-cyan-500/20">
+                    <Users size={15} /> Request to Contribute
+                  </button>
+                </div>
+              )}
+            </>
+          );
+        })()}
 
         {/* Contact student — visible only to faculty */}
         {p.author_email && isFaculty && (
@@ -893,13 +955,24 @@ const ProjectDetail = () => {
         </div>
       )}
 
-      {/* Contribution / Maintainer modal */}
+      {/* Contribution / Maintainer modal (legacy project flow) */}
       {contributeMode && project && (
         <ContributeModal
           projectId={project.id}
           projectTitle={project.title}
           mode={contributeMode}
           onClose={() => setContributeMode(null)}
+        />
+      )}
+
+      {/* Apply Now modal (new superadmin post types) */}
+      {showApply && project && APPLY_TYPES.has((project.post_type ?? (project.is_hq_post ? 'hq_post' : 'project')) as AdminPostType) && (
+        <ApplyModal
+          key={applyModalKey}
+          postId={project.id}
+          postType={(project.post_type ?? 'hq_post') as 'hq_post' | 'problem_statement' | 'hackathon'}
+          postTitle={project.title}
+          onClose={() => setShowApply(false)}
         />
       )}
 

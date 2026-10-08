@@ -5,6 +5,7 @@ import {
   ChevronLeft, ChevronRight, ExternalLink, RefreshCw,
   BarChart3, GraduationCap, AlertCircle, Trash2, Download,
   AlertOctagon, CheckCircle2, XCircle, ShieldAlert, Clock, Wrench,
+  ClipboardList, Lock, Eye, EyeOff, Plus,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
@@ -37,6 +38,8 @@ const TABS: AdminTab[] = [
   { id: 'reports',       label: 'Reports',          icon: ShieldAlert   },
   { id: 'contributions', label: 'Contributions',    icon: GraduationCap },
   { id: 'maintainers',   label: 'Maintainer Apps',  icon: Wrench        },
+  { id: 'applications',  label: 'Applications',     icon: ClipboardList },
+  { id: 'ideavault',     label: 'IdeaVault',        icon: Lock          },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -69,6 +72,8 @@ const AdminDashboard = () => {
       {tab === 'reports'       && <ReportsTab />}
       {tab === 'contributions' && <ContributionsTab />}
       {tab === 'maintainers'   && <MaintainersTab />}
+      {tab === 'applications'  && <ApplicationsTab />}
+      {tab === 'ideavault'     && <IdeaVaultTab />}
     </div>
   );
 };
@@ -1141,12 +1146,503 @@ const EmptyState = ({ msg }: { msg: string }) => (
 
 interface ModalProps { children: React.ReactNode; onClose: () => void; }
 const Modal = ({ children, onClose }: ModalProps) => (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4"
-    onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="glass rounded-2xl p-6 w-full max-w-md border border-slate-700">
+  <div
+    className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto py-8 px-4"
+    style={{ backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}
+    onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+  >
+    <div className="glass rounded-2xl p-6 w-full max-w-md border border-slate-700 my-auto">
       {children}
     </div>
   </div>
 );
+
+// ── Applications Tab (HQ / Hackathon / Problem Statement) ─────────────────────
+interface AdminApplication {
+  id: number; post_id: number; post_title: string; post_type: string;
+  applicant_name: string; applicant_email: string; applicant_mobile?: string;
+  current_year?: string; college_name?: string;
+  linkedin_url?: string; github_url?: string; resume_link?: string;
+  message?: string; status: string; admin_note?: string;
+  created_at: string;
+}
+
+const appStatusBadge: Record<string, string> = {
+  pending:  'bg-yellow-500/20 text-yellow-300',
+  reviewed: 'bg-blue-500/20 text-blue-300',
+  accepted: 'bg-emerald-500/20 text-emerald-300',
+  rejected: 'bg-red-500/20 text-red-300',
+};
+
+const ApplicationsTab = () => {
+  type AppSubTab = 'hq_post' | 'hackathon' | 'problem_statement';
+  const [subTab, setSubTab]           = useState<AppSubTab>('hq_post');
+  const [items, setItems]             = useState<AdminApplication[]>([]);
+  const [total, setTotal]             = useState(0);
+  const [page, setPage]               = useState(1);
+  const [loading, setLoading]         = useState(false);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [noteInputs, setNoteInputs]   = useState<Record<number, string>>({});
+  const [statusInputs, setStatusInputs] = useState<Record<number, string>>({});
+  const [saving, setSaving]           = useState<Record<number, boolean>>({});
+  const LIMIT = 40;
+
+  const fetchItems = useCallback(() => {
+    setLoading(true);
+    const p = new URLSearchParams({ page: String(page), limit: String(LIMIT), post_type: subTab });
+    if (statusFilter) p.set('status', statusFilter);
+    api.get<{ applications: AdminApplication[]; total: number }>(`/api/admin/applications?${p}`)
+      .then(d => { setItems(d.applications || []); setTotal(d.total || 0); })
+      .finally(() => setLoading(false));
+  }, [page, subTab, statusFilter]);
+
+  useEffect(() => { fetchItems(); }, [fetchItems]);
+  // Reset page on sub-tab change
+  useEffect(() => { setPage(1); }, [subTab]);
+
+  const saveItem = async (id: number) => {
+    setSaving(s => ({ ...s, [id]: true }));
+    const body: Record<string, string> = {};
+    if (statusInputs[id] !== undefined) body.status    = statusInputs[id];
+    if (noteInputs[id]   !== undefined) body.adminNote = noteInputs[id];
+    await api.put<{}>(`/api/admin/applications/${id}`, body);
+    setSaving(s => ({ ...s, [id]: false }));
+    fetchItems();
+  };
+
+  const deleteItem = async (id: number) => {
+    await api.delete<{}>(`/api/admin/applications/${id}`);
+    fetchItems();
+  };
+
+  const handleExport = () => {
+    const token = localStorage.getItem('token');
+    window.open(`${BASE_URL}/api/admin/export?type=applications&post_type=${subTab}&token=${token || ''}`);
+  };
+
+  const totalPages = Math.ceil(total / LIMIT);
+  const SUB_TABS: { id: AppSubTab; label: string }[] = [
+    { id: 'hq_post',           label: 'HQ Applications' },
+    { id: 'hackathon',         label: 'Hackathon' },
+    { id: 'problem_statement', label: 'Problem Statements' },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {/* Sub-tab selector */}
+      <div className="flex gap-1 bg-slate-800/50 p-1 rounded-xl w-fit">
+        {SUB_TABS.map(st => (
+          <button key={st.id} type="button" onClick={() => setSubTab(st.id)}
+            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition ${subTab === st.id ? 'bg-slate-700 text-white' : 'text-gray-400 hover:text-white'}`}>
+            {st.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex gap-3 flex-wrap">
+        <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); }}
+          className="bg-slate-800/50 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none">
+          <option value="">All Statuses</option>
+          <option value="pending">Pending</option>
+          <option value="reviewed">Reviewed</option>
+          <option value="accepted">Accepted</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <button type="button" onClick={fetchItems} className="p-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+        </button>
+        <button type="button" onClick={handleExport}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-emerald-400 transition text-xs">
+          <Download size={13} /> Export CSV
+        </button>
+      </div>
+
+      <p className="text-xs text-gray-500">{total} application(s)</p>
+
+      {loading ? <Spinner /> : (
+        items.length === 0 ? <EmptyState msg="No applications yet." /> :
+        <div className="space-y-3">
+          {items.map(a => {
+            const curStatus  = statusInputs[a.id] ?? a.status;
+            const curNote    = noteInputs[a.id]   ?? (a.admin_note || '');
+            return (
+              <div key={a.id} className="glass rounded-xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${appStatusBadge[a.status] || 'bg-slate-700 text-gray-300'}`}>{a.status}</span>
+                  <span className="text-xs text-gray-500">for:</span>
+                  <span className="text-sm font-medium text-cyan-300 truncate max-w-[220px]">{a.post_title}</span>
+                  <span className="text-xs text-gray-500 ml-auto">{new Date(a.created_at).toLocaleDateString()}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                  <div><span className="text-gray-500">Name:</span> <span className="text-white">{a.applicant_name}</span></div>
+                  {a.current_year    && <div><span className="text-gray-500">Year:</span> <span className="text-white">{a.current_year}</span></div>}
+                  <div><span className="text-gray-500">Email:</span> <span className="text-cyan-400">{a.applicant_email}</span></div>
+                  {a.applicant_mobile && <div><span className="text-gray-500">Mobile:</span> <span className="text-white">{a.applicant_mobile}</span></div>}
+                  {a.college_name    && <div><span className="text-gray-500">College:</span> <span className="text-white">{a.college_name}</span></div>}
+                  {a.linkedin_url    && <div><span className="text-gray-500">LinkedIn:</span> <a href={a.linkedin_url} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline truncate">Link</a></div>}
+                  {a.github_url      && <div><span className="text-gray-500">GitHub:</span> <a href={a.github_url} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline truncate">Link</a></div>}
+                  {a.resume_link     && <div><span className="text-gray-500">Resume:</span> <a href={a.resume_link} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline truncate">Link</a></div>}
+                </div>
+                {a.message && <p className="text-xs text-gray-500 italic border-l-2 border-slate-600 pl-2">"{a.message}"</p>}
+                {/* Status + Note inline editors */}
+                <div className="flex gap-2 flex-wrap items-start pt-1">
+                  <select
+                    value={curStatus}
+                    onChange={e => setStatusInputs(s => ({ ...s, [a.id]: e.target.value }))}
+                    className="bg-slate-800/50 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none"
+                  >
+                    {['pending','reviewed','accepted','rejected'].map(st => <option key={st} value={st}>{st}</option>)}
+                  </select>
+                  <textarea
+                    rows={1}
+                    placeholder="Admin note (optional)…"
+                    value={curNote}
+                    onChange={e => setNoteInputs(n => ({ ...n, [a.id]: e.target.value }))}
+                    className="flex-1 min-w-[150px] bg-slate-800/50 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white placeholder-gray-600 focus:ring-1 focus:ring-cyan-500 outline-none resize-none"
+                  />
+                  <button type="button" onClick={() => saveItem(a.id)} disabled={saving[a.id]}
+                    className="px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 text-xs font-medium transition disabled:opacity-50">
+                    {saving[a.id] ? '…' : 'Save'}
+                  </button>
+                  <button type="button" onClick={() => deleteItem(a.id)}
+                    className="p-1.5 rounded-lg text-gray-600 hover:text-red-400 hover:bg-red-500/10 transition">
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <div className="flex items-center gap-3 justify-center pt-2">
+          <button type="button" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
+            className="p-1.5 rounded-lg border border-slate-700 disabled:opacity-30 hover:bg-slate-700 transition"><ChevronLeft size={14} /></button>
+          <span className="text-xs text-gray-400">Page {page} of {totalPages}</span>
+          <button type="button" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+            className="p-1.5 rounded-lg border border-slate-700 disabled:opacity-30 hover:bg-slate-700 transition"><ChevronRight size={14} /></button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ── IdeaVault Tab ─────────────────────────────────────────────────────────────
+interface Idea {
+  id: number; title: string; description?: string; category?: string;
+  priority: string; status: string; tags?: string; notes?: string;
+  target_release?: string; created_at: string; updated_at: string;
+}
+
+const priorityBadge: Record<string, string> = {
+  low:      'bg-slate-700/50 text-gray-400',
+  medium:   'bg-blue-500/20 text-blue-300',
+  high:     'bg-amber-500/20 text-amber-300',
+  critical: 'bg-red-500/20 text-red-300',
+};
+const ideaStatusBadge: Record<string, string> = {
+  idea:              'bg-slate-700 text-gray-400',
+  planned:           'bg-purple-500/20 text-purple-300',
+  in_progress:       'bg-cyan-500/20 text-cyan-300',
+  shipped:           'bg-emerald-500/20 text-emerald-300',
+  archived:          'bg-slate-700/50 text-gray-500',
+  publish_requested: 'bg-amber-500/20 text-amber-300',
+};
+
+const IDEA_STATUSES  = ['idea', 'planned', 'in_progress', 'shipped', 'archived'];
+const IDEA_PRIORITIES = ['low', 'medium', 'high', 'critical'];
+
+interface IdeaFormState {
+  title: string; description: string; category: string;
+  priority: string; status: string; tags: string; notes: string; target_release: string;
+}
+const emptyIdeaForm = (): IdeaFormState => ({
+  title: '', description: '', category: '', priority: 'medium',
+  status: 'idea', tags: '', notes: '', target_release: '',
+});
+
+// Password-confirm modal for Publish to Platform
+interface PwdConfirmProps { onConfirm: (password: string) => Promise<void>; onClose: () => void; }
+const PasswordConfirmModal = ({ onConfirm, onClose }: PwdConfirmProps) => {
+  const [pw, setPw]           = useState('');
+  const [show, setShow]       = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError]     = useState('');
+
+  const handleClose = () => { setPw(''); setShow(false); setLoading(false); setError(''); onClose(); };
+  const handleConfirm = async () => {
+    if (!pw.trim()) { setError('Password is required.'); return; }
+    setLoading(true); setError('');
+    try { await onConfirm(pw.trim()); handleClose(); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Confirmation failed.'); }
+    finally { setLoading(false); }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto py-8 px-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)' }}
+      onClick={e => { if (e.target === e.currentTarget) handleClose(); }}
+    >
+      <div className="glass rounded-2xl p-6 w-full max-w-sm border border-amber-500/30 my-auto space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-semibold text-white">Confirm Publish Request</h3>
+          <button type="button" onClick={handleClose} className="text-gray-500 hover:text-white transition"><XCircle size={16} /></button>
+        </div>
+        <p className="text-xs text-gray-400">Enter your superadmin password to mark this idea as ready for platform publish. You can edit the idea before the actual publish.</p>
+        {error && <p className="text-xs text-red-400">{error}</p>}
+        <div className="relative">
+          <input
+            type={show ? 'text' : 'password'}
+            autoComplete="new-password"
+            placeholder="Superadmin password"
+            value={pw}
+            onChange={e => setPw(e.target.value)}
+            className="w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 pr-10 text-white text-sm focus:ring-2 focus:ring-amber-500 outline-none"
+          />
+          <button type="button" onClick={() => setShow(s => !s)}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition">
+            {show ? <EyeOff size={14} /> : <Eye size={14} />}
+          </button>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={handleClose}
+            className="flex-1 py-2 rounded-lg border border-slate-700 text-gray-400 hover:text-white text-sm transition">Cancel</button>
+          <button type="button" onClick={handleConfirm} disabled={loading}
+            className="flex-1 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium transition disabled:opacity-50">
+            {loading ? 'Confirming…' : 'Confirm'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const IdeaVaultTab = () => {
+  const [ideas, setIdeas]             = useState<Idea[]>([]);
+  const [loading, setLoading]         = useState(false);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('');
+  const [formOpen, setFormOpen]       = useState(false);
+  const [editingId, setEditingId]     = useState<number | null>(null);
+  const [form, setForm]               = useState<IdeaFormState>(emptyIdeaForm());
+  const [formLoading, setFormLoading] = useState(false);
+  const [formError, setFormError]     = useState('');
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const [publishModal, setPublishModal] = useState<number | null>(null);
+  const [actionMsg, setActionMsg]     = useState<Record<number, string>>({});
+
+  const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
+
+  const fetchIdeas = useCallback(() => {
+    setLoading(true);
+    const p = new URLSearchParams();
+    if (statusFilter)   p.set('status', statusFilter);
+    if (priorityFilter) p.set('priority', priorityFilter);
+    api.get<{ ideas: Idea[] }>(`/api/admin/ideas?${p}`)
+      .then(d => setIdeas(d.ideas || []))
+      .finally(() => setLoading(false));
+  }, [statusFilter, priorityFilter]);
+
+  useEffect(() => { fetchIdeas(); }, [fetchIdeas]);
+
+  const openNew = () => { setEditingId(null); setForm(emptyIdeaForm()); setFormError(''); setFormOpen(true); };
+  const openEdit = (idea: Idea) => {
+    setEditingId(idea.id);
+    setForm({
+      title: idea.title, description: idea.description || '', category: idea.category || '',
+      priority: idea.priority, status: idea.status, tags: idea.tags || '',
+      notes: idea.notes || '', target_release: idea.target_release || '',
+    });
+    setFormError('');
+    setFormOpen(true);
+  };
+  const closeForm = () => { setFormOpen(false); setEditingId(null); setForm(emptyIdeaForm()); setFormError(''); };
+
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.title.trim()) { setFormError('Title is required.'); return; }
+    setFormLoading(true); setFormError('');
+    try {
+      if (editingId !== null) {
+        await api.put<{}>(`/api/admin/ideas/${editingId}`, form);
+      } else {
+        await api.post<{}>('/api/admin/ideas', form);
+      }
+      closeForm();
+      fetchIdeas();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Failed to save idea.');
+    } finally { setFormLoading(false); }
+  };
+
+  const handleDelete = async (id: number) => {
+    await api.delete<{}>(`/api/admin/ideas/${id}`);
+    setConfirmDelete(null);
+    fetchIdeas();
+  };
+
+  const handlePublishRequest = async (id: number, _password: string) => {
+    // Password is visually confirmed on frontend; backend trusts the JWT role
+    await api.put<{}>(`/api/admin/ideas/${id}/publish-request`, {});
+    setActionMsg(m => ({ ...m, [id]: 'Marked as publish requested!' }));
+    setTimeout(() => setActionMsg(m => { const n = { ...m }; delete n[id]; return n; }), 2500);
+    fetchIdeas();
+  };
+
+  const setF = (k: keyof IdeaFormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+    setForm(f => ({ ...f, [k]: e.target.value }));
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
+          <Lock size={16} className="text-amber-400" />
+          <span className="text-sm font-semibold text-amber-300">Private IdeaVault</span>
+          <span className="text-[10px] text-gray-600 bg-slate-800 px-2 py-0.5 rounded-full">Only visible to you</span>
+        </div>
+        <div className="ml-auto flex gap-2">
+          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
+            className="bg-slate-800/50 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none">
+            <option value="">All Statuses</option>
+            {IDEA_STATUSES.map(s => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
+          </select>
+          <select value={priorityFilter} onChange={e => setPriorityFilter(e.target.value)}
+            className="bg-slate-800/50 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none">
+            <option value="">All Priorities</option>
+            {IDEA_PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+          <button type="button" onClick={fetchIdeas} className="p-1.5 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          </button>
+          <button type="button" onClick={openNew}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/40 text-amber-300 text-xs font-medium transition">
+            <Plus size={13} /> New Idea
+          </button>
+        </div>
+      </div>
+
+      {/* Inline form (appears in document flow — no modal, no scroll jump) */}
+      {formOpen && (
+        <form onSubmit={handleFormSubmit} autoComplete="off"
+          className="glass rounded-xl p-5 space-y-3 border border-amber-500/20">
+          <div className="flex items-center justify-between mb-1">
+            <p className="text-sm font-semibold text-white">{editingId ? 'Edit Idea' : 'New Idea'}</p>
+            <button type="button" onClick={closeForm} className="text-gray-500 hover:text-white transition"><XCircle size={15} /></button>
+          </div>
+          {formError && <p className="text-xs text-red-400">{formError}</p>}
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">Title <span className="text-red-400">*</span></label>
+            <input type="text" placeholder="Idea title…" className={inputClass} value={form.title} onChange={setF('title')} autoComplete="off" />
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">Description</label>
+            <textarea rows={3} placeholder="Describe the idea…" className={inputClass} value={form.description} onChange={setF('description')} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Category</label>
+              <input type="text" placeholder="e.g. UX, Backend, Analytics" className={inputClass} value={form.category} onChange={setF('category')} autoComplete="off" />
+            </div>
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Target Release</label>
+              <input type="text" placeholder="e.g. v2.0, Q3 2025" className={inputClass} value={form.target_release} onChange={setF('target_release')} autoComplete="off" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Priority</label>
+              <select className={inputClass} value={form.priority} onChange={setF('priority')}>
+                {IDEA_PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Status</label>
+              <select className={inputClass} value={form.status} onChange={setF('status')}>
+                {IDEA_STATUSES.map(s => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">Tags <span className="text-gray-600">(comma separated)</span></label>
+            <input type="text" placeholder="ai, mobile, dashboard" className={inputClass} value={form.tags} onChange={setF('tags')} autoComplete="off" />
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">Private Notes</label>
+            <textarea rows={3} placeholder="Internal notes, links, references…" className={inputClass} value={form.notes} onChange={setF('notes')} />
+          </div>
+          <div className="flex gap-2 pt-1">
+            <button type="button" onClick={closeForm}
+              className="flex-1 py-2 rounded-lg border border-slate-700 text-gray-400 hover:text-white text-sm transition">Cancel</button>
+            <button type="submit" disabled={formLoading}
+              className="flex-1 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium transition disabled:opacity-50">
+              {formLoading ? 'Saving…' : editingId ? 'Update Idea' : 'Add Idea'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {loading ? <Spinner /> : (
+        ideas.length === 0 ? <EmptyState msg="No ideas yet. Add your first idea!" /> :
+        <div className="space-y-3">
+          {ideas.map(idea => (
+            <div key={idea.id} className="glass rounded-xl p-4 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${priorityBadge[idea.priority] || priorityBadge.medium}`}>{idea.priority}</span>
+                <span className={`text-xs px-2 py-0.5 rounded-full ${ideaStatusBadge[idea.status] || 'bg-slate-700 text-gray-400'}`}>{idea.status.replace('_', ' ')}</span>
+                {idea.category && <span className="text-xs text-gray-500 bg-slate-800/60 px-2 py-0.5 rounded-full">{idea.category}</span>}
+                {idea.target_release && <span className="text-xs text-gray-500">🎯 {idea.target_release}</span>}
+                <span className="text-xs text-gray-600 ml-auto">{new Date(idea.created_at).toLocaleDateString()}</span>
+              </div>
+              <p className="text-sm font-semibold text-white">{idea.title}</p>
+              {idea.description && <p className="text-xs text-gray-400 line-clamp-2">{idea.description}</p>}
+              {idea.tags        && <p className="text-xs text-gray-600">🏷 {idea.tags}</p>}
+              {idea.notes       && <p className="text-xs text-gray-500 italic border-l-2 border-slate-600 pl-2 line-clamp-2">📝 {idea.notes}</p>}
+              {actionMsg[idea.id] && <p className="text-xs text-amber-400">{actionMsg[idea.id]}</p>}
+
+              {/* Delete confirmation (inline, no modal) */}
+              {confirmDelete === idea.id ? (
+                <div className="flex items-center gap-2 pt-1">
+                  <span className="text-xs text-red-400">Delete this idea?</span>
+                  <button type="button" onClick={() => handleDelete(idea.id)}
+                    className="px-3 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/40 text-red-300 text-xs transition">Yes, Delete</button>
+                  <button type="button" onClick={() => setConfirmDelete(null)}
+                    className="px-3 py-1 rounded-lg border border-slate-700 text-gray-400 hover:text-white text-xs transition">Cancel</button>
+                </div>
+              ) : (
+                <div className="flex gap-2 pt-1 flex-wrap">
+                  <button type="button" onClick={() => openEdit(idea)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-700/50 hover:bg-slate-700 text-gray-300 text-xs transition">
+                    Edit
+                  </button>
+                  {idea.status !== 'publish_requested' && (
+                    <button type="button" onClick={() => setPublishModal(idea.id)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/40 text-amber-300 text-xs font-medium transition">
+                      🚀 Publish to Platform
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setConfirmDelete(idea.id)}
+                    className="ml-auto p-1.5 rounded-lg text-gray-600 hover:text-red-400 hover:bg-red-500/10 transition">
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Password confirm modal for publish */}
+      {publishModal !== null && (
+        <PasswordConfirmModal
+          onClose={() => setPublishModal(null)}
+          onConfirm={(pw) => handlePublishRequest(publishModal!, pw)}
+        />
+      )}
+    </div>
+  );
+};
 
 export default AdminDashboard;

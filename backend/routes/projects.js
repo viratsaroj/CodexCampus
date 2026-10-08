@@ -55,7 +55,7 @@ router.get('/', requireAuth, async (req, res) => {
              p.live_link, p.doc_url, p.created_at,
              p.is_hq_post, p.hq_visibility, p.is_problem_stmt,
              p.skills_required, p.roles_needed, p.stipend_amount, p.duration,
-             p.hq_audience,
+             p.hq_audience, p.post_type, p.expires_at,
              u.full_name as author_name, u.college_name, u.branch as author_branch,
              u.grad_year as author_grad_year,
              array_agg(DISTINCT ts.name) as tech_stacks
@@ -63,10 +63,14 @@ router.get('/', requireAuth, async (req, res) => {
       JOIN users u ON p.lead_author_id = u.id
       LEFT JOIN tech_stacks ts ON p.id = ts.project_id
       WHERE (
-        p.is_hq_post = false
+        -- Non-superadmin posts (regular projects): always visible
+        p.post_type = 'project'
         OR (
-          -- Visibility check: public OR selected-college match
-          (
+          -- Superadmin-authored posts: apply visibility + audience rules
+          -- Skip expired posts (expires_at passed)
+          (p.expires_at IS NULL OR p.expires_at > NOW())
+          AND (
+            -- Visibility check: public OR selected-college match OR owner viewing
             p.hq_visibility = 'public'
             OR p.hq_visibility = 'private' AND p.lead_author_id = $2
             OR (p.hq_visibility = 'selected' AND EXISTS (
@@ -81,6 +85,8 @@ router.get('/', requireAuth, async (req, res) => {
             OR (p.hq_audience = 'students' AND $3 = 'student')
             OR (p.hq_audience = 'faculty'  AND $3 IN ('faculty', 'superadmin'))
           )
+          -- IdeaVault posts are never returned in the explore feed
+          AND p.post_type != 'idea_vault'
         )
       )
     `;
@@ -115,8 +121,15 @@ router.get('/', requireAuth, async (req, res) => {
       }
     }
 
-    // HQ posts pinned first, then by date
-    queryText += ` GROUP BY p.id, u.full_name, u.college_name, u.branch, u.grad_year ORDER BY p.is_hq_post DESC, p.created_at DESC`;
+    // Filter by post_type if provided
+    if (req.query.postType) {
+      queryText += ` AND p.post_type = $${paramIndex}`;
+      queryParams.push(req.query.postType);
+      paramIndex++;
+    }
+
+    // Superadmin posts pinned first, then by date
+    queryText += ` GROUP BY p.id, u.full_name, u.college_name, u.branch, u.grad_year ORDER BY (p.post_type != 'project') DESC, p.is_hq_post DESC, p.created_at DESC`;
 
     const { rows } = await db.query(queryText, queryParams);
 
@@ -449,6 +462,9 @@ router.get('/:id', requireAuth, async (req, res) => {
       `SELECT p.id, p.title, p.description, p.core_problem, p.what_works, p.known_bugs,
               p.status, p.is_group_project, p.live_link, p.doc_url, p.created_at,
               p.lead_author_id, p.evaluation_group_id, p.is_hq_post,
+              p.post_type, p.expires_at, p.hq_audience, p.hq_visibility,
+              p.skills_required, p.roles_needed, p.stipend_amount, p.duration,
+              p.is_problem_stmt,
               u.full_name as author_name, u.email as author_email,
               u.college_name, u.branch as author_branch,
               u.grad_year as author_grad_year,
@@ -465,6 +481,15 @@ router.get('/:id', requireAuth, async (req, res) => {
     if (rows.length === 0) return res.status(404).json({ error: 'Project not found' });
 
     const project = { ...rows[0] };
+
+    // Attach acknowledgement status for announcement/notice posts
+    if (project.post_type === 'announcement' || project.post_type === 'notice') {
+      const { rows: ackRows } = await db.query(
+        'SELECT 1 FROM post_acknowledgements WHERE post_id = $1 AND user_id = $2',
+        [projectId, req.user.userId]
+      );
+      project.acknowledged = ackRows.length > 0;
+    }
 
     // Expose author_email only to faculty/superadmin from the same college
     if (req.user.role === 'faculty' || req.user.role === 'superadmin') {
@@ -530,6 +555,11 @@ const isSafeUrl = (url) => {
   } catch { return false; }
 };
 
+// Valid post types non-superadmin can submit
+const STUDENT_POST_TYPES = new Set(['project']);
+// Valid post types only superadmin can create
+const ADMIN_POST_TYPES   = new Set(['hq_post', 'announcement', 'notice', 'problem_statement', 'hackathon']);
+
 router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
   const {
     title, description, coreProblem, whatWorks, knownBugs,
@@ -540,13 +570,47 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
     hqAudience,    // 'both' | 'students' | 'faculty'
     hqColleges,    // JSON array of college names for 'selected' visibility
     evaluationGroupCode, // optional — student's faculty group code
+    // New post-type system
+    postType,      // 'project' | 'hq_post' | 'announcement' | 'notice' | 'problem_statement' | 'hackathon'
+    expiresAt,     // optional ISO date string — only for announcement/notice/hackathon
+    urgencyLevel,  // optional for 'notice' — 'info' | 'warning' | 'critical'
+    deadline,      // optional for 'hackathon'
   } = req.body;
+
+  // Determine effective post type
+  const isSuperAdmin = req.user.role === 'superadmin';
+  const hqPostFlag   = isHqPost === 'true' || isHqPost === true;
+
+  // Legacy isHqPost flag maps to 'hq_post' type
+  let effectivePostType = postType || (hqPostFlag ? 'hq_post' : 'project');
+
+  // Superadmin-only types: reject if non-superadmin attempts
+  if (ADMIN_POST_TYPES.has(effectivePostType) && !isSuperAdmin) {
+    return res.status(403).json({ error: 'Only superadmin can create this post type.' });
+  }
+  // Non-superadmin: force to 'project'
+  if (!isSuperAdmin && !STUDENT_POST_TYPES.has(effectivePostType)) {
+    effectivePostType = 'project';
+  }
 
   // Input length limits
   if (!title || !title.trim()) return res.status(400).json({ error: 'Title is required.' });
   if (title.trim().length > 200) return res.status(400).json({ error: 'Title must be 200 characters or fewer.' });
   if (description && description.length > 3000) return res.status(400).json({ error: 'Description must be 3000 characters or fewer.' });
   if (liveLink && !isSafeUrl(liveLink.trim())) return res.status(400).json({ error: 'Live link must be a valid http/https URL.' });
+
+  // Hackathon: registration link (liveLink) required
+  if (effectivePostType === 'hackathon' && (!liveLink || !liveLink.trim())) {
+    return res.status(400).json({ error: 'Registration link is required for hackathon posts.' });
+  }
+  // Validate expiresAt if provided
+  let expiresAtValue = null;
+  if (expiresAt && expiresAt.trim()) {
+    const d = new Date(expiresAt.trim());
+    if (isNaN(d.getTime())) return res.status(400).json({ error: 'Invalid expiry date format.' });
+    if (d <= new Date()) return res.status(400).json({ error: 'Expiry date must be in the future.' });
+    expiresAtValue = d.toISOString();
+  }
 
   // Arrays arrive as JSON strings from FormData
   let techStacksArr = [];
@@ -563,10 +627,13 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
   }
 
   const isGroup = isGroupProject === 'true' || isGroupProject === true;
-  const hqPost    = req.user.role === 'superadmin' && (isHqPost === 'true' || isHqPost === true);
-  const visibility = hqPost ? (hqVisibility || 'public') : 'public';
-  const problemStmt = hqPost && (isProblemStmt === 'true' || isProblemStmt === true);
-  const audience   = hqPost && ['both', 'students', 'faculty'].includes(hqAudience) ? hqAudience : 'both';
+  // For all superadmin post types, honour visibility/audience settings
+  const isAdminPost = isSuperAdmin && ADMIN_POST_TYPES.has(effectivePostType);
+  const hqPost    = isSuperAdmin && (hqPostFlag || effectivePostType === 'hq_post');
+  const visibility = isAdminPost ? (hqVisibility || 'public') : 'public';
+  const problemStmt = (effectivePostType === 'problem_statement') ||
+                      (hqPost && (isProblemStmt === 'true' || isProblemStmt === true));
+  const audience   = isAdminPost && ['both', 'students', 'faculty'].includes(hqAudience) ? hqAudience : 'both';
   const leadAuthorId = req.user.userId;
 
   // Resolve optional evaluation group code → group id
@@ -592,15 +659,16 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
        is_group_project, lead_author_id,
        is_hq_post, hq_visibility, is_problem_stmt, hq_audience,
        skills_required, roles_needed, stipend_amount, duration,
-       evaluation_group_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id
+       evaluation_group_id, post_type, expires_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id
     `;
     const projectValues = [
-      title, description, coreProblem, whatWorks, knownBugs,
-      status, liveLink || null, isGroup, leadAuthorId,
+      title, description, coreProblem || null, whatWorks || null, knownBugs || null,
+      status || 'Handover Ready', liveLink || null, isGroup, leadAuthorId,
       hqPost, visibility, problemStmt, audience,
       skillsRequired || null, rolesNeeded || null, stipendAmount || null, duration || null,
       resolvedGroupId,
+      effectivePostType, expiresAtValue,
     ];
     const { rows: projectRows } = await client.query(insertProjectQuery, projectValues);
     const projectId = projectRows[0].id;
@@ -665,8 +733,8 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
       }
     }
 
-    // HQ post: store per-college visibility rows
-    if (hqPost && visibility === 'selected' && Array.isArray(hqCollegesArr) && hqCollegesArr.length > 0) {
+    // Admin post: store per-college visibility rows
+    if (isAdminPost && visibility === 'selected' && Array.isArray(hqCollegesArr) && hqCollegesArr.length > 0) {
       for (const collegeName of hqCollegesArr) {
         if (collegeName && collegeName.trim()) {
           await client.query(
@@ -1030,6 +1098,111 @@ router.post('/:id/maintain', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Maintain error:', err);
     res.status(500).json({ error: 'Failed to submit maintainer application' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Apply to a superadmin post  POST /api/projects/:id/apply
+// Accepts HQ / hackathon / problem_statement post types.
+// Silent submission — no email sent. Duplicate check per email+post.
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/:id/apply', requireAuth, async (req, res) => {
+  const projectId = parseInt(req.params.id, 10);
+  if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid project id' });
+
+  const {
+    applicantName, applicantEmail, applicantMobile,
+    currentYear, collegeName,
+    linkedinUrl, githubUrl, resumeLink,
+    message,
+  } = req.body;
+
+  // Validation
+  if (!applicantName || !applicantName.trim()) return res.status(400).json({ error: 'Name is required.' });
+  if (!applicantEmail || !applicantEmail.trim()) return res.status(400).json({ error: 'Email is required.' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(applicantEmail.trim())) {
+    return res.status(400).json({ error: 'Invalid email address.' });
+  }
+
+  const APPLY_TYPES = new Set(['hq_post', 'problem_statement', 'hackathon']);
+
+  try {
+    const { rows: projRows } = await db.query(
+      'SELECT id, post_type FROM projects WHERE id = $1',
+      [projectId]
+    );
+    if (projRows.length === 0) return res.status(404).json({ error: 'Post not found' });
+    const { post_type } = projRows[0];
+
+    if (!APPLY_TYPES.has(post_type)) {
+      return res.status(400).json({ error: 'This post does not accept applications.' });
+    }
+
+    // Duplicate check
+    const { rows: dupRows } = await db.query(
+      'SELECT id FROM admin_applications WHERE post_id = $1 AND applicant_email = $2',
+      [projectId, applicantEmail.trim().toLowerCase()]
+    );
+    if (dupRows.length > 0) {
+      return res.status(409).json({ error: 'You have already applied to this post.' });
+    }
+
+    // URL safety for linkedin/github/resume
+    const safeLinkedin = linkedinUrl && isSafeUrl(linkedinUrl.trim()) ? linkedinUrl.trim() : null;
+    const safeGithub   = githubUrl   && isSafeUrl(githubUrl.trim())   ? githubUrl.trim()   : null;
+    const safeResume   = resumeLink  && isSafeUrl(resumeLink.trim())  ? resumeLink.trim()  : null;
+
+    await db.query(
+      `INSERT INTO admin_applications
+         (post_id, post_type, applicant_name, applicant_email, applicant_mobile,
+          current_year, college_name, linkedin_url, github_url, resume_link, message)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [
+        projectId, post_type,
+        applicantName.trim(), applicantEmail.trim().toLowerCase(),
+        applicantMobile ? applicantMobile.trim() : null,
+        currentYear || null, collegeName || null,
+        safeLinkedin, safeGithub, safeResume,
+        message ? message.trim() : null,
+      ]
+    );
+
+    res.status(201).json({ message: 'Application submitted successfully.' });
+  } catch (err) {
+    console.error('Apply error:', err);
+    res.status(500).json({ error: 'Failed to submit application' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Acknowledge a post  POST /api/projects/:id/acknowledge
+// Idempotent — re-acknowledging is a no-op (ON CONFLICT DO NOTHING).
+// Only valid for announcement / notice post types.
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/:id/acknowledge', requireAuth, async (req, res) => {
+  const projectId = parseInt(req.params.id, 10);
+  if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid project id' });
+
+  try {
+    const { rows: projRows } = await db.query(
+      'SELECT post_type FROM projects WHERE id = $1',
+      [projectId]
+    );
+    if (projRows.length === 0) return res.status(404).json({ error: 'Post not found' });
+    const { post_type } = projRows[0];
+    if (post_type !== 'announcement' && post_type !== 'notice') {
+      return res.status(400).json({ error: 'This post type does not support acknowledgement.' });
+    }
+
+    await db.query(
+      'INSERT INTO post_acknowledgements (post_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [projectId, req.user.userId]
+    );
+
+    res.json({ acknowledged: true });
+  } catch (err) {
+    console.error('Acknowledge error:', err);
+    res.status(500).json({ error: 'Failed to acknowledge post' });
   }
 });
 
