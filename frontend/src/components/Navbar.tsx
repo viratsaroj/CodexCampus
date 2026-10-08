@@ -52,7 +52,7 @@ const Navbar = () => {
   const isSuperAdmin = user?.role === 'superadmin';
   const displayName = isSuperAdmin ? 'Admin' : (user?.fullName ?? '');
   const initials = isSuperAdmin
-    ? 'SA'
+    ? 'A'
     : user?.fullName
       ? user.fullName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
       : '?';
