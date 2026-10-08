@@ -814,7 +814,7 @@ router.get('/export', async (req, res) => {
                aa.linkedin_url, aa.github_url, aa.resume_link,
                aa.message, aa.status, aa.admin_note, aa.created_at
         FROM admin_applications aa
-        JOIN projects p ON p.id = aa.post_id
+        LEFT JOIN projects p ON p.id = aa.post_id
         ${where}
         ORDER BY aa.created_at DESC
       `, params);

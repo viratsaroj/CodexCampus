@@ -1228,9 +1228,25 @@ const ApplicationsTab = () => {
     fetchItems();
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     const token = localStorage.getItem('token');
-    window.open(`${BASE_URL}/api/admin/export?type=applications&post_type=${subTab}&format=xlsx&token=${token || ''}`);
+    const url = `${BASE_URL}/api/admin/export?type=applications&post_type=${subTab}&format=xlsx&token=${token || ''}`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(`Export failed (${res.status}): ${(err as { error?: string }).error ?? 'Unknown error'}`);
+        return;
+      }
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `codexcampus-applications-${subTab}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch {
+      alert('Export failed: network error');
+    }
   };
 
   const totalPages = Math.ceil(total / LIMIT);
