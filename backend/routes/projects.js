@@ -121,6 +121,16 @@ router.get('/', requireAuth, async (req, res) => {
       }
     }
 
+    if (tech) {
+      queryText += ` AND EXISTS (
+        SELECT 1 FROM tech_stacks ts2
+        WHERE ts2.project_id = p.id
+          AND LOWER(ts2.name) = LOWER($${paramIndex})
+      )`;
+      queryParams.push(normalizeTech(tech));
+      paramIndex++;
+    }
+
     // Filter by post_type if provided
     if (req.query.postType) {
       queryText += ` AND p.post_type = $${paramIndex}`;
@@ -133,16 +143,7 @@ router.get('/', requireAuth, async (req, res) => {
 
     const { rows } = await db.query(queryText, queryParams);
 
-    // In-memory filter for tech stack (array_agg filtering in SQL requires complex HAVING)
-    let filteredRows = rows;
-    if (tech) {
-      const targetTech = normalizeTech(tech).toLowerCase();
-      filteredRows = rows.filter(row =>
-        row.tech_stacks && row.tech_stacks.some(t => t && normalizeTech(t).toLowerCase() === targetTech)
-      );
-    }
-
-    res.status(200).json({ projects: filteredRows });
+    res.status(200).json({ projects: rows });
   } catch (err) {
     console.error('Explore Vault Error:', err);
     res.status(500).json({ error: 'Failed to fetch projects' });
@@ -241,22 +242,55 @@ router.get('/department', requireAuth, async (req, res) => {
       const yr = parseInt(gradYear, 10);
       if (!isNaN(yr)) { queryText += ` AND u.grad_year = $${idx++}`; params.push(yr); }
     }
+    if (tech) {
+      queryText += ` AND EXISTS (
+        SELECT 1 FROM tech_stacks ts2
+        WHERE ts2.project_id = p.id
+          AND LOWER(ts2.name) = LOWER($${idx++})
+      )`;
+      params.push(normalizeTech(tech));
+    }
 
     queryText += ` GROUP BY p.id, u.full_name, u.email, u.branch, u.grad_year, u.college_name, pm.marks, pm.max_marks, pm.remarks ORDER BY p.created_at DESC`;
 
-    const { rows } = await db.query(queryText, params);
-
-    // Client-side tech filter
-    let projects = rows;
-    if (tech) {
-      const targetTech = normalizeTech(tech).toLowerCase();
-      projects = rows.filter(r => r.tech_stacks && r.tech_stacks.some(x => x && normalizeTech(x).toLowerCase() === targetTech));
+    // ── Build student-count query (uses same scope variables — fully independent) ─
+    let studentCountQuery = `SELECT COUNT(*) AS count FROM users WHERE role = 'student'`;
+    const scParams = [];
+    let scIdx = 1;
+    if (!isSuperAdmin) {
+      if (domainFilter) {
+        studentCountQuery += ` AND email ILIKE $${scIdx++}`;
+        scParams.push(`%@${domainFilter}`);
+      } else if (college_name) {
+        studentCountQuery += ` AND college_name ILIKE $${scIdx++}`;
+        scParams.push(`%${college_name}%`);
+      }
+      if (facultyBranch) {
+        studentCountQuery += ` AND branch = $${scIdx++}`;
+        scParams.push(normalizeDept(facultyBranch));
+      }
+    } else {
+      if (filterCollege) {
+        studentCountQuery += ` AND college_name ILIKE $${scIdx++}`;
+        scParams.push(`%${filterCollege}%`);
+      }
+      if (filterBranch) {
+        studentCountQuery += ` AND branch = $${scIdx++}`;
+        scParams.push(normalizeDept(filterBranch));
+      }
     }
+
+    // ── Fire both queries in parallel — they are fully independent ────────────
+    const [{ rows }, { rows: scRows }] = await Promise.all([
+      db.query(queryText, params),
+      db.query(studentCountQuery, scParams),
+    ]);
+    const studentCount = parseInt(scRows[0]?.count ?? '0', 10);
 
     // Enrich group projects with member list.
     // Prefer group_project_emails (stores ALL declared emails including unregistered).
     // Fall back to project_members for projects submitted before migrate_v5.
-    const groupProjectIds = projects.filter(p => p.is_group_project).map(p => p.id);
+    const groupProjectIds = rows.filter(p => p.is_group_project).map(p => p.id);
     if (groupProjectIds.length > 0) {
       let emailRows = [];
       let fallbackRows = [];
@@ -264,7 +298,7 @@ router.get('/department', requireAuth, async (req, res) => {
       // 1. Declared emails (registered → full_name; unregistered → null)
       // Guard: group_project_emails table may not exist yet (migration pending)
       try {
-        const { rows } = await db.query(
+        const { rows: gpeRows } = await db.query(
           `SELECT gpe.project_id,
                   gpe.email,
                   gpe.user_id,
@@ -276,7 +310,7 @@ router.get('/department', requireAuth, async (req, res) => {
            WHERE gpe.project_id = ANY($1::int[])`,
           [groupProjectIds]
         );
-        emailRows = rows;
+        emailRows = gpeRows;
       } catch (tableErr) {
         // Table doesn't exist yet — fall through to project_members fallback
         console.warn('group_project_emails table not found, using project_members fallback:', tableErr.message);
@@ -317,63 +351,32 @@ router.get('/department', requireAuth, async (req, res) => {
           is_lead: r.user_id != null && r.user_id === r.lead_author_id,
         });
       }
-      projects = projects.map(p => ({
-        ...p,
-        group_members: p.is_group_project ? (membersByProject[p.id] || []) : [],
-      }));
+      rows.forEach(p => {
+        p.group_members = p.is_group_project ? (membersByProject[p.id] || []) : [];
+      });
     }
 
     // ── Stats summary ─────────────────────────────────────────────────────────
-    const total = projects.length;
-    const byStatus = projects.reduce((acc, p) => {
+    const total = rows.length;
+    const byStatus = rows.reduce((acc, p) => {
       const s = p.status || 'Unknown';
       acc[s] = (acc[s] || 0) + 1;
       return acc;
     }, {});
     const techCount = {};
-    projects.forEach(p => (p.tech_stacks || []).filter(Boolean).forEach(t => {
+    rows.forEach(p => (p.tech_stacks || []).filter(Boolean).forEach(t => {
       const canonical = normalizeTech(t);
       techCount[canonical] = (techCount[canonical] || 0) + 1;
     }));
     const topTechs = Object.entries(techCount).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => ({ name, count }));
-    const byYear = projects.reduce((acc, p) => {
+    const byYear = rows.reduce((acc, p) => {
       const y = p.author_grad_year || 'Unknown';
       acc[y] = (acc[y] || 0) + 1;
       return acc;
     }, {});
 
-    // ── Student count for this department/college ─────────────────────────────
-    // Counts registered students scoped to the same college+branch as the query
-    let studentCountQuery = `SELECT COUNT(*) AS count FROM users WHERE role = 'student'`;
-    const scParams = [];
-    let scIdx = 1;
-    if (!isSuperAdmin) {
-      if (domainFilter) {
-        studentCountQuery += ` AND email ILIKE $${scIdx++}`;
-        scParams.push(`%@${domainFilter}`);
-      } else if (college_name) {
-        studentCountQuery += ` AND college_name ILIKE $${scIdx++}`;
-        scParams.push(`%${college_name}%`);
-      }
-      if (facultyBranch) {
-        studentCountQuery += ` AND branch = $${scIdx++}`;
-        scParams.push(normalizeDept(facultyBranch));
-      }
-    } else {
-      if (filterCollege) {
-        studentCountQuery += ` AND college_name ILIKE $${scIdx++}`;
-        scParams.push(`%${filterCollege}%`);
-      }
-      if (filterBranch) {
-        studentCountQuery += ` AND branch = $${scIdx++}`;
-        scParams.push(normalizeDept(filterBranch));
-      }
-    }
-    const { rows: scRows } = await db.query(studentCountQuery, scParams);
-    const studentCount = parseInt(scRows[0]?.count ?? '0', 10);
-
     res.status(200).json({
-      projects,
+      projects: rows,
       stats: { total, byStatus, topTechs, byYear, studentCount },
       department: branch || 'All Departments',
       college: isSuperAdmin ? (filterCollege || 'All Colleges') : college_name,
@@ -491,12 +494,10 @@ router.get('/:id', requireAuth, async (req, res) => {
       project.acknowledged = ackRows.length > 0;
     }
 
-    // Expose author_email only to faculty/superadmin from the same college
+    // Expose author_email only to faculty/superadmin from the same college.
+    // college_name is already on req.user — attached by authMiddleware; no extra query needed.
     if (req.user.role === 'faculty' || req.user.role === 'superadmin') {
-      const { rows: facRows } = await db.query(
-        'SELECT college_name FROM users WHERE id = $1', [req.user.userId]
-      );
-      const facCollege = (facRows[0]?.college_name || '').toLowerCase().trim();
+      const facCollege = (req.user.college_name || '').toLowerCase().trim();
       const projCollege = (project.college_name || '').toLowerCase().trim();
       if (!facCollege || facCollege !== projCollege) {
         delete project.author_email;
@@ -745,16 +746,13 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
       }
     }
 
-    // Tech stacks — normalise name before storing
+    // Tech stacks — normalise then bulk-insert in a single round-trip
     if (Array.isArray(techStacksArr) && techStacksArr.length > 0) {
-      for (const tech of techStacksArr) {
-        const normalised = normalizeTech(tech);
-        if (normalised) {
-          await client.query(
-            'INSERT INTO tech_stacks (name, project_id) VALUES ($1, $2)',
-            [normalised, projectId]
-          );
-        }
+      const normalisedTechs = techStacksArr.map(t => normalizeTech(t)).filter(Boolean);
+      if (normalisedTechs.length > 0) {
+        const placeholders = normalisedTechs.map((_, i) => `($${i * 2 + 1}, $${i * 2 + 2})`).join(', ');
+        const values = normalisedTechs.flatMap(name => [name, projectId]);
+        await client.query(`INSERT INTO tech_stacks (name, project_id) VALUES ${placeholders}`, values);
       }
     }
 
@@ -870,14 +868,11 @@ router.put('/:id', requireAuth, async (req, res) => {
 
     if (techStacks !== undefined) {
       await client.query('DELETE FROM tech_stacks WHERE project_id = $1', [projectId]);
-      for (const tech of techStacksArr) {
-        const normalised = normalizeTech(tech);
-        if (normalised) {
-          await client.query(
-            'INSERT INTO tech_stacks (name, project_id) VALUES ($1, $2)',
-            [normalised, projectId]
-          );
-        }
+      const normalisedTechs = techStacksArr.map(t => normalizeTech(t)).filter(Boolean);
+      if (normalisedTechs.length > 0) {
+        const placeholders = normalisedTechs.map((_, i) => `($${i * 2 + 1}, $${i * 2 + 2})`).join(', ');
+        const values = normalisedTechs.flatMap(name => [name, projectId]);
+        await client.query(`INSERT INTO tech_stacks (name, project_id) VALUES ${placeholders}`, values);
       }
     }
 

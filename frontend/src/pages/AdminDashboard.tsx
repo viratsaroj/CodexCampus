@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Users, Building2, FolderOpen, Globe, Search,
@@ -10,18 +10,7 @@ import {
 } from 'lucide-react';
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
-
-// Delays updating `value` until the user stops typing for `delay` ms
-function useDebouncedValue<T>(value: T, delay = 300): T {
-  const [debounced, setDebounced] = useState<T>(value);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setDebounced(value), delay);
-    return () => { if (timer.current) clearTimeout(timer.current); };
-  }, [value, delay]);
-  return debounced;
-}
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
 interface AdminTab {
   id: string;

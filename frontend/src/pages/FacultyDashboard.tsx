@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import {
@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../utils/api';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { normalizeTech } from '../utils/techNormalizer';
 import BASE_URL from '../utils/api';
 import RubricEditor from '../components/RubricEditor';
@@ -274,6 +275,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
 
   // Filters
   const [search, setSearch]             = useState('');
+  const debouncedSearch                 = useDebouncedValue(search, 300);
   const [filterStatus, setFilterStatus] = useState('');
   const [filterYear, setFilterYear]     = useState('');
   const [filterTech, setFilterTech]     = useState('');
@@ -329,10 +331,10 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     setError('');
     try {
       const params = new URLSearchParams();
-      if (search)       params.set('search', search);
-      if (filterStatus) params.set('status', filterStatus);
-      if (filterYear)   params.set('gradYear', filterYear);
-      if (filterTech)   params.set('tech', normalizeTech(filterTech));
+      if (debouncedSearch) params.set('search', debouncedSearch);
+      if (filterStatus)    params.set('status', filterStatus);
+      if (filterYear)      params.set('gradYear', filterYear);
+      if (filterTech)      params.set('tech', normalizeTech(filterTech));
       const data = await api.get<{ error?: string; projects?: DeptProject[]; stats?: DeptStats }>(
         `/api/projects/department?${params.toString()}`
       );
@@ -344,7 +346,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     } finally {
       setLoading(false);
     }
-  }, [search, filterStatus, filterYear, filterTech]);
+  }, [debouncedSearch, filterStatus, filterYear, filterTech]);
 
   useEffect(() => { fetchDept(); }, [fetchDept]);
 
@@ -367,7 +369,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
       : projects;
 
   // ── Unique techs & grad years for filters ─────────────────────────────────
-  const allTechs = (() => {
+  const allTechs = useMemo(() => {
     const seen = new Map<string, string>();
     projects.flatMap(p => (p.tech_stacks ?? []).filter(Boolean)).forEach(raw => {
       const canonical = normalizeTech(raw);
@@ -375,11 +377,11 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
       if (!seen.has(key)) seen.set(key, canonical);
     });
     return [...seen.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
-  })();
+  }, [projects]);
 
-  const projectGradYears = [...new Set(
+  const projectGradYears = useMemo(() => [...new Set(
     projects.map(p => p.author_grad_year).filter((y): y is number => y != null)
-  )].sort((a, b) => a - b);
+  )].sort((a, b) => a - b), [projects]);
 
   // ── Open group creation wizard ────────────────────────────────────────────
   const openGroupWizard = () => {
@@ -518,7 +520,14 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     try {
       const result = await api.post<{ error?: string }>(`/api/projects/${projectId}/claim`, { group_id: activeGroupId });
       if (result.error) throw new Error(result.error);
-      await fetchDept();
+      // Optimistic update — move the project into the active group locally without a full refetch.
+      // This makes the claim feel instant. The server is already consistent at this point.
+      setProjects(prev =>
+        prev.map(p => p.id === projectId ? { ...p, evaluation_group_id: activeGroupId } : p)
+      );
+      setGroups(prev =>
+        prev.map(g => g.id === activeGroupId ? { ...g, project_count: g.project_count + 1 } : g)
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to claim project');
     }

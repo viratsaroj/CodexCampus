@@ -404,13 +404,27 @@ const Dashboard = () => {
     window.location.reload();
   };
 
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [profileLoading, setProfileLoading] = useState(true);
+  // ── Seed profile from localStorage so the UI renders immediately on revisit ──
+  // The background fetch below will silently overwrite with fresh data.
+  const _cachedUser = (() => {
+    try { return JSON.parse(localStorage.getItem('user') ?? '{}') as Partial<UserProfile>; }
+    catch { return {}; }
+  })();
+  const [profile, setProfile] = useState<UserProfile | null>(
+    _cachedUser.id ? (_cachedUser as UserProfile) : null
+  );
+  // Only show the loading spinner when there is genuinely no cached data yet
+  const [profileLoading, setProfileLoading] = useState(!_cachedUser.id);
 
   const [handovers, setHandovers] = useState<Project[]>([]);
   const [saved, setSaved] = useState<Project[]>([]);
   const [loadingHandovers, setLoadingHandovers] = useState(false);
   const [loadingSaved, setLoadingSaved] = useState(false);
+
+  // ── Fetch-once guards — prevent redundant re-fetches on tab switch ────────
+  const [handoversLoaded, setHandoversLoaded] = useState(false);
+  const [savedLoaded, setSavedLoaded] = useState(false);
+  const [marksLoaded, setMarksLoaded] = useState(false);
 
   // ── Marks History (faculty only) ──────────────────────────────────────────
   const [archivedGroups, setArchivedGroups]       = useState<ArchivedGroup[]>([]);
@@ -439,14 +453,13 @@ const Dashboard = () => {
   const [editError, setEditError] = useState('');
   const [editSuccess, setEditSuccess] = useState('');
 
-  // On mount: fetch profile
+  // On mount: background-refresh profile from server, update cache + state silently
   useEffect(() => {
-    setProfileLoading(true);
     api.get<{ user?: UserProfile }>('/api/users/me')
       .then((d) => {
         if (d.user) {
           setProfile(d.user);
-          const stored = (() => { try { return JSON.parse(localStorage.getItem('user') ?? '{}') as object; } catch { return {}; } })();
+          const stored = JSON.parse(localStorage.getItem('user') ?? '{}') as object;
           localStorage.setItem('user', JSON.stringify({ ...stored, ...d.user, fullName: d.user.full_name }));
         }
       })
@@ -479,20 +492,25 @@ const Dashboard = () => {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'handovers') {
+    // Each tab's data is fetched only once per Dashboard session.
+    // To force a re-fetch (e.g. after an edit), reset the corresponding xxxLoaded flag.
+    if (activeTab === 'handovers' && !handoversLoaded) {
+      setHandoversLoaded(true);
       refreshHandovers();
     }
-    if (activeTab === 'saved') {
+    if (activeTab === 'saved' && !savedLoaded) {
+      setSavedLoaded(true);
       setLoadingSaved(true);
       api.get<{ projects?: Project[] }>('/api/users/saved')
         .then((d) => setSaved(d.projects ?? []))
         .catch(() => {})
         .finally(() => setLoadingSaved(false));
     }
-    if (activeTab === 'marks') {
+    if (activeTab === 'marks' && !marksLoaded) {
+      setMarksLoaded(true);
       fetchArchivedGroups();
     }
-  }, [activeTab]);
+  }, [activeTab, fetchArchivedGroups]);
 
   const handleTab = (tab: string) => {
     setActiveTab(tab);
