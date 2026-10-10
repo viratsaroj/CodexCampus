@@ -27,8 +27,9 @@ router.post('/send-otp', async (req, res) => {
   );
   const isSuperAdminEmail = saRows.length > 0;
 
-  // Faculty path — bypasses domain check, validated by department code
-  if (!departmentCode && !isSuperAdminEmail) {
+  // Personal / disposable email block — always enforced, even for faculty with a code.
+  // A department code proves the code is known, not that the email belongs to the college.
+  if (!isSuperAdminEmail) {
     const classification = classifyEmail(email);
 
     if (classification === 'personal') {
@@ -43,8 +44,9 @@ router.post('/send-otp', async (req, res) => {
       });
     }
 
-    if (classification === 'unknown') {
-      // Check if faculty has already registered this domain in institutions table
+    // Unknown domain — only students need the institution lookup check.
+    // Faculty bring their own domain when they first register, so skip this for them.
+    if (!departmentCode && classification === 'unknown') {
       const domain = email.toLowerCase().split('@')[1];
       try {
         const { rows } = await db.query(
@@ -118,6 +120,27 @@ router.post('/register', async (req, res) => {
 
   if (!email || !password || !otp || !fullName) {
     return res.status(400).json({ error: 'Missing required fields' });
+  }
+
+  // Re-validate email domain — defence-in-depth in case /register is called directly
+  // (bypassing /send-otp). Personal/disposable always blocked; faculty are exempt from
+  // the institution-lookup check because they register a new domain on first use.
+  const { rows: saCheck } = await db.query(
+    "SELECT id FROM users WHERE email = $1 AND role = 'superadmin'",
+    [email.toLowerCase().trim()]
+  );
+  if (saCheck.length === 0) {
+    const regClassification = classifyEmail(email);
+    if (regClassification === 'personal') {
+      return res.status(400).json({
+        error: 'Personal email addresses (Gmail, Yahoo, etc.) are not allowed. Please use your college email.',
+      });
+    }
+    if (regClassification === 'disposable') {
+      return res.status(400).json({
+        error: 'Temporary or disposable email addresses are not allowed. Please use your college email.',
+      });
+    }
   }
 
   // Validate mobile if provided
