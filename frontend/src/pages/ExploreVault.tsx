@@ -87,20 +87,27 @@ interface EmptyVaultStateProps {
   hasFilters: boolean;
   onClear: () => void;
   collegeName: string;
+  userRole: string;
 }
 
-const EmptyVaultState = ({ hasFilters, onClear, collegeName }: EmptyVaultStateProps) => {
+const EmptyVaultState = ({ hasFilters, onClear, collegeName, userRole }: EmptyVaultStateProps) => {
+  const isFaculty = userRole === 'faculty';
+
   const headline = hasFilters
     ? 'No projects match your filters'
     : collegeName
-      ? `No projects from ${collegeName} yet`
-      : 'The vault is empty — be the first!';
+      ? isFaculty
+        ? "Your students' work deserves to outlive the semester."
+        : `${collegeName}'s vault is waiting for its first story.`
+      : 'The vault is empty. Be the first to leave your mark.';
 
   const subtext = hasFilters
     ? 'Try broadening your search or removing some filters.'
     : collegeName
-      ? `Be the first student from ${collegeName} to preserve a project! Your work can inspire future students from your college.`
-      : "No one has preserved a project yet. Don't let great work disappear — add yours and inspire the next generation.";
+      ? isFaculty
+        ? `No projects from ${collegeName} have been preserved yet. Share this vault with your students. When they add their work here, you will see their projects, track their progress, and watch your department's legacy grow.`
+        : `Every great college is remembered by the work its students left behind. Add your project and someone from ${collegeName} will find it years from now and build something even greater.`
+      : "No one has preserved a project yet. Don't let great work disappear. Add yours and inspire the next generation.";
 
   return (
     <div className="glass rounded-2xl p-12 text-center flex flex-col items-center gap-4">
@@ -121,10 +128,15 @@ const EmptyVaultState = ({ hasFilters, onClear, collegeName }: EmptyVaultStatePr
           className="px-5 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm transition">
           Clear Filters
         </button>
+      ) : isFaculty ? (
+        <a href="/dashboard?tab=department"
+          className="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 text-white text-sm font-semibold hover:opacity-90 transition">
+          Go to My Department →
+        </a>
       ) : (
         <a href="/add-to-vault"
           className="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 text-white text-sm font-semibold hover:opacity-90 transition">
-          Add to Vault →
+          Preserve Your Work →
         </a>
       )}
     </div>
@@ -275,14 +287,15 @@ const VaultContributeModal = ({ projectId, projectTitle, mode, onClose }: VaultC
 const ExploreVault = () => {
   const navigate = useNavigate();
 
-  const { userCollege, isSuperAdmin } = ((): { userCollege: string; isSuperAdmin: boolean } => {
+  const { userCollege, userRole, isSuperAdmin } = ((): { userCollege: string; userRole: string; isSuperAdmin: boolean } => {
     try {
       const u = JSON.parse(localStorage.getItem('user') ?? 'null') as { college_name?: string; collegeName?: string; role?: string } | null;
       return {
         userCollege: u?.college_name ?? u?.collegeName ?? '',
+        userRole: u?.role ?? '',
         isSuperAdmin: u?.role === 'superadmin',
       };
-    } catch { return { userCollege: '', isSuperAdmin: false }; }
+    } catch { return { userCollege: '', userRole: '', isSuperAdmin: false }; }
   })();
 
   const [projects, setProjects] = useState<Project[]>([]);
@@ -705,6 +718,7 @@ const ExploreVault = () => {
               hasFilters={activeFilterCount > 0 || !!search}
               onClear={clearAll}
               collegeName={userCollege}
+              userRole={userRole}
             />
           )}
 
