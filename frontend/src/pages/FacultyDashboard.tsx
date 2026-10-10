@@ -273,14 +273,14 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const _rawView = searchParams.get('view');
   const _initialView: ViewMode =
-    _rawView === 'unassigned' || _rawView === 'full' ? _rawView : 'myGroup';
+    _rawView === 'myGroup' || _rawView === 'unassigned' ? _rawView : 'full';
   const [viewMode, _setViewMode]   = useState<ViewMode>(_initialView);
 
   const setViewMode = (mode: ViewMode) => {
     _setViewMode(mode);
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
-      if (mode === 'myGroup') { next.delete('view'); } else { next.set('view', mode); }
+      if (mode === 'full') { next.delete('view'); } else { next.set('view', mode); }
       return next;
     });
   };
