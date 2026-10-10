@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import {
   Search, Filter, X, Download, ExternalLink,
@@ -270,7 +270,20 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const [stats, setStats]         = useState<DeptStats | null>(null);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState('');
-  const [viewMode, setViewMode]   = useState<ViewMode>('myGroup');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const _rawView = searchParams.get('view');
+  const _initialView: ViewMode =
+    _rawView === 'unassigned' || _rawView === 'full' ? _rawView : 'myGroup';
+  const [viewMode, _setViewMode]   = useState<ViewMode>(_initialView);
+
+  const setViewMode = (mode: ViewMode) => {
+    _setViewMode(mode);
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      if (mode === 'myGroup') { next.delete('view'); } else { next.set('view', mode); }
+      return next;
+    });
+  };
   const [showViewMenu, setShowViewMenu] = useState(false);
 
   // Filters
