@@ -451,10 +451,13 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const advanceFromDetails = () => {
     if (!newGroupName.trim()) { setGroupError('Group name is required'); return; }
     setGroupError('');
-    if (groups.length > 0) {
+    // Show rubric-choice step only when there are saved templates to offer for reuse.
+    // If groups exist but localStorage templates are empty (new device / cleared storage),
+    // skip straight to the editor so the faculty isn't shown an empty "reuse" screen.
+    if (groups.length > 0 && getAllTemplates().length > 0) {
       setCreateStep('rubricChoice');
     } else {
-      // First ever group → go straight to editor
+      // First ever group, or no saved templates → go straight to editor
       setCreateStep('rubricEditor');
     }
   };
@@ -675,7 +678,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
                 </h3>
                 {/* Step indicator */}
                 <div className="flex items-center gap-1.5 mt-1.5">
-                  {(['details', groups.length > 0 ? 'rubricChoice' : null, 'rubricEditor'] as (CreateStep | null)[])
+                  {(['details', (groups.length > 0 && allTemplates.length > 0) ? 'rubricChoice' : null, 'rubricEditor'] as (CreateStep | null)[])
                     .filter(Boolean)
                     .map((step, i) => (
                       <span
@@ -683,16 +686,16 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
                         className={`h-1 rounded-full transition-all ${
                           createStep === step
                             ? 'w-6 bg-indigo-400'
-                            : i < (['details', groups.length > 0 ? 'rubricChoice' : null, 'rubricEditor'].filter(Boolean)).indexOf(createStep)
+                            : i < (['details', (groups.length > 0 && allTemplates.length > 0) ? 'rubricChoice' : null, 'rubricEditor'].filter(Boolean)).indexOf(createStep)
                               ? 'w-3 bg-indigo-600'
                               : 'w-3 bg-slate-700'
                         }`}
                       />
                     ))}
                   <span className="text-[11px] text-gray-500 ml-1">
-                    {createStep === 'details' ? 'Step 1 of ' + (groups.length > 0 ? 3 : 2)
+                    {createStep === 'details' ? 'Step 1 of ' + (groups.length > 0 && allTemplates.length > 0 ? 3 : 2)
                       : createStep === 'rubricChoice' ? 'Step 2 of 3'
-                      : groups.length > 0 ? 'Step 3 of 3' : 'Step 2 of 2'}
+                      : (groups.length > 0 && allTemplates.length > 0) ? 'Step 3 of 3' : 'Step 2 of 2'}
                   </span>
                 </div>
               </div>
@@ -861,7 +864,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
                   onConfirm={() => handleCreateGroup(wizardCriteria)}
                   onBack={() => {
                     setGroupError('');
-                    setCreateStep(groups.length > 0 ? 'rubricChoice' : 'details');
+                    setCreateStep(groups.length > 0 && getAllTemplates().length > 0 ? 'rubricChoice' : 'details');
                   }}
                   creating={groupCreating}
                 />
