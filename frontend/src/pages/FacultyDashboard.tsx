@@ -1384,16 +1384,14 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
               // Last resort: use the built-in default criteria
               return defaultTemplate;
             };
-            const groupRubric = viewMode === 'myGroup' && activeGroupId
-              ? resolveRubric(activeGroupId)
-              : resolveRubric(p.evaluation_group_id ?? null);
+            // Always resolve from the project's own group — more precise than activeGroupId
+            const groupRubric = resolveRubric(p.evaluation_group_id ?? null);
 
-            // True when this project belongs to one of the current faculty's own groups.
-            // In myGroup view it's always true (projects are already filtered to activeGroupId).
-            // In full/unassigned views we check against the faculty's groups list.
-            const isOwnGroup = viewMode === 'myGroup'
-              ? true
-              : p.evaluation_group_id != null && groups.some(g => g.id === p.evaluation_group_id);
+            // True only when this project's evaluation_group_id matches one of the
+            // current faculty's own groups. Never true for unassigned projects.
+            const isOwnGroup =
+              p.evaluation_group_id != null &&
+              groups.some(g => g.id === p.evaluation_group_id);
 
             return (
               <DeptProjectRow
