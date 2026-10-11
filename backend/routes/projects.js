@@ -12,10 +12,15 @@ const { sendContributionRequestEmail, sendMaintainRequestEmail } = require('../u
 const router = express.Router();
 
 // Supabase storage client (service role — can read/write private bucket)
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_KEY
-);
+// Lazily validated: if the env vars are missing the module still loads and
+// all non-storage routes (GET /, GET /me, etc.) work normally.  Only file
+// upload/download endpoints fail with a clear 503 instead of crashing the
+// entire module at startup and returning 500 for every route.
+const _supabaseUrl = process.env.SUPABASE_URL;
+const _supabaseKey = process.env.SUPABASE_SERVICE_KEY;
+const supabase = (_supabaseUrl && _supabaseKey)
+  ? createClient(_supabaseUrl, _supabaseKey)
+  : null;
 
 const BUCKET = 'project-docs';
 
@@ -569,6 +574,10 @@ router.get('/:id/doc', requireAuth, async (req, res) => {
 
     const storagePath = rows[0].doc_url;
 
+    if (!supabase) {
+      return res.status(503).json({ error: 'Document storage is not configured on this server' });
+    }
+
     const { data, error } = await supabase.storage
       .from(BUCKET)
       .createSignedUrl(storagePath, 60 * 60); // 60 minutes
@@ -825,19 +834,23 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
       const ext = MIME_TO_EXT[mimeToCheck] || 'bin';
       const storagePath = `${projectId}/${randomUUID()}.${ext}`;
 
-      const { error: uploadError } = await supabase.storage
-        .from(BUCKET)
-        .upload(storagePath, req.file.buffer, {
-          contentType: mimeToCheck,
-          upsert: false,
-        });
-
-      if (uploadError) {
-        console.error('Supabase upload error:', uploadError);
-        // Project created but doc failed — still succeed, just without doc_url
+      if (!supabase) {
+        console.warn('Supabase not configured — skipping doc upload');
       } else {
-        docUrl = storagePath;
-        await db.query('UPDATE projects SET doc_url = $1 WHERE id = $2', [docUrl, projectId]);
+        const { error: uploadError } = await supabase.storage
+          .from(BUCKET)
+          .upload(storagePath, req.file.buffer, {
+            contentType: mimeToCheck,
+            upsert: false,
+          });
+
+        if (uploadError) {
+          console.error('Supabase upload error:', uploadError);
+          // Project created but doc failed — still succeed, just without doc_url
+        } else {
+          docUrl = storagePath;
+          await db.query('UPDATE projects SET doc_url = $1 WHERE id = $2', [docUrl, projectId]);
+        }
       }
     }
 
@@ -959,7 +972,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
     await client.query('COMMIT');
 
     // Delete storage file best-effort — do not fail the response if this errors
-    if (docUrl) {
+    if (docUrl && supabase) {
       supabase.storage.from(BUCKET).remove([docUrl]).catch(err =>
         console.error('Storage delete error (non-fatal):', err)
       );
