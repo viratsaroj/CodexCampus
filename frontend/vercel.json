@@ -2,9 +2,7 @@
   "rewrites": [
     { "source": "/((?!sitemap\\.xml|robots\\.txt).*)", "destination": "/index.html" }
   ],
-  "build": {
-    "env": {
-      "VITE_API_URL": "https://codexcampus.onrender.com"
-    }
+  "env": {
+    "VITE_API_URL": "https://codexcampus.onrender.com"
   }
 }
