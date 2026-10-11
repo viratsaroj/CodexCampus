@@ -499,6 +499,18 @@ router.get('/:id', requireAuth, async (req, res) => {
 
     const project = { ...rows[0] };
 
+    // ── College visibility guard ──────────────────────────────────────────────
+    // Student projects (post_type = 'project') are only visible to users from
+    // the same college. Superadmin bypasses this. HQ/admin post types (hq_post,
+    // announcement, notice, etc.) are cross-college by design and skip this check.
+    if (project.post_type === 'project' && req.user.role !== 'superadmin') {
+      const viewerCollege = (req.user.college_name || '').toLowerCase().trim();
+      const projCollege   = (project.college_name  || '').toLowerCase().trim();
+      if (!viewerCollege || viewerCollege !== projCollege) {
+        return res.status(403).json({ error: 'You can only view projects from your own college' });
+      }
+    }
+
     // Attach acknowledgement status for announcement/notice posts
     if (project.post_type === 'announcement' || project.post_type === 'notice') {
       const { rows: ackRows } = await db.query(
@@ -535,9 +547,24 @@ router.get('/:id/doc', requireAuth, async (req, res) => {
   if (isNaN(projectId)) return res.status(400).json({ error: 'Invalid project id' });
 
   try {
-    const { rows } = await db.query('SELECT doc_url FROM projects WHERE id = $1', [projectId]);
+    const { rows } = await db.query(
+      `SELECT p.doc_url, p.post_type, u.college_name
+       FROM projects p
+       JOIN users u ON p.lead_author_id = u.id
+       WHERE p.id = $1`,
+      [projectId]
+    );
     if (!rows.length || !rows[0].doc_url) {
       return res.status(404).json({ error: 'No document attached to this project' });
+    }
+
+    // College guard — same logic as GET /:id
+    if (rows[0].post_type === 'project' && req.user.role !== 'superadmin') {
+      const viewerCollege = (req.user.college_name || '').toLowerCase().trim();
+      const projCollege   = (rows[0].college_name  || '').toLowerCase().trim();
+      if (!viewerCollege || viewerCollege !== projCollege) {
+        return res.status(403).json({ error: 'You can only view projects from your own college' });
+      }
     }
 
     const storagePath = rows[0].doc_url;

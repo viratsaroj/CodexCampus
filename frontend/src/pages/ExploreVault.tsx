@@ -287,16 +287,40 @@ const VaultContributeModal = ({ projectId, projectTitle, mode, onClose }: VaultC
 const ExploreVault = () => {
   const navigate = useNavigate();
 
-  const { userCollege, userRole, isSuperAdmin } = ((): { userCollege: string; userRole: string; isSuperAdmin: boolean } => {
+  // Read role/superadmin flag from localStorage (safe — role is server-enforced via JWT).
+  // college_name is kept in state and refreshed from the server on mount so it is never
+  // stale (login response now includes it, but older cached sessions may lack it).
+  const { userRole, isSuperAdmin } = (() => {
     try {
-      const u = JSON.parse(localStorage.getItem('user') ?? 'null') as { college_name?: string; collegeName?: string; role?: string } | null;
-      return {
-        userCollege: u?.college_name ?? u?.collegeName ?? '',
-        userRole: u?.role ?? '',
-        isSuperAdmin: u?.role === 'superadmin',
-      };
-    } catch { return { userCollege: '', userRole: '', isSuperAdmin: false }; }
+      const u = JSON.parse(localStorage.getItem('user') ?? 'null') as { role?: string } | null;
+      return { userRole: u?.role ?? '', isSuperAdmin: u?.role === 'superadmin' };
+    } catch { return { userRole: '', isSuperAdmin: false }; }
   })();
+
+  // Seed from localStorage immediately (covers the common case), then overwrite
+  // with the authoritative value from /api/users/me on every mount.
+  const [userCollege, setUserCollege] = useState<string>(() => {
+    try {
+      const u = JSON.parse(localStorage.getItem('user') ?? 'null') as { college_name?: string; collegeName?: string } | null;
+      return u?.college_name ?? u?.collegeName ?? '';
+    } catch { return ''; }
+  });
+
+  useEffect(() => {
+    api.get<{ user?: { college_name?: string } }>('/api/users/me')
+      .then(d => {
+        const fresh = d.user?.college_name ?? '';
+        if (fresh) {
+          setUserCollege(fresh);
+          // Keep localStorage in sync so other pages benefit immediately
+          try {
+            const stored = JSON.parse(localStorage.getItem('user') ?? '{}') as object;
+            localStorage.setItem('user', JSON.stringify({ ...stored, college_name: fresh }));
+          } catch { /* non-fatal */ }
+        }
+      })
+      .catch(() => { /* non-fatal — stale seed is still correct for display */ });
+  }, []);
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);

@@ -306,7 +306,13 @@ router.post('/login', async (req, res) => {
     res.status(200).json({
       message: 'Login successful',
       token,
-      user: { id: user.id, fullName: user.full_name, email: user.email, role: user.role },
+      user: {
+        id: user.id,
+        fullName: user.full_name,
+        email: user.email,
+        role: user.role,
+        college_name: user.college_name ?? null,
+      },
     });
   } catch (err) {
     console.error(err);
