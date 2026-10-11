@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ExternalLink, User, Building2, GitBranch,
-  Calendar, Bookmark, BookmarkCheck, Zap, Bug, CheckCircle2, Mail,
+  Calendar, Bookmark, BookmarkCheck, Zap, Bug, CheckCircle2,
   Users, X, AlertOctagon, ChevronDown, Pencil, Star, Wrench, Bell,
   type LucideIcon,
 } from 'lucide-react';
@@ -14,6 +14,8 @@ import {
   RubricTemplate,
   CriterionScore,
   getTemplateForGroup,
+  getAllTemplates,
+  setGroupRubric,
   getProjectScores,
   saveProjectScores,
 } from '../utils/rubricStorage';
@@ -496,7 +498,20 @@ const ProjectDetail = () => {
   useEffect(() => {
     if (!isFaculty || !project) return;
     if (project.evaluation_group_id) {
-      setRubricTemplate(getTemplateForGroup(project.evaluation_group_id));
+      const groupId = project.evaluation_group_id;
+      const direct = getTemplateForGroup(groupId);
+      if (direct) {
+        setRubricTemplate(direct);
+      } else {
+        // Fallback: use newest template in localStorage and re-associate
+        const all = getAllTemplates();
+        if (all.length > 0) {
+          setGroupRubric(groupId, all[0].id);
+          setRubricTemplate(all[0]);
+        } else {
+          setRubricTemplate(null);
+        }
+      }
     } else {
       setRubricTemplate(null);
     }
@@ -850,21 +865,7 @@ const ProjectDetail = () => {
           );
         })()}
 
-        {/* Contact student — visible only to faculty */}
-        {p.author_email && isFaculty && (
-          <div className="mt-5 flex items-center gap-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl px-4 py-3">
-            <Mail size={15} className="text-indigo-400 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-xs text-gray-400 mb-0.5">Contact Student</p>
-              <a
-                href={`mailto:${p.author_email}`}
-                className="text-sm text-indigo-300 hover:text-indigo-200 hover:underline break-all transition"
-              >
-                {p.author_email}
-              </a>
-            </div>
-          </div>
-        )}
+        {/* Contact student — removed until November */}
 
         {/* ── Faculty Mark Panel ── */}
         {isFaculty && !p.is_hq_post && !!p.evaluation_group_id && p.group_faculty_id === currentUserId && (

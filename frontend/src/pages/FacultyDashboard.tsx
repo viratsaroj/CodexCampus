@@ -1548,7 +1548,7 @@ const DeptProjectRow = ({
             >
               Claim
             </button>
-          ) : viewMode === 'myGroup' && !isEditing ? (
+          ) : (viewMode === 'myGroup' || (viewMode === 'full' && p.evaluation_group_id != null)) && !isEditing ? (
             <button
               onClick={onEditMark}
               className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition border ${
