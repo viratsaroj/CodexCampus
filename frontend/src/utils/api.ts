@@ -12,29 +12,39 @@ const getAuthHeaders = (): Record<string, string> => {
   };
 };
 
+// Throws a plain Error with the server's error message when the response is not ok,
+// so callers can catch it the same way for both network errors and API errors.
+async function parseResponse<T>(r: Response): Promise<T> {
+  const data = await r.json() as T & { error?: string };
+  if (!r.ok) {
+    throw new Error((data as { error?: string }).error ?? `Request failed (${r.status})`);
+  }
+  return data;
+}
+
 export const api = {
   get: <T = unknown>(path: string): Promise<T> =>
-    fetch(`${BASE_URL}${path}`, { headers: getAuthHeaders() }).then((r) => r.json() as Promise<T>),
+    fetch(`${BASE_URL}${path}`, { headers: getAuthHeaders() }).then(r => parseResponse<T>(r)),
 
   post: <T = unknown>(path: string, body: unknown): Promise<T> =>
     fetch(`${BASE_URL}${path}`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify(body),
-    }).then((r) => r.json() as Promise<T>),
+    }).then(r => parseResponse<T>(r)),
 
   put: <T = unknown>(path: string, body: unknown): Promise<T> =>
     fetch(`${BASE_URL}${path}`, {
       method: 'PUT',
       headers: getAuthHeaders(),
       body: JSON.stringify(body),
-    }).then((r) => r.json() as Promise<T>),
+    }).then(r => parseResponse<T>(r)),
 
   delete: <T = unknown>(path: string): Promise<T> =>
     fetch(`${BASE_URL}${path}`, {
       method: 'DELETE',
       headers: getAuthHeaders(),
-    }).then((r) => r.json() as Promise<T>),
+    }).then(r => parseResponse<T>(r)),
 
   // Public post — no auth header (used for request-college)
   publicPost: <T = unknown>(path: string, body: unknown): Promise<T> =>
@@ -42,7 +52,7 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).then((r) => r.json() as Promise<T>),
+    }).then(r => parseResponse<T>(r)),
 
   // Multipart form upload — Bearer token but NO Content-Type (browser sets multipart boundary)
   postForm: <T = unknown>(path: string, formData: FormData): Promise<T> => {
@@ -51,7 +61,7 @@ export const api = {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: formData,
-    }).then((r) => r.json() as Promise<T>);
+    }).then(r => parseResponse<T>(r));
   },
 };
 

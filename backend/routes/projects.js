@@ -179,6 +179,15 @@ router.get('/department', requireAuth, async (req, res) => {
 
     const { college_name, branch: facultyBranch, department_code } = facultyRows[0];
 
+    // Faculty must have at least a college_name so we can scope the query.
+    // If the profile is incomplete return a helpful error instead of silently
+    // returning all projects from every college.
+    if (!isSuperAdmin && !college_name && !department_code) {
+      return res.status(400).json({
+        error: 'Your faculty profile is missing college information. Please contact your administrator.',
+      });
+    }
+
     // Superadmin can pass ?college=X&branch=Y to filter; without them sees everything
     const filterCollege = isSuperAdmin ? (search ? null : req.query.college || null) : null;
     const filterBranch  = isSuperAdmin ? (req.query.branch || null) : facultyBranch;

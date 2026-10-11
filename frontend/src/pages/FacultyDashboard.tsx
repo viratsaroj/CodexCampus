@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import {
@@ -241,7 +241,8 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   // ── Evaluation groups ────────────────────────────────────────────────────
   const [groups, setGroups]               = useState<EvaluationGroup[]>([]);
   const [groupsLoading, setGroupsLoading] = useState(true);
-  const [activeGroupId, setActiveGroupId] = useState<number | null>(null);
+  // Tracks whether we have already auto-selected the first group on mount.
+  const initialGroupSet = useRef(false);
   const [showGroupSetup, setShowGroupSetup] = useState(false);
   const [showGroupsPanel, setShowGroupsPanel] = useState(false);
   const [copiedCode, setCopiedCode]           = useState('');
@@ -271,19 +272,43 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
-  const _rawView = searchParams.get('view');
-  const _initialView: ViewMode =
-    _rawView === 'myGroup' || _rawView === 'unassigned' ? _rawView : 'full';
-  const [viewMode, _setViewMode]   = useState<ViewMode>(_initialView);
 
-  const setViewMode = (mode: ViewMode) => {
-    _setViewMode(mode);
+  // ── viewMode + activeGroupId are derived from the URL so that navigation
+  //    (browser back/forward) always restores the exact view the faculty was on.
+  //    URL params: ?view=myGroup|unassigned  ?group=<id>
+  const _rawView = searchParams.get('view');
+  const viewMode: ViewMode =
+    _rawView === 'myGroup' || _rawView === 'unassigned' ? _rawView : 'full';
+  const _rawGroup = searchParams.get('group');
+  const activeGroupId: number | null = _rawGroup ? parseInt(_rawGroup, 10) || null : null;
+
+  // Single helper that atomically updates both view + group in the URL.
+  const setViewAndGroup = useCallback((mode: ViewMode, groupId: number | null) => {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      if (mode === 'full') { next.delete('view'); } else { next.set('view', mode); }
+      if (groupId != null) { next.set('group', String(groupId)); } else { next.delete('group'); }
+      return next;
+    });
+  }, [setSearchParams]);
+
+  const setViewMode = useCallback((mode: ViewMode) => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
       if (mode === 'full') { next.delete('view'); } else { next.set('view', mode); }
       return next;
     });
-  };
+  }, [setSearchParams]);
+
+  // Convenience: change active group without changing view mode
+  const setActiveGroupId = useCallback((id: number | null) => {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      if (id != null) { next.set('group', String(id)); } else { next.delete('group'); }
+      return next;
+    });
+  }, [setSearchParams]);
+
   const [showViewMenu, setShowViewMenu] = useState(false);
 
   // Filters
@@ -326,7 +351,10 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
       const data = await api.get<{ groups?: EvaluationGroup[] }>('/api/evaluations/groups/mine');
       const g = data.groups ?? [];
       setGroups(g);
-      if (g.length > 0 && activeGroupId === null) {
+      // Only auto-select the first group once, on initial load.
+      // Subsequent refetches must not override the user's active selection.
+      if (g.length > 0 && !initialGroupSet.current) {
+        initialGroupSet.current = true;
         setActiveGroupId(g[0].id);
       }
     } catch {
@@ -334,9 +362,9 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     } finally {
       setGroupsLoading(false);
     }
-  }, [activeGroupId]);
+  }, []); // no deps — uses ref so it never needs to re-close over activeGroupId
 
-  useEffect(() => { fetchGroups(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchGroups(); }, [fetchGroups]);
 
   // ── Fetch projects ────────────────────────────────────────────────────────
   const fetchDept = useCallback(async () => {
@@ -348,10 +376,9 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
       if (filterStatus)    params.set('status', filterStatus);
       if (filterYear)      params.set('gradYear', filterYear);
       if (filterTech)      params.set('tech', normalizeTech(filterTech));
-      const data = await api.get<{ error?: string; projects?: DeptProject[]; stats?: DeptStats }>(
+      const data = await api.get<{ projects?: DeptProject[]; stats?: DeptStats }>(
         `/api/projects/department?${params.toString()}`
       );
-      if (data.error) throw new Error(data.error);
       setProjects(data.projects ?? []);
       setStats(data.stats ?? null);
     } catch (err) {
@@ -450,11 +477,10 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     setGroupCreating(true);
     setGroupError('');
     try {
-      const data = await api.post<{ error?: string; group?: EvaluationGroup }>(
+      const data = await api.post<{ group?: EvaluationGroup }>(
         '/api/evaluations/groups',
         { name: newGroupName.trim(), grad_year: newGroupYear }
       );
-      if (data.error) throw new Error(data.error);
       if (data.group) {
         const newGroup = data.group;
 
@@ -504,8 +530,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     setDeletingGroupId(groupId);
     setGroupDeleteError('');
     try {
-      const result = await api.delete<{ error?: string }>(`/api/evaluations/groups/${groupId}`);
-      if (result.error) throw new Error(result.error);
+      await api.delete(`/api/evaluations/groups/${groupId}`);
       const remaining = groups.filter(g => g.id !== groupId);
       setGroups(remaining);
       if (activeGroupId === groupId) {
@@ -531,8 +556,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     if (!activeGroupId) return;
     setClaimNoGroupBatch(null);
     try {
-      const result = await api.post<{ error?: string }>(`/api/projects/${projectId}/claim`, { group_id: activeGroupId });
-      if (result.error) throw new Error(result.error);
+      await api.post(`/api/projects/${projectId}/claim`, { group_id: activeGroupId });
       // Optimistic update — move the project into the active group locally without a full refetch.
       // This makes the claim feel instant. The server is already consistent at this point.
       setProjects(prev =>
@@ -571,11 +595,10 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     setSavingMark(true);
     setMarkError('');
     try {
-      const result = await api.post<{ error?: string }>(
+      await api.post(
         `/api/projects/${projectId}/marks`,
         { marks, max_marks: maxMarks, remarks: remarkInput }
       );
-      if (result.error) throw new Error(result.error);
       setProjects(prev => prev.map(p =>
         p.id === projectId
           ? { ...p, faculty_marks: marks, faculty_max_marks: maxMarks, faculty_remarks: remarkInput }
@@ -600,11 +623,10 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     setSavingMark(true);
     setMarkError('');
     try {
-      const result = await api.post<{ error?: string }>(
+      await api.post(
         `/api/projects/${projectId}/marks`,
         { marks: total, max_marks: maxTotal, remarks: remark }
       );
-      if (result.error) throw new Error(result.error);
       // Persist per-criterion breakdown locally
       saveProjectScores(projectId, scores);
       setProjects(prev => prev.map(p =>
@@ -1085,7 +1107,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
               {groups.map(g => (
                 <button
                   key={g.id}
-                  onClick={() => { setActiveGroupId(g.id); setViewMode('myGroup'); setShowViewMenu(false); }}
+                  onClick={() => { setViewAndGroup('myGroup', g.id); setShowViewMenu(false); }}
                   className={`w-full text-left px-4 py-2.5 text-sm flex justify-between items-center hover:bg-slate-800 transition ${activeGroupId === g.id && viewMode === 'myGroup' ? 'text-indigo-300' : 'text-gray-300'}`}
                 >
                   <span className="truncate">{g.name}</span>
@@ -1338,9 +1360,26 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
             {viewMode === 'unassigned' ? ' unassigned' : ''}
           </p>
           {projectsToShow.map(p => {
-            const groupRubric = (viewMode === 'myGroup' && activeGroupId)
-              ? getTemplateForGroup(activeGroupId)
-              : (p.evaluation_group_id ? getTemplateForGroup(p.evaluation_group_id) : null);
+            // Resolve the rubric template for this project.
+            // Priority: direct group→template mapping in localStorage.
+            // Fallback: if the mapping was lost (e.g. different device / cleared storage)
+            // but templates DO exist, use the most recent one so the rubric editor still works.
+            const resolveRubric = (groupId: number | null) => {
+              if (!groupId) return null;
+              const direct = getTemplateForGroup(groupId);
+              if (direct) return direct;
+              // Fallback: pick the newest template from localStorage
+              const all = getAllTemplates();
+              if (all.length > 0) {
+                // Re-associate so future lookups are fast
+                setGroupRubric(groupId, all[0].id);
+                return all[0];
+              }
+              return null;
+            };
+            const groupRubric = viewMode === 'myGroup' && activeGroupId
+              ? resolveRubric(activeGroupId)
+              : resolveRubric(p.evaluation_group_id ?? null);
 
             return (
               <DeptProjectRow
