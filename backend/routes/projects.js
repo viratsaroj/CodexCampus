@@ -63,8 +63,12 @@ router.get('/', requireAuth, async (req, res) => {
       JOIN users u ON p.lead_author_id = u.id
       LEFT JOIN tech_stacks ts ON p.id = ts.project_id
       WHERE (
-        -- Non-superadmin posts (regular projects): always visible
-        p.post_type = 'project'
+        -- Regular student projects: scoped to the viewer's own college.
+        -- Superadmin ($3 = 'superadmin') sees all colleges.
+        (
+          p.post_type = 'project'
+          AND ($3 = 'superadmin' OR ($1 IS NOT NULL AND u.college_name = $1))
+        )
         OR (
           -- Superadmin-authored posts: apply visibility + audience rules
           -- Skip expired posts (expires_at passed)

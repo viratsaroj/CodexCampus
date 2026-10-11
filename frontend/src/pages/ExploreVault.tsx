@@ -586,11 +586,23 @@ const ExploreVault = () => {
     </div>
   );
 
+  const vaultHeading = isSuperAdmin
+    ? 'Explore All Projects'
+    : userCollege
+      ? `${userCollege} Vault`
+      : 'Explore Campus Projects';
+
+  const vaultSubtext = isSuperAdmin
+    ? 'Viewing all projects across every college on CodexCampus'
+    : userCollege
+      ? `Projects submitted by students and faculty at ${userCollege}`
+      : 'Discover codebases, tech stacks and find projects ready to hand over';
+
   return (
     <div className="space-y-6">
       <div className="text-center">
-        <h1 className="text-3xl md:text-4xl font-bold">Explore Campus Projects</h1>
-        <p className="text-gray-400 mt-2 text-sm">Discover codebases, tech stacks and find projects ready to hand over</p>
+        <h1 className="text-3xl md:text-4xl font-bold">{vaultHeading}</h1>
+        <p className="text-gray-400 mt-2 text-sm">{vaultSubtext}</p>
       </div>
 
       {/* Search bar + mobile filter button row */}
