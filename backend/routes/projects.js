@@ -82,7 +82,7 @@ router.get('/', requireAuth, async (req, res) => {
           AND (
             -- Visibility check: public OR selected-college match OR owner viewing
             p.hq_visibility = 'public'
-            OR p.hq_visibility = 'private' AND p.lead_author_id = $2
+            OR (p.hq_visibility = 'private' AND p.lead_author_id = $2::integer)
             OR (p.hq_visibility = 'selected' AND EXISTS (
               SELECT 1 FROM hq_post_colleges hc
               WHERE hc.project_id = p.id AND hc.college_name = $1
