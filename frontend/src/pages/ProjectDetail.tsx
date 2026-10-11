@@ -13,6 +13,7 @@ import ApplyModal from '../components/ApplyModal';
 import {
   RubricTemplate,
   CriterionScore,
+  DEFAULT_RUBRIC_CRITERIA,
   getTemplateForGroup,
   getAllTemplates,
   setGroupRubric,
@@ -494,7 +495,9 @@ const ProjectDetail = () => {
     }).catch(() => { /* marks panel stays hidden on error */ });
   }, [id, isFaculty]);
 
-  // Load rubric template for this project's evaluation group (from localStorage)
+  // Load rubric template for this project's evaluation group (from localStorage).
+  // Falls back to DEFAULT_RUBRIC_CRITERIA so the rubric editor always shows for
+  // grouped projects even when no custom template has been saved yet.
   useEffect(() => {
     if (!isFaculty || !project) return;
     if (project.evaluation_group_id) {
@@ -503,13 +506,18 @@ const ProjectDetail = () => {
       if (direct) {
         setRubricTemplate(direct);
       } else {
-        // Fallback: use newest template in localStorage and re-associate
         const all = getAllTemplates();
         if (all.length > 0) {
           setGroupRubric(groupId, all[0].id);
           setRubricTemplate(all[0]);
         } else {
-          setRubricTemplate(null);
+          // No saved templates at all — use the built-in default criteria
+          setRubricTemplate({
+            id: `default_${groupId}`,
+            name: 'Default Marking Scheme',
+            criteria: DEFAULT_RUBRIC_CRITERIA,
+            createdAt: new Date().toISOString(),
+          });
         }
       }
     } else {

@@ -950,7 +950,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
                   >
                     <div
                       className="flex flex-1 items-center gap-3 min-w-0 cursor-pointer"
-                      onClick={() => { setActiveGroupId(g.id); setViewMode('myGroup'); setShowGroupsPanel(false); }}
+                      onClick={() => { setViewAndGroup('myGroup', g.id); setShowGroupsPanel(false); }}
                     >
                       <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeGroupId === g.id ? 'bg-indigo-400' : 'bg-slate-600'}`} />
                       <div className="min-w-0">
@@ -1361,21 +1361,28 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
           </p>
           {projectsToShow.map(p => {
             // Resolve the rubric template for this project.
-            // Priority: direct group→template mapping in localStorage.
-            // Fallback: if the mapping was lost (e.g. different device / cleared storage)
-            // but templates DO exist, use the most recent one so the rubric editor still works.
-            const resolveRubric = (groupId: number | null) => {
-              if (!groupId) return null;
+            // Priority 1: direct group→template mapping in localStorage.
+            // Priority 2: any template in localStorage (re-associate for speed).
+            // Priority 3: build a default template from DEFAULT_RUBRIC_CRITERIA so the
+            //             rubric editor always shows even on a fresh browser with no stored templates.
+            const resolveRubric = (groupId: number | null): RubricTemplate => {
+              const defaultTemplate: RubricTemplate = {
+                id: `default_${groupId ?? 0}`,
+                name: 'Default Marking Scheme',
+                criteria: DEFAULT_RUBRIC_CRITERIA,
+                createdAt: new Date().toISOString(),
+              };
+              if (!groupId) return defaultTemplate;
               const direct = getTemplateForGroup(groupId);
               if (direct) return direct;
-              // Fallback: pick the newest template from localStorage
+              // Fallback: pick the newest saved template and re-associate
               const all = getAllTemplates();
               if (all.length > 0) {
-                // Re-associate so future lookups are fast
                 setGroupRubric(groupId, all[0].id);
                 return all[0];
               }
-              return null;
+              // Last resort: use the built-in default criteria
+              return defaultTemplate;
             };
             const groupRubric = viewMode === 'myGroup' && activeGroupId
               ? resolveRubric(activeGroupId)
