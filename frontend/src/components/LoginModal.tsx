@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, Building2, Send, CheckCircle, GraduationCap, Eye, EyeOff } from 'lucide-react';
 import BASE_URL from '../utils/api';
 import { api } from '../utils/api';
+import { DEPARTMENTS } from '../utils/departments';
 
 // Mobile regex — 10-digit Indian number with optional country code
 const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
@@ -205,6 +206,8 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
   const [facReqEmail, setFacReqEmail] = useState('');
   const [facReqCollege, setFacReqCollege] = useState('');
   const [facReqDept, setFacReqDept] = useState('');
+  const [facReqDeptSelect, setFacReqDeptSelect] = useState('');
+  const [facReqDeptCustom, setFacReqDeptCustom] = useState('');
   const [facReqMessage, setFacReqMessage] = useState('');
   const [facReqLoading, setFacReqLoading] = useState(false);
   const [facReqSuccess, setFacReqSuccess] = useState(false);
@@ -256,6 +259,8 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
     setFacReqEmail('');
     setFacReqCollege('');
     setFacReqDept('');
+    setFacReqDeptSelect('');
+    setFacReqDeptCustom('');
     setFacReqMessage('');
     setFacReqSuccess(false);
     setFacReqError('');
@@ -653,7 +658,12 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
                     <input type="text" placeholder="College Name" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} className={inputClass} />
                     <div className="grid grid-cols-2 gap-3">
                       <input type="text" placeholder="Course" value={course} onChange={(e) => setCourse(e.target.value)} className={inputClass} />
-                      <input type="text" placeholder="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} className={inputClass} />
+                      <select value={branch} onChange={(e) => setBranch(e.target.value)} className={inputClass}>
+                        <option value="" disabled>Select Branch*</option>
+                        {DEPARTMENTS.map((d) => (
+                          <option key={d.value} value={d.value}>{d.value}</option>
+                        ))}
+                      </select>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <input type="number" placeholder="Grad Year" value={gradYear} onChange={(e) => setGradYear(e.target.value)} className={inputClass} />
@@ -737,7 +747,7 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
                 <p className="text-xs text-blue-300/70">
                   {showFacultyReqForm ? (
                     <button type="button" className="underline hover:text-blue-300 transition font-medium"
-                      onClick={() => { setShowFacultyReqForm(false); setFacReqError(''); setFacReqSuccess(false); setFacReqWarningType('none'); setFacReqExistingCode(''); }}>
+                      onClick={() => { setShowFacultyReqForm(false); setFacReqError(''); setFacReqSuccess(false); setFacReqWarningType('none'); setFacReqExistingCode(''); setFacReqDept(''); setFacReqDeptSelect(''); setFacReqDeptCustom(''); }}>
                       ← Back to department code entry
                     </button>
                   ) : (
@@ -801,7 +811,35 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
                         <input type="text" placeholder="Your Full Name*" value={facReqName} onChange={(e) => setFacReqName(e.target.value)} className={inputClass} />
                         <input type="email" placeholder="Your College / Institutional Email*" value={facReqEmail} onChange={(e) => setFacReqEmail(e.target.value)} className={inputClass} />
                         <input type="text" placeholder="College / University Name*" value={facReqCollege} onChange={(e) => setFacReqCollege(e.target.value)} className={inputClass} />
-                        <input type="text" placeholder="Department (e.g. Information Technology)*" value={facReqDept} onChange={(e) => setFacReqDept(e.target.value)} className={inputClass} />
+                        <select
+                          value={facReqDeptSelect}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFacReqDeptSelect(val);
+                            if (val !== '__other__') {
+                              setFacReqDept(val);
+                              setFacReqDeptCustom('');
+                            } else {
+                              setFacReqDept('');
+                            }
+                          }}
+                          className={inputClass}
+                        >
+                          <option value="" disabled>Select Department*</option>
+                          {DEPARTMENTS.map((d) => (
+                            <option key={d.value} value={d.value}>{d.value} — {d.label.split('—')[1]?.trim() ?? d.label}</option>
+                          ))}
+                          <option value="__other__">Other / Not listed — type below</option>
+                        </select>
+                        {facReqDeptSelect === '__other__' && (
+                          <input
+                            type="text"
+                            placeholder="Type your department name*"
+                            value={facReqDeptCustom}
+                            onChange={(e) => { setFacReqDeptCustom(e.target.value); setFacReqDept(e.target.value); }}
+                            className={inputClass}
+                          />
+                        )}
                         <textarea rows={2} placeholder="Any message for us? (optional)" value={facReqMessage} onChange={(e) => setFacReqMessage(e.target.value)} className={inputClass} />
                         <button
                           onClick={handleFacultyCodeRequest}

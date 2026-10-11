@@ -4,10 +4,10 @@ import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, Ch
 import { api } from '../utils/api';
 import BASE_URL from '../utils/api';
 import ApplyModal from '../components/ApplyModal';
+import { DEPARTMENT_VALUES } from '../utils/departments';
 
 const TECH_OPTIONS = ['React', 'Python', 'Node.js', 'MongoDB', 'PostgreSQL', 'Django', 'Flutter', 'Java', 'C++'];
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
-const DEPARTMENT_OPTIONS = ['CSE', 'IT', 'AI/ML', 'ECE', 'MCA', 'MBA', 'Other'];
 const CURRENT_YEAR = new Date().getFullYear();
 const GRAD_YEAR_OPTIONS = Array.from({ length: 4 }, (_, i) => CURRENT_YEAR + 1 + i);
 
@@ -535,7 +535,7 @@ const ExploreVault = () => {
             <input type="radio" name="dept" checked={selectedDept === ''} onChange={() => setSelectedDept('')} className="accent-blue-400 w-3.5 h-3.5" />
             <span>All Departments</span>
           </label>
-          {DEPARTMENT_OPTIONS.map((d) => (
+          {DEPARTMENT_VALUES.map((d) => (
             <label key={d} className="flex items-center space-x-2 cursor-pointer text-sm text-gray-300 hover:text-white transition">
               <input type="radio" name="dept" checked={selectedDept === d} onChange={() => setSelectedDept(d)} className="accent-blue-400 w-3.5 h-3.5" />
               <span>{d}</span>
@@ -595,7 +595,7 @@ const ExploreVault = () => {
   const vaultSubtext = isSuperAdmin
     ? 'Viewing all projects across every college on CodexCampus'
     : userCollege
-      ? `Projects submitted by students and faculty at ${userCollege}`
+      ? `Projects submitted by students at ${userCollege}`
       : 'Discover codebases, tech stacks and find projects ready to hand over';
 
   return (

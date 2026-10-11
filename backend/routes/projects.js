@@ -70,9 +70,10 @@ router.get('/', requireAuth, async (req, res) => {
           AND ($3 = 'superadmin' OR ($1 IS NOT NULL AND u.college_name = $1))
         )
         OR (
-          -- Superadmin-authored posts: apply visibility + audience rules
-          -- Skip expired posts (expires_at passed)
-          (p.expires_at IS NULL OR p.expires_at > NOW())
+          -- Superadmin-authored posts: apply visibility + audience rules.
+          -- Guard: never match plain student projects (they are handled above).
+          p.post_type != 'project'
+          AND (p.expires_at IS NULL OR p.expires_at > NOW())
           AND (
             -- Visibility check: public OR selected-college match OR owner viewing
             p.hq_visibility = 'public'
@@ -112,8 +113,8 @@ router.get('/', requireAuth, async (req, res) => {
       paramIndex++;
     }
     if (department) {
-      queryText += ` AND u.branch ILIKE $${paramIndex}`;
-      queryParams.push(`%${department}%`);
+      queryText += ` AND u.branch = $${paramIndex}`;
+      queryParams.push(normalizeDept(department));
       paramIndex++;
     }
     if (gradYear) {

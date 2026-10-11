@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/authMiddleware');
+const { normalizeCollege } = require('../utils/collegeNormalizer');
 const {
   sendCollegeApprovedNotification,
   sendFacultyCodeIssuedEmail,
@@ -74,7 +75,7 @@ router.get('/stats', requireAuth, requireSuperAdmin, async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/colleges', requireAuth, requireSuperAdmin, async (req, res) => {
   try {
-    const { rows } = await db.query(`
+    const { rows: rawRows } = await db.query(`
       SELECT
         u.college_name,
         COUNT(DISTINCT CASE WHEN u.role = 'student' THEN u.id END) AS student_count,
@@ -87,7 +88,42 @@ router.get('/colleges', requireAuth, requireSuperAdmin, async (req, res) => {
       GROUP BY u.college_name
       ORDER BY project_count DESC, student_count DESC
     `);
-    res.status(200).json({ colleges: rows });
+
+    // Merge rows that resolve to the same canonical college name
+    // (catches any stragglers not yet cleaned up by the migration)
+    const merged = new Map(); // canonical_name → aggregated stats
+    for (const row of rawRows) {
+      const canonical = normalizeCollege(row.college_name);
+      if (!merged.has(canonical)) {
+        merged.set(canonical, {
+          college_name:  canonical,
+          student_count: BigInt(row.student_count),
+          faculty_count: BigInt(row.faculty_count),
+          project_count: BigInt(row.project_count),
+          last_active:   row.last_active,
+        });
+      } else {
+        const existing = merged.get(canonical);
+        existing.student_count += BigInt(row.student_count);
+        existing.faculty_count += BigInt(row.faculty_count);
+        existing.project_count += BigInt(row.project_count);
+        if (row.last_active > existing.last_active) existing.last_active = row.last_active;
+      }
+    }
+
+    // Convert BigInts back to numbers for JSON serialisation
+    const colleges = Array.from(merged.values()).map(r => ({
+      college_name:  r.college_name,
+      student_count: Number(r.student_count),
+      faculty_count: Number(r.faculty_count),
+      project_count: Number(r.project_count),
+      last_active:   r.last_active,
+    }));
+
+    // Re-sort after merge (same order as the SQL: project_count DESC, student_count DESC)
+    colleges.sort((a, b) => b.project_count - a.project_count || b.student_count - a.student_count);
+
+    res.status(200).json({ colleges });
   } catch (err) {
     console.error('Admin colleges error:', err);
     res.status(500).json({ error: 'Failed to fetch colleges' });
@@ -309,11 +345,12 @@ router.post('/requests/colleges/:id/approve', requireAuth, requireSuperAdmin, as
     const r = rows[0];
     if (r.status === 'approved') return res.json({ message: 'Already approved.' });
 
-    // Register the domain
+    // Register the domain — normalize the name first so the stored canonical
+    // value is clean for all future registrants on this domain.
     await db.query(
       `INSERT INTO institutions (name, domain_regex) VALUES ($1, $2)
        ON CONFLICT DO NOTHING`,
-      [r.college_name, r.domain]
+      [normalizeCollege(r.college_name), r.domain]
     );
     await db.query(`UPDATE college_requests SET status = 'approved' WHERE id = $1`, [id]);
 

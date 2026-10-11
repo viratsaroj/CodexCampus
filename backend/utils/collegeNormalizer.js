@@ -5,21 +5,34 @@
 
 const COLLEGE_ALIASES = {
   // JSS Academy of Technical Education
-  'jssate':                                        'JSS Academy of Technical Education',
-  'jss academy of technical education':            'JSS Academy of Technical Education',
-  'jss academy of technical education, noida':     'JSS Academy of Technical Education',
-  'jss academy':                                   'JSS Academy of Technical Education',
-  'jss ate':                                       'JSS Academy of Technical Education',
-  'jss noida':                                     'JSS Academy of Technical Education',
+  'jssate':                                                    'JSS Academy of Technical Education',
+  'jssate noida':                                              'JSS Academy of Technical Education',
+  'jss academy of technical education':                        'JSS Academy of Technical Education',
+  'jss academy of technical education, noida':                 'JSS Academy of Technical Education',
+  'jss academy':                                               'JSS Academy of Technical Education',
+  'jss ate':                                                   'JSS Academy of Technical Education',
+  'jss noida':                                                 'JSS Academy of Technical Education',
+
+  // Raj Kumar Goel Institute of Technology, Ghaziabad
+  'raj kumar goel institute of technology':                    'Raj Kumar Goel Institute of Technology, Ghaziabad',
+  'raj kumar goel institute of technology ghaziabad':          'Raj Kumar Goel Institute of Technology, Ghaziabad',
+  'raj kumar goel institute of technology, ghaziabad':         'Raj Kumar Goel Institute of Technology, Ghaziabad',
+  'raj kumar goal institute of technology':                    'Raj Kumar Goel Institute of Technology, Ghaziabad',
+  'raj kumar goal institute of technology ghaziabad':          'Raj Kumar Goel Institute of Technology, Ghaziabad',
+  'raj kumar goal institute of technology, ghaziabad':         'Raj Kumar Goel Institute of Technology, Ghaziabad',
+  'rkgit':                                                     'Raj Kumar Goel Institute of Technology, Ghaziabad',
+  'rkgit ghaziabad':                                           'Raj Kumar Goel Institute of Technology, Ghaziabad',
 
   // Common generic aliases you may encounter — extend this list as needed
-  'iit bombay':                                    'IIT Bombay',
-  'indian institute of technology bombay':         'IIT Bombay',
-  'iit b':                                         'IIT Bombay',
+  'iit bombay':                                                'IIT Bombay',
+  'indian institute of technology bombay':                     'IIT Bombay',
+  'iit b':                                                     'IIT Bombay',
 
-  'iit delhi':                                     'IIT Delhi',
-  'indian institute of technology delhi':          'IIT Delhi',
-  'iitd':                                          'IIT Delhi',
+  'iit delhi':                                                 'IIT Delhi',
+  'iit delhi, hauz khas':                                      'IIT Delhi',
+  'indian institute of technology delhi':                      'IIT Delhi',
+  'indian institute of technology delhi, hauz khas':           'IIT Delhi',
+  'iitd':                                                      'IIT Delhi',
 
   'iit madras':                                    'IIT Madras',
   'indian institute of technology madras':         'IIT Madras',

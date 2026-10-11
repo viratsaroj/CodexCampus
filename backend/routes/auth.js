@@ -580,11 +580,12 @@ router.get('/approve-college', async (req, res) => {
       return res.send(renderPage('✅ Already Approved', `@${request.domain} was already approved on ${new Date(request.created_at).toDateString()}.`, '#22c55e'));
     }
 
-    // Add domain to institutions table
+    // Add domain to institutions table — normalize the name first so the
+    // stored canonical value is clean for all future registrants on this domain.
     await db.query(
       `INSERT INTO institutions (name, domain_regex) VALUES ($1, $2)
        ON CONFLICT DO NOTHING`,
-      [request.college_name, request.domain]
+      [normalizeCollege(request.college_name), request.domain]
     );
 
     // Mark request as approved
