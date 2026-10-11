@@ -1388,6 +1388,13 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
               ? resolveRubric(activeGroupId)
               : resolveRubric(p.evaluation_group_id ?? null);
 
+            // True when this project belongs to one of the current faculty's own groups.
+            // In myGroup view it's always true (projects are already filtered to activeGroupId).
+            // In full/unassigned views we check against the faculty's groups list.
+            const isOwnGroup = viewMode === 'myGroup'
+              ? true
+              : p.evaluation_group_id != null && groups.some(g => g.id === p.evaluation_group_id);
+
             return (
               <DeptProjectRow
                 key={p.id}
@@ -1400,6 +1407,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
                 savingMark={savingMark}
                 markError={markError}
                 rubricTemplate={groupRubric}
+                isOwnGroup={isOwnGroup}
                 onView={() => navigate(`/project/${p.id}`)}
                 onEditMark={() => openMarkEditor(p)}
                 onCancelMark={cancelMarkEditor}
@@ -1452,6 +1460,7 @@ interface DeptProjectRowProps {
   savingMark: boolean;
   markError: string;
   rubricTemplate: RubricTemplate | null;
+  isOwnGroup: boolean;
   onView: () => void;
   onEditMark: () => void;
   onCancelMark: () => void;
@@ -1468,6 +1477,7 @@ const DeptProjectRow = ({
   markInput, maxMarkInput, remarkInput,
   savingMark, markError,
   rubricTemplate,
+  isOwnGroup,
   onView, onEditMark, onCancelMark, onSaveMark, onSaveRubricMark,
   onMarkChange, onMaxMarkChange, onRemarkChange,
   onClaim,
@@ -1555,7 +1565,7 @@ const DeptProjectRow = ({
             >
               Claim
             </button>
-          ) : (viewMode === 'myGroup' || (viewMode === 'full' && p.evaluation_group_id != null)) && !isEditing ? (
+          ) : isOwnGroup && !isEditing ? (
             <button
               onClick={onEditMark}
               className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition border ${
