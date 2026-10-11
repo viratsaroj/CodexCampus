@@ -69,14 +69,13 @@ router.get('/', requireAuth, async (req, res) => {
       LEFT JOIN tech_stacks ts ON p.id = ts.project_id
       WHERE (
         -- Regular student projects: scoped to the viewer's own college.
-        -- Superadmin ($3 = 'superadmin') sees all colleges.
+        -- Superadmin sees all colleges.
         (
           p.post_type = 'project'
-          AND ($3 = 'superadmin' OR ($1 IS NOT NULL AND u.college_name = $1))
+          AND ($3::text = 'superadmin' OR ($1::text IS NOT NULL AND u.college_name = $1::text))
         )
         OR (
           -- Superadmin-authored posts: apply visibility + audience rules.
-          -- Guard: never match plain student projects (they are handled above).
           p.post_type != 'project'
           AND (p.expires_at IS NULL OR p.expires_at > NOW())
           AND (
@@ -85,15 +84,15 @@ router.get('/', requireAuth, async (req, res) => {
             OR (p.hq_visibility = 'private' AND p.lead_author_id = $2::integer)
             OR (p.hq_visibility = 'selected' AND EXISTS (
               SELECT 1 FROM hq_post_colleges hc
-              WHERE hc.project_id = p.id AND hc.college_name = $1
+              WHERE hc.project_id = p.id AND hc.college_name = $1::text
             ))
           )
           AND (
             -- Audience check: superadmin sees everything
-            $3 = 'superadmin'
+            $3::text = 'superadmin'
             OR p.hq_audience = 'both'
-            OR (p.hq_audience = 'students' AND $3 = 'student')
-            OR (p.hq_audience = 'faculty'  AND $3 IN ('faculty', 'superadmin'))
+            OR (p.hq_audience = 'students' AND $3::text = 'student')
+            OR (p.hq_audience = 'faculty'  AND $3::text IN ('faculty', 'superadmin'))
           )
           -- IdeaVault posts are never returned in the explore feed
           AND p.post_type != 'idea_vault'
