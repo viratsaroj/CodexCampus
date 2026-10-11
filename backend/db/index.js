@@ -25,9 +25,8 @@ function buildPoolConfig() {
 
 const pool = new Pool(buildPoolConfig());
 
-pool.on('error', (err, client) => {
-  console.error('Unexpected error on idle client', err);
-  process.exit(-1);
+pool.on('error', (err) => {
+  console.error('Unexpected error on idle client (non-fatal — pool will recover):', err.message);
 });
 
 module.exports = {
