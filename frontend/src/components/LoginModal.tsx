@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, Building2, Send, CheckCircle, GraduationCap } from 'lucide-react';
+import { X, Building2, Send, CheckCircle, GraduationCap, Eye, EyeOff } from 'lucide-react';
 import BASE_URL from '../utils/api';
 import { api } from '../utils/api';
 
@@ -62,6 +62,7 @@ const ForgotPasswordForm = ({
   newPassword, setNewPassword, forgotDone,
   onSendOtp, onReset, onBackToLogin, inputClass,
 }: ForgotPasswordFormProps) => {
+  const [showNew, setShowNew] = useState(false);
   if (forgotDone) {
     return (
       <div className="text-center space-y-3 py-4">
@@ -110,13 +111,23 @@ const ForgotPasswordForm = ({
             maxLength={6}
             className={`${inputClass} mt-3`}
           />
-          <input
-            type="password"
-            placeholder="New Password (min 6 chars)"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            className={`${inputClass} mt-3`}
-          />
+          <div className="relative mt-3">
+            <input
+              type={showNew ? 'text' : 'password'}
+              placeholder="New Password (min 6 chars)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className={`${inputClass} pr-10`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowNew((v) => !v)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition"
+              tabIndex={-1}
+            >
+              {showNew ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
           <button
             onClick={onReset}
             disabled={loading}
@@ -170,6 +181,11 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
   const [forgotOtp, setForgotOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [forgotDone, setForgotDone] = useState(false);
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
+  const [showFacultyPassword, setShowFacultyPassword] = useState(false);
+  const [showFacultySignupPassword, setShowFacultySignupPassword] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -551,7 +567,12 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
                 {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Use the email and password you registered with</p>
                 <input type="email" placeholder="your@college.edu" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
-                <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
+                <div className="relative">
+                  <input type={showPassword ? 'text' : 'password'} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={`${inputClass} pr-10`} />
+                  <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition" tabIndex={-1}>
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
 
                 {/* Forgot password link */}
                 <div className="text-right -mt-1">
@@ -623,7 +644,12 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
                   <>
                     <input type="text" placeholder="Enter 6-digit OTP" value={otp} onChange={(e) => setOtp(e.target.value)} className={inputClass} maxLength={6} />
                     <input type="text" placeholder="Full Name*" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
-                    <input type="password" placeholder="Create Password*" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+                    <div className="relative">
+                      <input type={showSignupPassword ? 'text' : 'password'} placeholder="Create Password*" value={password} onChange={(e) => setPassword(e.target.value)} className={`${inputClass} pr-10`} />
+                      <button type="button" onClick={() => setShowSignupPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition" tabIndex={-1}>
+                        {showSignupPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
                     <input type="text" placeholder="College Name" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} className={inputClass} />
                     <div className="grid grid-cols-2 gap-3">
                       <input type="text" placeholder="Course" value={course} onChange={(e) => setCourse(e.target.value)} className={inputClass} />
@@ -670,7 +696,12 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
                 {error && <p className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Use the email and password you registered with</p>
                 <input type="email" placeholder="Faculty Email" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
-                <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
+                <div className="relative">
+                  <input type={showFacultyPassword ? 'text' : 'password'} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={`${inputClass} pr-10`} />
+                  <button type="button" onClick={() => setShowFacultyPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition" tabIndex={-1}>
+                    {showFacultyPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
 
                 {/* Forgot password link */}
                 <div className="text-right -mt-1">
@@ -801,7 +832,12 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
                       <>
                         <input type="text" placeholder="Enter 6-digit OTP" value={otp} onChange={(e) => setOtp(e.target.value)} className={inputClass} maxLength={6} />
                         <input type="text" placeholder="Full Name*" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
-                        <input type="password" placeholder="Create Password*" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+                        <div className="relative">
+                          <input type={showFacultySignupPassword ? 'text' : 'password'} placeholder="Create Password*" value={password} onChange={(e) => setPassword(e.target.value)} className={`${inputClass} pr-10`} />
+                          <button type="button" onClick={() => setShowFacultySignupPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition" tabIndex={-1}>
+                            {showFacultySignupPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
                         <input type="text" placeholder="College Name" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} className={inputClass} />
                         <input
                           type="tel"
