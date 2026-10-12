@@ -96,15 +96,37 @@ function lockScroll()   { document.body.style.overflow = 'hidden'; }
 function unlockScroll() { document.body.style.overflow = '';       }
 
 // ── Excel export ─────────────────────────────────────────────────────────────
-// Exports with per-criterion columns when a rubric is available.
+// Resolves the rubric per-project (from each project's own evaluation group)
+// so that the exported columns are consistent regardless of which group the
+// faculty is currently viewing.
 const exportExcel = (
   projects: DeptProject[],
   college: string,
   department: string,
-  groupId: number | null,
+  _groupId: number | null,   // kept for API compatibility; no longer used as the sole rubric source
 ) => {
-  const rubric = groupId ? getTemplateForGroup(groupId) : null;
-  const criteriaHeaders = rubric ? rubric.criteria.map(c => `${c.label} (/${c.maxMarks})`) : [];
+  // Resolve rubric for every project individually
+  const getRubricForProject = (p: DeptProject): RubricTemplate | null => {
+    const gid = p.evaluation_group_id;
+    if (!gid) return null;
+    const direct = getTemplateForGroup(gid);
+    if (direct) return direct;
+    const all = getAllTemplates();
+    return all.length > 0 ? all[0] : null;
+  };
+
+  // Collect the union of all criteria IDs across all projects, preserving order
+  const allCriteriaMap = new Map<string, RubricCriterion>();
+  for (const p of projects) {
+    const r = getRubricForProject(p);
+    if (r) {
+      for (const c of r.criteria) {
+        if (!allCriteriaMap.has(c.id)) allCriteriaMap.set(c.id, c);
+      }
+    }
+  }
+  const allCriteria = Array.from(allCriteriaMap.values());
+  const criteriaHeaders = allCriteria.map(c => `${c.label} (/${c.maxMarks})`);
 
   const headers = [
     'Title', 'Type', 'Author / Team Lead', 'Member Name', 'Member Email',
@@ -116,15 +138,13 @@ const exportExcel = (
   const rows: (string | number)[][] = [];
 
   for (const p of projects) {
-    const criteriaScores = rubric
-      ? (() => {
-          const saved = getProjectScores(p.id);
-          return rubric.criteria.map(c => {
-            const s = saved.find(x => x.criterionId === c.id);
-            return s ? s.score : '';
-          });
-        })()
-      : [];
+    const rubric = getRubricForProject(p);
+    const criteriaScores = allCriteria.map(c => {
+      if (!rubric) return '';
+      const saved = getProjectScores(p.id);
+      const s = saved.find(x => x.criterionId === c.id);
+      return s ? s.score : '';
+    });
 
     const totalMarks = p.faculty_marks != null ? parseFloat(String(p.faculty_marks)) : null;
     const maxMarks   = p.faculty_max_marks != null
