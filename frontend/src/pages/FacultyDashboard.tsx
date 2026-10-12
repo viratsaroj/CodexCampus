@@ -126,9 +126,11 @@ const exportExcel = (
         })()
       : [];
 
-    const totalMarks = p.faculty_marks ?? '';
-    const maxMarks   = p.faculty_max_marks ?? (rubric ? rubric.criteria.reduce((s, c) => s + c.maxMarks, 0) : 100);
-    const pct = (typeof totalMarks === 'number' && maxMarks)
+    const totalMarks = p.faculty_marks != null ? parseFloat(String(p.faculty_marks)) : null;
+    const maxMarks   = p.faculty_max_marks != null
+      ? parseFloat(String(p.faculty_max_marks))
+      : (rubric ? rubric.criteria.reduce((s, c) => s + c.maxMarks, 0) : 100);
+    const pct = (totalMarks != null && !isNaN(totalMarks) && maxMarks)
       ? `${Math.round((totalMarks / maxMarks) * 100)}%`
       : '';
 
@@ -144,7 +146,7 @@ const exportExcel = (
       (p.tech_stacks || []).filter(Boolean).join(', '),
       p.live_link || '',
       ...criteriaScores,
-      totalMarks,
+      totalMarks ?? '',
       maxMarks,
       pct,
       p.faculty_remarks || '',
