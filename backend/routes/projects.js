@@ -207,6 +207,9 @@ router.get('/department', requireAuth, async (req, res) => {
     }
 
     // Build WHERE clause
+    // Join evaluation_groups to find the faculty who owns each project's group.
+    // project_marks are looked up for that group-owner faculty first; if the project
+    // has no group (unassigned) we fall back to the current faculty's own marks.
     let queryText = `
       SELECT p.id, p.title, p.description, p.core_problem, p.what_works, p.known_bugs,
              p.status, p.is_group_project, p.live_link, p.doc_url, p.created_at,
@@ -221,7 +224,10 @@ router.get('/department', requireAuth, async (req, res) => {
       FROM projects p
       JOIN users u ON p.lead_author_id = u.id
       LEFT JOIN tech_stacks ts ON p.id = ts.project_id
-      LEFT JOIN project_marks pm ON pm.project_id = p.id AND pm.faculty_id = ${req.user.userId}
+      LEFT JOIN evaluation_groups eg ON eg.id = p.evaluation_group_id
+      LEFT JOIN project_marks pm
+             ON pm.project_id = p.id
+            AND pm.faculty_id = COALESCE(eg.faculty_id, ${req.user.userId})
       WHERE 1=1
     `;
     const params = [];
@@ -269,7 +275,7 @@ router.get('/department', requireAuth, async (req, res) => {
       params.push(normalizeTech(tech));
     }
 
-    queryText += ` GROUP BY p.id, u.full_name, u.email, u.branch, u.grad_year, u.college_name, pm.marks, pm.max_marks, pm.remarks ORDER BY p.created_at DESC`;
+    queryText += ` GROUP BY p.id, u.full_name, u.email, u.branch, u.grad_year, u.college_name, pm.marks, pm.max_marks, pm.remarks, eg.faculty_id ORDER BY p.created_at DESC`;
 
     // ── Build student-count query (uses same scope variables — fully independent) ─
     let studentCountQuery = `SELECT COUNT(*) AS count FROM users WHERE role = 'student'`;
