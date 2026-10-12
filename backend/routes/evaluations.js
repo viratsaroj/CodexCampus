@@ -468,6 +468,97 @@ router.delete('/groups/:id', requireAuth, async (req, res) => {
   }
 });
 
+// ── GET /api/evaluations/rubric-data/department ──────────────────────────────
+// Returns merged rubric data from ALL faculty in the same department/college.
+// This lets any faculty member export rubric criteria scores entered by a
+// colleague in the same department — solving the "blank rubric columns" bug
+// when a faculty who didn't create the group tries to export.
+//
+// Merge rules (last-write-wins per key, newest updated_at wins):
+//   templates    — union by template id; newer record wins on conflict
+//   group_map    — union; newer record wins on conflict
+//   project_scores — union by project id; newer record wins on conflict
+router.get('/rubric-data/department', requireAuth, async (req, res) => {
+  if (req.user.role !== 'faculty' && req.user.role !== 'superadmin') {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  try {
+    // Find all faculty in the same department (same department_code or college+branch)
+    const { rows: meRows } = await db.query(
+      'SELECT college_name, branch, department_code FROM users WHERE id = $1',
+      [req.user.userId]
+    );
+    if (!meRows.length) return res.status(404).json({ error: 'Profile not found' });
+    const { college_name, branch, department_code } = meRows[0];
+
+    let deptFacultyIds;
+    if (department_code) {
+      const { rows } = await db.query(
+        `SELECT id FROM users WHERE role = 'faculty' AND department_code = $1`,
+        [department_code]
+      );
+      deptFacultyIds = rows.map(r => r.id);
+    } else if (college_name && branch) {
+      const { rows } = await db.query(
+        `SELECT id FROM users WHERE role = 'faculty' AND college_name ILIKE $1 AND branch = $2`,
+        [`%${college_name}%`, branch]
+      );
+      deptFacultyIds = rows.map(r => r.id);
+    } else {
+      deptFacultyIds = [req.user.userId];
+    }
+
+    if (!deptFacultyIds.length) deptFacultyIds = [req.user.userId];
+
+    // Fetch rubric_data for all dept faculty, ordered newest first so newer data wins
+    const { rows: rdRows } = await db.query(
+      `SELECT templates, group_map, project_scores, updated_at
+       FROM rubric_data
+       WHERE faculty_id = ANY($1)
+       ORDER BY updated_at DESC`,
+      [deptFacultyIds]
+    );
+
+    if (!rdRows.length) {
+      return res.json({ templates: '[]', group_map: '{}', project_scores: '{}' });
+    }
+
+    // Merge all rows: newest row wins per key
+    const mergedTemplatesMap = new Map(); // id -> template obj
+    const mergedGroupMap = {};
+    const mergedScores = {};
+
+    // Process oldest first so newest overwrites (rows are newest-first from ORDER BY)
+    for (const row of [...rdRows].reverse()) {
+      try {
+        const tmplArr = JSON.parse(row.templates || '[]');
+        for (const t of tmplArr) {
+          if (t && t.id) mergedTemplatesMap.set(t.id, t);
+        }
+      } catch { /* skip malformed */ }
+
+      try {
+        const gmap = JSON.parse(row.group_map || '{}');
+        Object.assign(mergedGroupMap, gmap);
+      } catch { /* skip malformed */ }
+
+      try {
+        const scores = JSON.parse(row.project_scores || '{}');
+        Object.assign(mergedScores, scores);
+      } catch { /* skip malformed */ }
+    }
+
+    res.json({
+      templates:      JSON.stringify([...mergedTemplatesMap.values()]),
+      group_map:      JSON.stringify(mergedGroupMap),
+      project_scores: JSON.stringify(mergedScores),
+    });
+  } catch (err) {
+    console.error('Get dept rubric data error:', err);
+    res.status(500).json({ error: 'Failed to fetch department rubric data' });
+  }
+});
+
 // ── GET /api/evaluations/rubric-data ─────────────────────────────────────────
 // Faculty fetches their saved rubric templates, group→template map and
 // per-project criterion scores from the database.

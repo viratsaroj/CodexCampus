@@ -209,13 +209,17 @@ export const loadFromServer = async (): Promise<void> => {
   const token = localStorage.getItem('token');
   if (!token) return;
   try {
-    const res = await fetch(`${_apiBase()}/api/evaluations/rubric-data`, {
+    // Use the department-wide endpoint so every faculty member in the same
+    // department can see rubric criteria scores entered by any colleague.
+    // This fixes blank rubric columns when a faculty who didn't create the
+    // evaluation group tries to export.
+    const res = await fetch(`${_apiBase()}/api/evaluations/rubric-data/department`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) return;
     const data = await res.json() as { templates?: string; group_map?: string; project_scores?: string };
 
-    // Templates + group map: server is authoritative — overwrite local
+    // Templates + group map: server (merged dept view) is authoritative — overwrite local
     if (data.templates && data.templates !== '[]') {
       localStorage.setItem(TEMPLATES_KEY, data.templates);
     }
