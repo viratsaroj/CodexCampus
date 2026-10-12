@@ -247,6 +247,70 @@ const exportCSV = (projects: DeptProject[], college: string, department: string)
   URL.revokeObjectURL(url);
 };
 
+// ── Full-department Excel export (no rubric criteria columns) ─────────────────
+// Used when viewMode === 'full' or 'unassigned'. Respects whatever projects are
+// passed in — filters (search, grad year, status, tech) already narrow the list
+// before this is called, so no filtering logic lives here.
+const exportExcelFull = (projects: DeptProject[], college: string, department: string) => {
+  const headers = [
+    'Title', 'Type', 'Author / Team Lead', 'Member Name', 'Member Email',
+    'Branch', 'Grad Year', 'Status', 'Tech Stacks', 'Live Link',
+    'Marks', 'Max Marks', '% Score', 'Remarks', 'Submitted On',
+  ];
+
+  const rows: (string | number)[][] = [];
+
+  for (const p of projects) {
+    const totalMarks = p.faculty_marks != null ? parseFloat(String(p.faculty_marks)) : null;
+    const maxMarks   = p.faculty_max_marks != null ? parseFloat(String(p.faculty_max_marks)) : null;
+    const pct = (totalMarks != null && !isNaN(totalMarks) && maxMarks)
+      ? `${Math.round((totalMarks / maxMarks) * 100)}%`
+      : '';
+
+    const baseCols: (string | number)[] = [
+      p.title || '',
+      p.is_group_project ? 'Group' : 'Individual',
+      p.author_name || '',
+    ];
+    const tail: (string | number)[] = [
+      p.author_branch || '',
+      p.author_grad_year ?? '',
+      p.status || '',
+      (p.tech_stacks || []).filter(Boolean).join(', '),
+      p.live_link || '',
+      totalMarks ?? '',
+      maxMarks ?? '',
+      pct,
+      p.faculty_remarks || '',
+      p.created_at ? new Date(p.created_at).toLocaleDateString() : '',
+    ];
+
+    if (p.is_group_project && p.group_members && p.group_members.length > 0) {
+      for (const m of p.group_members) {
+        rows.push([
+          ...baseCols,
+          m.full_name || m.email.split('@')[0],
+          m.email,
+          ...tail,
+        ]);
+      }
+    } else {
+      rows.push([
+        ...baseCols,
+        p.author_name || '',
+        p.author_email || '',
+        ...tail,
+      ]);
+    }
+  }
+
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  ws['!cols'] = headers.map(h => ({ wch: Math.max(h.length + 4, 16) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Marks');
+  XLSX.writeFile(wb, `${college}-${department}-marks-full-${new Date().toISOString().slice(0, 10)}.xlsx`);
+};
+
 // ── Export archived group marks to Excel ──────────────────────────────────────
 interface Profile {
   college_name?: string;
@@ -1201,9 +1265,13 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
           {showFilters ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
         </button>
 
-        {/* Export Excel (primary) */}
+        {/* Export Excel (primary) — group view: includes rubric criteria; full/unassigned: simplified columns */}
         <button
-          onClick={() => exportExcel(projectsToShow, college, department, activeGroupId)}
+          onClick={() =>
+            viewMode === 'myGroup' && activeGroupId != null
+              ? exportExcel(projectsToShow, college, department, activeGroupId)
+              : exportExcelFull(projectsToShow, college, department)
+          }
           disabled={projectsToShow.length === 0}
           title="Export to Excel (.xlsx)"
           className="flex items-center gap-2 px-4 py-2.5 rounded-full border border-emerald-700/50 bg-emerald-800/20 text-emerald-300 hover:text-white hover:border-emerald-600 text-sm transition disabled:opacity-40 shrink-0"
