@@ -176,3 +176,62 @@ export const saveProjectScores = (projectId: number, scores: CriterionScore[]): 
   all[String(projectId)] = scores;
   localStorage.setItem(SCORES_KEY, JSON.stringify(all));
 };
+
+// ── Server sync helpers ───────────────────────────────────────────────────────
+// syncToServer: fire-and-forget — call after any localStorage write.
+// loadFromServer: call once on mount — merges DB data into localStorage so the
+//   faculty's rubric works on any browser / device / after clearing site data.
+
+const _apiBase = (): string => {
+  try {
+    return (import.meta as unknown as { env: Record<string, string> }).env?.VITE_API_URL
+      ?? 'http://localhost:5000';
+  } catch { return 'http://localhost:5000'; }
+};
+
+export const syncToServer = (): void => {
+  const token = localStorage.getItem('token');
+  if (!token) return;
+  const body = JSON.stringify({
+    templates:      localStorage.getItem(TEMPLATES_KEY) ?? '[]',
+    group_map:      localStorage.getItem(GROUP_MAP_KEY) ?? '{}',
+    project_scores: localStorage.getItem(SCORES_KEY)   ?? '{}',
+  });
+  // Fire-and-forget — never throws so callers stay synchronous
+  fetch(`${_apiBase()}/api/evaluations/rubric-data`, {
+    method:  'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body,
+  }).catch(() => { /* non-fatal — localStorage is still the source of truth locally */ });
+};
+
+export const loadFromServer = async (): Promise<void> => {
+  const token = localStorage.getItem('token');
+  if (!token) return;
+  try {
+    const res = await fetch(`${_apiBase()}/api/evaluations/rubric-data`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return;
+    const data = await res.json() as { templates?: string; group_map?: string; project_scores?: string };
+
+    // Templates + group map: server is authoritative — overwrite local
+    if (data.templates && data.templates !== '[]') {
+      localStorage.setItem(TEMPLATES_KEY, data.templates);
+    }
+    if (data.group_map && data.group_map !== '{}') {
+      localStorage.setItem(GROUP_MAP_KEY, data.group_map);
+    }
+
+    // Project scores: merge so neither side loses entries.
+    // Local key wins on conflict (most recent marking session takes precedence).
+    if (data.project_scores && data.project_scores !== '{}') {
+      try {
+        const remote = JSON.parse(data.project_scores) as Record<string, CriterionScore[]>;
+        const local  = readJSON<Record<string, CriterionScore[]>>(SCORES_KEY, {});
+        const merged = { ...remote, ...local };
+        localStorage.setItem(SCORES_KEY, JSON.stringify(merged));
+      } catch { /* non-fatal */ }
+    }
+  } catch { /* non-fatal — degraded to localStorage-only on network failure */ }
+};

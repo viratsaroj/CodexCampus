@@ -468,4 +468,70 @@ router.delete('/groups/:id', requireAuth, async (req, res) => {
   }
 });
 
+// ── GET /api/evaluations/rubric-data ─────────────────────────────────────────
+// Faculty fetches their saved rubric templates, group→template map and
+// per-project criterion scores from the database.
+// Returns JSON strings matching the three localStorage keys used by rubricStorage.ts.
+router.get('/rubric-data', requireAuth, async (req, res) => {
+  if (req.user.role !== 'faculty' && req.user.role !== 'superadmin') {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  try {
+    const { rows } = await db.query(
+      'SELECT templates, group_map, project_scores FROM rubric_data WHERE faculty_id = $1',
+      [req.user.userId]
+    );
+    if (!rows.length) {
+      return res.json({ templates: '[]', group_map: '{}', project_scores: '{}' });
+    }
+    res.json(rows[0]);
+  } catch (err) {
+    console.error('Get rubric data error:', err);
+    res.status(500).json({ error: 'Failed to fetch rubric data' });
+  }
+});
+
+// ── PUT /api/evaluations/rubric-data ─────────────────────────────────────────
+// Faculty upserts rubric templates, group→template map and project scores.
+// Accepts any subset of the three keys — only sent keys are updated.
+router.put('/rubric-data', requireAuth, async (req, res) => {
+  if (req.user.role !== 'faculty' && req.user.role !== 'superadmin') {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+
+  const { templates, group_map, project_scores } = req.body;
+
+  // Build dynamic SET clause from whichever keys were provided
+  const setCols = [];
+  const vals    = [req.user.userId]; // $1 is always faculty_id
+
+  if (templates      !== undefined) { vals.push(String(templates));       setCols.push(`templates = $${vals.length}`);       }
+  if (group_map      !== undefined) { vals.push(String(group_map));       setCols.push(`group_map = $${vals.length}`);       }
+  if (project_scores !== undefined) { vals.push(String(project_scores));  setCols.push(`project_scores = $${vals.length}`); }
+
+  if (setCols.length === 0) return res.json({ ok: true });
+
+  // Always update the timestamp
+  setCols.push('updated_at = NOW()');
+
+  // Build INSERT column list and value placeholders (excluding updated_at sentinel)
+  const insertCols = setCols
+    .filter(s => !s.startsWith('updated_at'))
+    .map(s => s.split(' = ')[0]);
+  const insertPlaceholders = vals.slice(1).map((_, i) => `$${i + 2}`);
+
+  try {
+    await db.query(
+      `INSERT INTO rubric_data (faculty_id, ${insertCols.join(', ')}, updated_at)
+       VALUES ($1, ${insertPlaceholders.join(', ')}, NOW())
+       ON CONFLICT (faculty_id) DO UPDATE SET ${setCols.join(', ')}`,
+      vals
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Put rubric data error:', err);
+    res.status(500).json({ error: 'Failed to save rubric data' });
+  }
+});
+
 module.exports = { router, marksRouter };

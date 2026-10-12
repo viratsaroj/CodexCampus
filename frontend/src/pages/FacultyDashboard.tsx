@@ -25,6 +25,8 @@ import {
   getTemplateForGroup,
   getProjectScores,
   saveProjectScores,
+  loadFromServer,
+  syncToServer,
 } from '../utils/rubricStorage';
 
 const THIS_YEAR = new Date().getFullYear();
@@ -237,6 +239,11 @@ type CreateStep = 'details' | 'rubricChoice' | 'rubricEditor';
 // ─────────────────────────────────────────────────────────────────────────────
 const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const navigate = useNavigate();
+
+  // ── Load rubric data from server into localStorage on mount ──────────────
+  // This ensures rubric templates and criterion scores are available on any
+  // browser / device — not just the one where the group was originally created.
+  useEffect(() => { loadFromServer(); }, []);
 
   // ── Evaluation groups ────────────────────────────────────────────────────
   const [groups, setGroups]               = useState<EvaluationGroup[]>([]);
@@ -504,6 +511,7 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
           templateId = template.id;
         }
         setGroupRubric(newGroup.id, templateId);
+        syncToServer(); // persist rubric to DB so other devices can load it
         // ───────────────────────────────────────────────────────────────────
 
         setGroups(prev => [newGroup, ...prev]);
@@ -630,8 +638,9 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
         `/api/projects/${projectId}/marks`,
         { marks: total, max_marks: maxTotal, remarks: remark }
       );
-      // Persist per-criterion breakdown locally
+      // Persist per-criterion breakdown locally and to the server
       saveProjectScores(projectId, scores);
+      syncToServer();
       setProjects(prev => prev.map(p =>
         p.id === projectId
           ? { ...p, faculty_marks: total, faculty_max_marks: maxTotal, faculty_remarks: remark }
