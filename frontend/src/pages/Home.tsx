@@ -54,13 +54,26 @@ const colorMap: Record<Card['color'], { title: string; icon: string; glow: strin
 const Home = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem('token');
+  const role = (() => {
+    try {
+      const raw = localStorage.getItem('user');
+      return raw ? (JSON.parse(raw) as { role?: string }).role ?? '' : '';
+    } catch { return ''; }
+  })();
 
-  const handleCardClick = (to: string) => {
-    if (token) {
-      navigate(to);
-    } else {
+  const handleCardClick = (cardTitle: string, to: string) => {
+    if (!token) {
       window.dispatchEvent(new CustomEvent('open-login-modal'));
+      return;
     }
+    if (role === 'faculty') {
+      // Faculty cannot add to vault; route them to their department view instead
+      if (cardTitle === 'Preserve') {
+        navigate('/dashboard?tab=department');
+        return;
+      }
+    }
+    navigate(to);
   };
 
   return (
@@ -83,7 +96,7 @@ const Home = () => {
           return (
             <div
               key={card.title}
-              onClick={() => handleCardClick(card.to)}
+              onClick={() => handleCardClick(card.title, card.to)}
               className={`group glass p-8 rounded-2xl w-72 hover:-translate-y-2 ${c.glow} transition-all duration-300 cursor-pointer flex flex-col items-center text-center`}
             >
               <Icon size={32} className={`mb-3 ${c.icon} transition-colors`} strokeWidth={1.5} />
