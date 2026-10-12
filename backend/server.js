@@ -166,11 +166,75 @@ const startAutomation = () => {
   console.log('[auto] Automation jobs started (OTP cleanup, post expiry, stale requests, DB keepalive)');
 };
 
+// ─────────────────────────────────────────────────────────────────────────────
+// One-time startup migration: deduplicate & normalise tech_stacks table.
+// Runs once per deploy (guarded by a DB flag so it never fires twice).
+// ─────────────────────────────────────────────────────────────────────────────
+const runTechStackCleanupOnce = async () => {
+  const { normalizeTech } = require('./utils/techNormalizer');
+  try {
+    // Create a lightweight migrations tracking table if it doesn't exist yet
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS _migrations (
+        key VARCHAR(100) PRIMARY KEY,
+        ran_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    // Skip if already ran
+    const { rows } = await db.query(
+      "SELECT 1 FROM _migrations WHERE key = 'tech_stacks_dedup_v1'"
+    );
+    if (rows.length > 0) {
+      console.log('[startup] tech_stacks dedup already applied — skipping');
+      return;
+    }
+
+    // Fetch all rows ordered so lowest id (the one we keep) comes first
+    const { rows: techRows } = await db.query(
+      'SELECT id, name, project_id FROM tech_stacks ORDER BY project_id, id ASC'
+    );
+
+    const seen = {};    // seen[project_id][canonicalName] = kept_id
+    const toDelete = [];
+
+    for (const row of techRows) {
+      const canonical = normalizeTech(row.name);
+      if (!canonical) { toDelete.push(row.id); continue; }
+      if (!seen[row.project_id]) seen[row.project_id] = {};
+      if (seen[row.project_id][canonical] === undefined) {
+        seen[row.project_id][canonical] = row.id;
+        // Also correct the stored name if it wasn't already canonical
+        if (row.name !== canonical) {
+          await db.query('UPDATE tech_stacks SET name = $1 WHERE id = $2', [canonical, row.id]);
+        }
+      } else {
+        toDelete.push(row.id);
+      }
+    }
+
+    if (toDelete.length > 0) {
+      await db.query('DELETE FROM tech_stacks WHERE id = ANY($1::int[])', [toDelete]);
+      console.log(`[startup] tech_stacks dedup: removed ${toDelete.length} duplicate/blank row(s)`);
+    } else {
+      console.log('[startup] tech_stacks dedup: table was already clean');
+    }
+
+    // Mark as done so this never runs again
+    await db.query("INSERT INTO _migrations (key) VALUES ('tech_stacks_dedup_v1')");
+    console.log('[startup] tech_stacks dedup migration recorded');
+  } catch (err) {
+    // Non-fatal — log and continue so the server still starts
+    console.error('[startup] tech_stacks dedup error (non-fatal):', err.message);
+  }
+};
+
 // Start Server
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
     startAutomation();
+    runTechStackCleanupOnce();
   });
 }
 
