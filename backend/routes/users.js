@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const db = require('../db');
 const { requireAuth } = require('../middleware/authMiddleware');
 const { classifyEmail } = require('../utils/emailValidator');
+const { normalizeDept } = require('../utils/deptNormalizer');
 
 const router = express.Router();
 
@@ -26,12 +27,47 @@ router.get('/me', requireAuth, async (req, res) => {
     // persist it now so every subsequent call returns the correct value.
     if (user.role === 'faculty' && !user.branch && user.department_code) {
       try {
+        let dept = null;
+
+        // Attempt 1: faculty_requests row (most authoritative)
         const { rows: frRows } = await db.query(
           `SELECT department FROM faculty_requests WHERE generated_code = $1 LIMIT 1`,
           [user.department_code]
         );
         if (frRows.length > 0 && frRows[0].department) {
-          const dept = frRows[0].department;
+          dept = frRows[0].department;
+        }
+
+        // Attempt 2: parse directly from the unique_code format COLLEGE-DEPT-XXXX
+        // e.g. "LPU-CSE-K4X9" → middle segment "CSE"
+        if (!dept) {
+          const parts = user.department_code.split('-');
+          if (parts.length >= 3) {
+            // The middle segment(s) between first and last token form the dept code
+            const raw = parts.slice(1, -1).join('-');
+            const normalized = normalizeDept(raw);
+            if (normalized && normalized !== 'DEPT') dept = normalized;
+          }
+        }
+
+        // Attempt 3: institutions table (code may have been seeded there directly)
+        if (!dept) {
+          const { rows: instRows } = await db.query(
+            `SELECT name FROM institutions WHERE unique_code = $1 LIMIT 1`,
+            [user.department_code]
+          );
+          if (instRows.length > 0) {
+            // institution name won't give us the dept, but at least the code is valid
+            // — leave dept null so we don't store junk; college_name may still help
+            const instCollegeName = instRows[0].name;
+            if (!user.college_name && instCollegeName) {
+              await db.query('UPDATE users SET college_name = $1 WHERE id = $2', [instCollegeName, user.id]);
+              user.college_name = instCollegeName;
+            }
+          }
+        }
+
+        if (dept) {
           await db.query('UPDATE users SET branch = $1 WHERE id = $2', [dept, user.id]);
           user.branch = dept;
         }
