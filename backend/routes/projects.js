@@ -797,7 +797,7 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
 
     // Tech stacks — normalise then bulk-insert in a single round-trip
     if (Array.isArray(techStacksArr) && techStacksArr.length > 0) {
-      const normalisedTechs = techStacksArr.map(t => normalizeTech(t)).filter(Boolean);
+      const normalisedTechs = [...new Set(techStacksArr.map(t => normalizeTech(t)).filter(Boolean))];
       if (normalisedTechs.length > 0) {
         const placeholders = normalisedTechs.map((_, i) => `($${i * 2 + 1}, $${i * 2 + 2})`).join(', ');
         const values = normalisedTechs.flatMap(name => [name, projectId]);
@@ -921,7 +921,7 @@ router.put('/:id', requireAuth, async (req, res) => {
 
     if (techStacks !== undefined) {
       await client.query('DELETE FROM tech_stacks WHERE project_id = $1', [projectId]);
-      const normalisedTechs = techStacksArr.map(t => normalizeTech(t)).filter(Boolean);
+      const normalisedTechs = [...new Set(techStacksArr.map(t => normalizeTech(t)).filter(Boolean))];
       if (normalisedTechs.length > 0) {
         const placeholders = normalisedTechs.map((_, i) => `($${i * 2 + 1}, $${i * 2 + 2})`).join(', ');
         const values = normalisedTechs.flatMap(name => [name, projectId]);
