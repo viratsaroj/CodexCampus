@@ -406,8 +406,15 @@ const Dashboard = () => {
 
   // ── Seed profile from localStorage so the UI renders immediately on revisit ──
   // The background fetch below will silently overwrite with fresh data.
+  // Normalise legacy camelCase keys written by older login/register responses
+  // (e.g. fullName → full_name) so the rest of the app can rely on snake_case.
   const _cachedUser = (() => {
-    try { return JSON.parse(localStorage.getItem('user') ?? '{}') as Partial<UserProfile>; }
+    try {
+      const raw = JSON.parse(localStorage.getItem('user') ?? '{}') as Record<string, unknown>;
+      // Older login responses stored `fullName`; normalise to `full_name`
+      if (raw.fullName && !raw.full_name) raw.full_name = raw.fullName;
+      return raw as Partial<UserProfile>;
+    }
     catch { return {}; }
   })();
   const [profile, setProfile] = useState<UserProfile | null>(
@@ -453,14 +460,17 @@ const Dashboard = () => {
   const [editError, setEditError] = useState('');
   const [editSuccess, setEditSuccess] = useState('');
 
-  // On mount: background-refresh profile from server, update cache + state silently
+  // On mount: background-refresh profile from server, update cache + state silently.
+  // /api/users/me is the single source of truth — overwrite the entire stored object
+  // so stale/missing fields (branch, college_name, etc.) are always corrected.
   useEffect(() => {
     api.get<{ user?: UserProfile }>('/api/users/me')
       .then((d) => {
         if (d.user) {
           setProfile(d.user);
-          const stored = JSON.parse(localStorage.getItem('user') ?? '{}') as object;
-          localStorage.setItem('user', JSON.stringify({ ...stored, ...d.user, fullName: d.user.full_name }));
+          // Store only the canonical server response (snake_case keys throughout).
+          // Drop the legacy `fullName` camelCase key that old login responses used.
+          localStorage.setItem('user', JSON.stringify(d.user));
         }
       })
       .catch(() => {})
@@ -646,8 +656,7 @@ const Dashboard = () => {
       const fresh = await api.get<{ user?: UserProfile }>('/api/users/me');
       if (fresh.user) {
         setProfile(fresh.user);
-        const stored = (() => { try { return JSON.parse(localStorage.getItem('user') ?? '{}') as object; } catch { return {}; } })();
-        localStorage.setItem('user', JSON.stringify({ ...stored, ...fresh.user, fullName: fresh.user.full_name }));
+        localStorage.setItem('user', JSON.stringify(fresh.user));
       }
       setTimeout(closeEdit, 1500);
     } catch (err) {

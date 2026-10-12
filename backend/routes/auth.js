@@ -204,7 +204,8 @@ router.post('/register', async (req, res) => {
     const { rows: newUser } = await db.query(
       `INSERT INTO users
        (full_name, email, password_hash, mobile, college_name, course, branch, grad_year, role, department_code)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, full_name, email, role`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       RETURNING id, full_name, email, mobile, role, college_name, branch, course, grad_year`,
       [fullName, email, passwordHash, mobile, canonicalCollegeName, course, canonicalBranch, gradYear, role, departmentCode || null]
     );
 
@@ -308,10 +309,14 @@ router.post('/login', async (req, res) => {
       token,
       user: {
         id: user.id,
-        fullName: user.full_name,
+        full_name: user.full_name,
         email: user.email,
+        mobile: user.mobile ?? null,
         role: user.role,
         college_name: user.college_name ?? null,
+        branch: user.branch ?? null,
+        course: user.course ?? null,
+        grad_year: user.grad_year ?? null,
       },
     });
   } catch (err) {

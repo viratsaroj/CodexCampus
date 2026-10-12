@@ -13,11 +13,37 @@ const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const { rows } = await db.query(
-      'SELECT id, full_name, email, mobile, college_name, course, branch, grad_year, role, profile_photo FROM users WHERE id = $1',
+      'SELECT id, full_name, email, mobile, college_name, course, branch, grad_year, role, department_code, profile_photo FROM users WHERE id = $1',
       [req.user.userId]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
-    res.status(200).json({ user: rows[0] });
+
+    const user = rows[0];
+
+    // ── Self-healing backfill for faculty whose branch was never saved ────────
+    // This covers faculty who registered before the bug was fixed.  If branch is
+    // NULL but we have a department_code, look it up in faculty_requests and
+    // persist it now so every subsequent call returns the correct value.
+    if (user.role === 'faculty' && !user.branch && user.department_code) {
+      try {
+        const { rows: frRows } = await db.query(
+          `SELECT department FROM faculty_requests WHERE generated_code = $1 LIMIT 1`,
+          [user.department_code]
+        );
+        if (frRows.length > 0 && frRows[0].department) {
+          const dept = frRows[0].department;
+          await db.query('UPDATE users SET branch = $1 WHERE id = $2', [dept, user.id]);
+          user.branch = dept;
+        }
+      } catch (backfillErr) {
+        // Non-fatal — return the profile without branch rather than erroring
+        console.warn('Branch backfill warning:', backfillErr.message);
+      }
+    }
+
+    // Never expose department_code or password hash to the client
+    delete user.department_code;
+    res.status(200).json({ user });
   } catch (err) {
     console.error('Get profile error:', err);
     res.status(500).json({ error: 'Failed to fetch profile' });
