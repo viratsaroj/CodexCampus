@@ -1629,9 +1629,9 @@ const DeptProjectRow = ({
         </div>
 
         <div className="flex items-center gap-3 shrink-0" onClick={e => e.stopPropagation()}>
-          <div className="hidden sm:flex flex-wrap gap-1">
+          <div className="hidden sm:flex flex-wrap gap-1 max-w-xs overflow-hidden">
             {(p.tech_stacks ?? []).filter(Boolean).slice(0, 3).map(t => (
-              <span key={t} className="bg-slate-700 px-2 py-0.5 rounded text-xs">{t}</span>
+              <span key={t} className="bg-slate-700 px-2 py-0.5 rounded text-xs max-w-[10rem] truncate">{t}</span>
             ))}
           </div>
 
