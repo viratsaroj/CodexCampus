@@ -13,7 +13,7 @@ const requireAuth = async (req, res, next) => {
   // Verify JWT first — if this throws, reject immediately.
   let decoded;
   try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret', { algorithms: ['HS256'] });
+    decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
   } catch (err) {
     console.error('JWT Error:', err);
     return res.status(401).json({ error: 'Unauthorized: Invalid token' });

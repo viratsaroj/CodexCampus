@@ -38,10 +38,13 @@ app.use(cors({
 
 app.use(express.json({ limit: '1mb' }));
 
-// Global Rate Limiter: 150 requests per 15 minutes per IP
+// Global Rate Limiter: 500 requests per 15 minutes per IP.
+// Raised from 150 — sensitive endpoints (send-otp, login, forgot-password) have their
+// own tight per-route limiters, so the global limit only needs to block true floods.
+// Students on shared college Wi-Fi all share one IP; 150 was too low for normal use.
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 150,
+  max: 500,
   message: { error: 'Too many requests from this IP, please try again after 15 minutes.' },
   standardHeaders: true,
   legacyHeaders: false,

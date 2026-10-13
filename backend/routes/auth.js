@@ -605,10 +605,11 @@ router.get('/approve-college', async (req, res) => {
       [token]
     );
 
-    // Notify all pending requests from the same domain
+    // Notify all OTHER pending requests from the same domain (exclude the original row
+    // so the original requester does not receive two emails — they are notified below).
     const { rows: pendingRows } = await db.query(
-      `SELECT * FROM college_requests WHERE domain = $1 AND status = 'pending'`,
-      [request.domain]
+      `SELECT * FROM college_requests WHERE domain = $1 AND status = 'pending' AND id != $2`,
+      [request.domain, request.id]
     );
 
     for (const pending of pendingRows) {
@@ -624,7 +625,7 @@ router.get('/approve-college', async (req, res) => {
       );
     }
 
-    // Also notify the original requester if not already in the loop
+    // Notify the original requester exactly once
     await sendCollegeApprovedNotification({
       studentEmail: request.student_email,
       studentName: request.student_name,
