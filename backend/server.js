@@ -48,29 +48,39 @@ const globalLimiter = rateLimit({
 });
 app.use(globalLimiter);
 
-// Auth Specific Limiter: 10 requests per hour per IP (for OTPs)
-const authLimiter = rateLimit({
+// OTP send limiter: 30 per hour per IP.
+// Students on shared college Wi-Fi (NAT) all share one IP, so this must be
+// high enough for a realistic number of concurrent sign-ups.
+const otpLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 10,
-  message: { error: 'Too many authentication attempts, please try again after an hour.' },
+  max: 30,
+  message: { error: 'Too many OTP requests from this network, please try again after an hour.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
 
-// Department Code Limiter: 5 attempts per hour per IP
-// Prevents brute-force guessing of department codes
-const codeLimiter = rateLimit({
+// Login limiter: 40 per hour per IP (covers multiple students on same Wi-Fi).
+const loginLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 5,
-  message: { error: 'Too many code validation attempts. Please try again after an hour.' },
+  max: 40,
+  message: { error: 'Too many login attempts, please try again after an hour.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
 
-// Check-email Limiter: 20 per hour per IP — prevents user enumeration
-const checkEmailLimiter = rateLimit({
+// Forgot/reset password limiter: 20 per hour per IP.
+const forgotLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 20,
+  message: { error: 'Too many password reset attempts, please try again after an hour.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Check-email limiter: 60 per hour per IP — fires once per signup attempt.
+const checkEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 60,
   message: { error: 'Too many requests. Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -108,10 +118,16 @@ const userRoutes       = require('./routes/users');
 const adminRoutes      = require('./routes/admin');
 const { router: evaluationRoutes, marksRouter } = require('./routes/evaluations');
 
-app.use('/api/auth/check-email', checkEmailLimiter);
-app.use('/api/auth', authLimiter, authRoutes);
-// Extra tight limit specifically on send-otp when used for dept code validation
-app.use('/api/auth/send-otp', codeLimiter);
+// Apply limiters only to the specific endpoints that need them.
+// Do NOT apply a single limiter to all of /api/auth — that causes every signup
+// step (check-email + send-otp + register) to share one tiny budget, which
+// breaks students on shared college Wi-Fi where many IPs are NATted to one.
+app.use('/api/auth/check-email',    checkEmailLimiter);
+app.use('/api/auth/send-otp',       otpLimiter);
+app.use('/api/auth/login',          loginLimiter);
+app.use('/api/auth/forgot-password', forgotLimiter);
+app.use('/api/auth/reset-password',  forgotLimiter);
+app.use('/api/auth', authRoutes);
 app.use('/api/projects', marksRouter);   // marks + claim endpoints on /api/projects/:id/*
 app.use('/api/projects', projectRoutes);
 app.use('/api/evaluations', evaluationRoutes);
