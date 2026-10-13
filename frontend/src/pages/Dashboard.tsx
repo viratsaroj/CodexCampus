@@ -212,7 +212,6 @@ const ProjectEditModal = ({ project, loading, error, onChange, onClose, onSave }
 
   useEffect(() => {
     const scrollY = window.scrollY;
-    window.scrollTo(0, 0);
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = '';
