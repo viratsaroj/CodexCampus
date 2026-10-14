@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Users, Building2, FolderOpen, Globe, Search,
   ChevronLeft, ChevronRight, ExternalLink, RefreshCw,
@@ -31,7 +31,9 @@ const TABS: AdminTab[] = [
 
 // ─────────────────────────────────────────────────────────────────────────────
 const AdminDashboard = () => {
-  const [tab, setTab] = useState('overview');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab') ?? 'overview';
+  const setTab = (id: string) => setSearchParams({ tab: id }, { replace: true });
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
