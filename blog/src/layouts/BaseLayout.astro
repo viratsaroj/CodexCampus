@@ -72,7 +72,7 @@ const fullTitle = `${title} | CodexCampus Blog`;
 
     <!-- Navbar -->
     <nav class="relative z-10 border-b border-slate-800/60 backdrop-blur-sm bg-slate-950/80 px-4 py-4">
-      <div class="max-w-3xl mx-auto flex items-center justify-between">
+      <div class="max-w-5xl mx-auto flex items-center justify-between">
         <a href="https://codexcampus.com" class="flex items-center gap-2 group">
           <img src="https://codexcampus.com/logo.png" alt="CodexCampus" class="h-8 w-auto" />
           <span class="text-lg font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-blue-400">
@@ -94,15 +94,19 @@ const fullTitle = `${title} | CodexCampus Blog`;
     </main>
 
     <!-- Footer -->
-    <footer class="relative z-10 border-t border-slate-800/50 py-8 mt-12 text-center text-xs text-slate-500">
-      <div class="flex items-center justify-center gap-4 mb-3">
-        <a href="https://codexcampus.com" class="hover:text-cyan-400 transition">Main App</a>
-        <span>·</span>
-        <a href="https://github.com/codexcampushq" target="_blank" rel="noopener noreferrer" class="hover:text-white transition">GitHub</a>
-        <span>·</span>
-        <a href="https://twitter.com/codexcampushq" target="_blank" rel="noopener noreferrer" class="hover:text-white transition">Twitter</a>
+    <footer class="relative z-10 border-t border-slate-800/50 py-8 mt-12 text-xs text-slate-500">
+      <div class="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <a href="https://codexcampus.com" class="hover:text-cyan-400 transition">Main App</a>
+          <span>·</span>
+          <a href="https://github.com/codexcampushq" target="_blank" rel="noopener noreferrer" class="hover:text-white transition">GitHub</a>
+          <span>·</span>
+          <a href="https://twitter.com/codexcampushq" target="_blank" rel="noopener noreferrer" class="hover:text-white transition">Twitter</a>
+          <span>·</span>
+          <a href="https://instagram.com/codexcampushq" target="_blank" rel="noopener noreferrer" class="hover:text-pink-400 transition">Instagram</a>
+        </div>
+        <span>&copy; {new Date().getFullYear()} CodexCampus. All rights reserved.</span>
       </div>
-      &copy; {new Date().getFullYear()} CodexCampus. All rights reserved.
     </footer>
 
   </body>
