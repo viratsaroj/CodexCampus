@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { Menu, X, BookOpen, LogOut, FolderOpen, Bookmark, User, BarChart3, ShieldCheck, Rss } from 'lucide-react';
 import LoginModal from './LoginModal';
 import ContactModal from './ContactModal';
-import { getValidToken } from '../utils/api';
+import { getValidToken, api } from '../utils/api';
 
 interface StoredUser {
   fullName?: string;
@@ -35,9 +36,13 @@ const Navbar = () => {
     return () => window.removeEventListener('open-login-modal', handler);
   }, []);
 
-  const handleLogout = () => {
+  const qc = useQueryClient();
+  const handleLogout = async () => {
+    // Clear the HttpOnly cookie on the server first, then wipe local state
+    try { await api.post('/api/auth/logout', {}); } catch { /* non-fatal */ }
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    qc.clear(); // wipe React Query cache so stale data isn't shown on re-login
     setMobileOpen(false);
     navigate('/');
     window.location.reload();

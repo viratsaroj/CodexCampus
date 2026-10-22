@@ -4,11 +4,19 @@ const db = require('../db');
 const requireAuth = async (req, res, next) => {
   const authHeader = req.headers.authorization;
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Unauthorized: No token provided' });
+  // Accept token from either the Authorization header (legacy localStorage path)
+  // or the HttpOnly cookie (new secure path).  Header takes precedence so that
+  // existing API calls keep working without any changes.
+  let token = null;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.split(' ')[1];
+  } else if (req.cookies && req.cookies.cc_token) {
+    token = req.cookies.cc_token;
   }
 
-  const token = authHeader.split(' ')[1];
+  if (!token) {
+    return res.status(401).json({ error: 'Unauthorized: No token provided' });
+  }
 
   // Verify JWT first — if this throws, reject immediately.
   let decoded;

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Users, Building2, FolderOpen, Globe, Search,
   ChevronLeft, ChevronRight, ExternalLink, RefreshCw,
@@ -95,16 +96,12 @@ interface OverviewData {
 }
 
 const OverviewTab = () => {
-  const [data, setData]       = useState<OverviewData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError]     = useState('');
-
-  useEffect(() => {
-    api.get<OverviewData & { error?: string }>('/api/admin/stats')
-      .then(d => { if (d.error) throw new Error(d.error); setData(d); })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, []);
+  const { data, isLoading: loading, error: fetchError } = useQuery({
+    queryKey: ['admin-stats'],
+    queryFn: () => api.get<OverviewData & { error?: string }>('/api/admin/stats'),
+    staleTime: 60_000,
+  });
+  const error = fetchError instanceof Error ? fetchError.message : '';
 
   if (loading) return <Spinner />;
   if (error)   return <ErrorBox msg={error} />;
@@ -166,16 +163,13 @@ const OverviewTab = () => {
 interface College { college_name: string; student_count: number; faculty_count: number; project_count: number; }
 
 const CollegesTab = () => {
-  const [colleges, setColleges] = useState<College[]>([]);
-  const [loading, setLoading]   = useState(true);
-  const [error, setError]       = useState('');
-
-  useEffect(() => {
-    api.get<{ error?: string; colleges: College[] }>('/api/admin/colleges')
-      .then(d => { if (d.error) throw new Error(d.error); setColleges(d.colleges); })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, []);
+  const { data: collegeData, isLoading: loading, error: fetchError } = useQuery({
+    queryKey: ['admin-colleges'],
+    queryFn: () => api.get<{ error?: string; colleges: College[] }>('/api/admin/colleges'),
+    staleTime: 5 * 60_000,
+  });
+  const error = fetchError instanceof Error ? fetchError.message : '';
+  const colleges = collegeData?.colleges ?? [];
 
   if (loading) return <Spinner />;
   if (error)   return <ErrorBox msg={error} />;
@@ -203,11 +197,8 @@ interface AdminUser {
 }
 
 const UsersTab = () => {
-  const [users, setUsers]         = useState<AdminUser[]>([]);
-  const [total, setTotal]         = useState(0);
+  const qc = useQueryClient();
   const [page, setPage]           = useState(1);
-  const [loading, setLoading]     = useState(false);
-  const [error, setError]         = useState('');
   const [search, setSearch]       = useState('');
   const debouncedSearch           = useDebouncedValue(search);
   const [roleFilter, setRoleFilter] = useState('');
@@ -217,18 +208,20 @@ const UsersTab = () => {
   const [delMsg, setDelMsg]       = useState('');
   const LIMIT = 40;
 
-  const fetchUsers = useCallback(() => {
-    setLoading(true); setError('');
-    const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
-    if (debouncedSearch) p.set('search', debouncedSearch);
-    if (roleFilter)      p.set('role', roleFilter);
-    api.get<{ error?: string; users: AdminUser[]; total: number }>(`/api/admin/users?${p}`)
-      .then(d => { if (d.error) throw new Error(d.error); setUsers(d.users); setTotal(d.total); })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [page, debouncedSearch, roleFilter]);
-
-  useEffect(() => { fetchUsers(); }, [fetchUsers]);
+  const usersQueryKey = ['admin-users', page, debouncedSearch, roleFilter] as const;
+  const { data: usersData, isLoading: loading, error: fetchError } = useQuery({
+    queryKey: usersQueryKey,
+    queryFn: () => {
+      const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+      if (debouncedSearch) p.set('search', debouncedSearch);
+      if (roleFilter)      p.set('role', roleFilter);
+      return api.get<{ error?: string; users: AdminUser[]; total: number }>(`/api/admin/users?${p}`);
+    },
+    staleTime: 30_000,
+  });
+  const users = usersData?.users ?? [];
+  const total = usersData?.total ?? 0;
+  const error = fetchError instanceof Error ? fetchError.message : '';
 
   const handleDelete = async () => {
     if (!delTarget) return;
@@ -240,7 +233,10 @@ const UsersTab = () => {
     setDelLoading(false);
     if (res.error) { setDelMsg(res.error); return; }
     setDelMsg(res.message || 'Done.');
-    setTimeout(() => { setDelTarget(null); setDelMsg(''); fetchUsers(); }, 1200);
+    setTimeout(() => {
+      setDelTarget(null); setDelMsg('');
+      void qc.invalidateQueries({ queryKey: ['admin-users'] });
+    }, 1200);
   };
 
   const handleExport = (all: boolean) => {
@@ -268,7 +264,7 @@ const UsersTab = () => {
           <option value="student">Students</option>
           <option value="faculty">Faculty</option>
         </select>
-        <button type="button" onClick={fetchUsers} className="p-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
+        <button type="button" onClick={() => void qc.invalidateQueries({ queryKey: ['admin-users'] })} className="p-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
         </button>
         <button type="button" onClick={() => handleExport(false)} title="Download filtered CSV"
@@ -371,11 +367,8 @@ interface AdminProject {
 
 const ProjectsTab = () => {
   const navigate = useNavigate();
-  const [projects, setProjects] = useState<AdminProject[]>([]);
-  const [total, setTotal]       = useState(0);
+  const qc = useQueryClient();
   const [page, setPage]         = useState(1);
-  const [loading, setLoading]   = useState(false);
-  const [error, setError]       = useState('');
   const [search, setSearch]     = useState('');
   const debouncedSearch         = useDebouncedValue(search);
   const [statusFilter, setStatusFilter] = useState('');
@@ -383,27 +376,29 @@ const ProjectsTab = () => {
   const [delLoading, setDelLoading] = useState(false);
   const LIMIT = 40;
 
-  const fetchProjects = useCallback(() => {
-    setLoading(true); setError('');
-    const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
-    if (debouncedSearch) p.set('search', debouncedSearch);
-    if (statusFilter)    p.set('status', statusFilter);
-    api.get<{ error?: string; projects: AdminProject[]; total: number }>(`/api/admin/projects?${p}`)
-      .then(d => { if (d.error) throw new Error(d.error); setProjects(d.projects); setTotal(d.total); })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [page, debouncedSearch, statusFilter]);
-
-  useEffect(() => { fetchProjects(); }, [fetchProjects]);
+  const projQueryKey = ['admin-projects', page, debouncedSearch, statusFilter] as const;
+  const { data: projData, isLoading: loading, error: fetchError } = useQuery({
+    queryKey: projQueryKey,
+    queryFn: () => {
+      const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+      if (debouncedSearch) p.set('search', debouncedSearch);
+      if (statusFilter)    p.set('status', statusFilter);
+      return api.get<{ error?: string; projects: AdminProject[]; total: number }>(`/api/admin/projects?${p}`);
+    },
+    staleTime: 30_000,
+  });
+  const projects = projData?.projects ?? [];
+  const total    = projData?.total ?? 0;
+  const error    = fetchError instanceof Error ? fetchError.message : '';
 
   const handleDelete = async () => {
     if (delId === null) return;
     setDelLoading(true);
     const res = await api.delete<{ message?: string; error?: string }>(`/api/admin/projects/${delId}`);
     setDelLoading(false);
-    if (res.error) { setError(res.error); setDelId(null); return; }
+    if (res.error) { setDelId(null); return; }
     setDelId(null);
-    fetchProjects();
+    void qc.invalidateQueries({ queryKey: ['admin-projects'] });
   };
 
   const handleExport = (all: boolean) => {
@@ -432,7 +427,7 @@ const ProjectsTab = () => {
           <option value="Need Maintainers">Need Maintainers</option>
           <option value="Active FYP">Active FYP</option>
         </select>
-        <button type="button" onClick={fetchProjects} className="p-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
+        <button type="button" onClick={() => void qc.invalidateQueries({ queryKey: ['admin-projects'] })} className="p-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
         </button>
         <button type="button" onClick={() => handleExport(false)} title="Download filtered CSV"
@@ -530,28 +525,32 @@ interface FacultyRequest {
 }
 
 const RequestsTab = () => {
+  const qc = useQueryClient();
   const [subTab, setSubTab] = useState<'colleges' | 'faculty'>('colleges');
   const [statusFilter, setStatusFilter] = useState('pending');
-  const [collegeReqs, setCollegeReqs] = useState<CollegeRequest[]>([]);
-  const [facultyReqs, setFacultyReqs] = useState<FacultyRequest[]>([]);
-  const [loading, setLoading] = useState(false);
   const [actionMsg, setActionMsg] = useState<Record<number, string>>({});
 
-  const fetch = useCallback(() => {
-    setLoading(true);
-    const p = statusFilter ? `?status=${statusFilter}` : '';
-    if (subTab === 'colleges') {
-      api.get<{ requests: CollegeRequest[] }>(`/api/admin/requests/colleges${p}`)
-        .then(d => setCollegeReqs(d.requests || []))
-        .finally(() => setLoading(false));
-    } else {
-      api.get<{ requests: FacultyRequest[] }>(`/api/admin/requests/faculty${p}`)
-        .then(d => setFacultyReqs(d.requests || []))
-        .finally(() => setLoading(false));
-    }
-  }, [subTab, statusFilter]);
-
-  useEffect(() => { fetch(); }, [fetch]);
+  const { data: collegeReqData, isLoading: loadingCollege } = useQuery({
+    queryKey: ['admin-requests-colleges', statusFilter],
+    queryFn: () => {
+      const p = statusFilter ? `?status=${statusFilter}` : '';
+      return api.get<{ requests: CollegeRequest[] }>(`/api/admin/requests/colleges${p}`);
+    },
+    enabled: subTab === 'colleges',
+    staleTime: 30_000,
+  });
+  const { data: facultyReqData, isLoading: loadingFaculty } = useQuery({
+    queryKey: ['admin-requests-faculty', statusFilter],
+    queryFn: () => {
+      const p = statusFilter ? `?status=${statusFilter}` : '';
+      return api.get<{ requests: FacultyRequest[] }>(`/api/admin/requests/faculty${p}`);
+    },
+    enabled: subTab === 'faculty',
+    staleTime: 30_000,
+  });
+  const loading = subTab === 'colleges' ? loadingCollege : loadingFaculty;
+  const collegeReqs = collegeReqData?.requests ?? [];
+  const facultyReqs = facultyReqData?.requests ?? [];
 
   const doAction = async (id: number, action: 'approve' | 'reject') => {
     const path = subTab === 'colleges'
@@ -559,7 +558,11 @@ const RequestsTab = () => {
       : `/api/admin/requests/faculty/${id}/${action}`;
     const res = await api.post<{ message?: string; error?: string }>(path, {});
     setActionMsg(prev => ({ ...prev, [id]: res.message || res.error || 'Done.' }));
-    setTimeout(() => { fetch(); setActionMsg(prev => { const n = { ...prev }; delete n[id]; return n; }); }, 1500);
+    setTimeout(() => {
+      void qc.invalidateQueries({ queryKey: ['admin-requests-colleges'] });
+      void qc.invalidateQueries({ queryKey: ['admin-requests-faculty'] });
+      setActionMsg(prev => { const n = { ...prev }; delete n[id]; return n; });
+    }, 1500);
   };
 
   const statusColor: Record<string, string> = {
@@ -681,31 +684,30 @@ const reportStatusBadge: Record<string, string> = {
 
 const ReportsTab = () => {
   const navigate = useNavigate();
-  const [reports, setReports]   = useState<Report[]>([]);
-  const [total, setTotal]       = useState(0);
+  const qc = useQueryClient();
   const [page, setPage]         = useState(1);
-  const [loading, setLoading]   = useState(false);
   const [statusFilter, setStatusFilter]     = useState('open');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [targetFilter, setTargetFilter]     = useState('');
   const LIMIT = 40;
 
-  const fetch = useCallback(() => {
-    setLoading(true);
-    const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
-    if (statusFilter)   p.set('status', statusFilter);
-    if (categoryFilter) p.set('category', categoryFilter);
-    if (targetFilter)   p.set('target_type', targetFilter);
-    api.get<{ reports: Report[]; total: number }>(`/api/admin/reports?${p}`)
-      .then(d => { setReports(d.reports || []); setTotal(d.total || 0); })
-      .finally(() => setLoading(false));
-  }, [page, statusFilter, categoryFilter, targetFilter]);
-
-  useEffect(() => { fetch(); }, [fetch]);
+  const { data: reportsData, isLoading: loading } = useQuery({
+    queryKey: ['admin-reports', page, statusFilter, categoryFilter, targetFilter],
+    queryFn: () => {
+      const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+      if (statusFilter)   p.set('status', statusFilter);
+      if (categoryFilter) p.set('category', categoryFilter);
+      if (targetFilter)   p.set('target_type', targetFilter);
+      return api.get<{ reports: Report[]; total: number }>(`/api/admin/reports?${p}`);
+    },
+    staleTime: 30_000,
+  });
+  const reports = reportsData?.reports ?? [];
+  const total   = reportsData?.total ?? 0;
 
   const updateStatus = async (id: number, status: string) => {
     await api.put<{}>(`/api/admin/reports/${id}/status`, { status });
-    fetch();
+    void qc.invalidateQueries({ queryKey: ['admin-reports'] });
   };
 
   const totalPages = Math.ceil(total / LIMIT);
@@ -736,7 +738,7 @@ const ReportsTab = () => {
           <option value="project">Projects</option>
           <option value="user">Users</option>
         </select>
-        <button type="button" onClick={fetch} className="p-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
+        <button type="button" onClick={() => void qc.invalidateQueries({ queryKey: ['admin-reports'] })} className="p-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
         </button>
       </div>
@@ -819,23 +821,22 @@ const contribStatusBadge: Record<string, string> = {
 };
 
 const ContributionsTab = () => {
-  const [items, setItems]         = useState<Contribution[]>([]);
-  const [total, setTotal]         = useState(0);
+  const qc = useQueryClient();
   const [page, setPage]           = useState(1);
-  const [loading, setLoading]     = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const LIMIT = 40;
 
-  const fetch = useCallback(() => {
-    setLoading(true);
-    const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
-    if (statusFilter) p.set('status', statusFilter);
-    api.get<{ contributions: Contribution[]; total: number }>(`/api/admin/contributions?${p}`)
-      .then(d => { setItems(d.contributions || []); setTotal(d.total || 0); })
-      .finally(() => setLoading(false));
-  }, [page, statusFilter]);
-
-  useEffect(() => { fetch(); }, [fetch]);
+  const { data: contribData, isLoading: loading } = useQuery({
+    queryKey: ['admin-contributions', page, statusFilter],
+    queryFn: () => {
+      const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+      if (statusFilter) p.set('status', statusFilter);
+      return api.get<{ contributions: Contribution[]; total: number }>(`/api/admin/contributions?${p}`);
+    },
+    staleTime: 30_000,
+  });
+  const items = contribData?.contributions ?? [];
+  const total = contribData?.total ?? 0;
 
   const handleExport = () => {
     const token = getValidToken();
@@ -844,12 +845,12 @@ const ContributionsTab = () => {
 
   const updateStatus = async (id: number, status: string) => {
     await api.put<{}>(`/api/admin/contributions/${id}`, { status });
-    fetch();
+    void qc.invalidateQueries({ queryKey: ['admin-contributions'] });
   };
 
   const handleDelete = async (id: number) => {
     await api.delete<{}>(`/api/admin/contributions/${id}`);
-    fetch();
+    void qc.invalidateQueries({ queryKey: ['admin-contributions'] });
   };
 
   const totalPages = Math.ceil(total / LIMIT);
@@ -954,26 +955,24 @@ const maintainStatusBadge: Record<string, string> = {
 };
 
 const MaintainersTab = () => {
-  const [items, setItems]         = useState<MaintainerApp[]>([]);
-  const [total, setTotal]         = useState(0);
+  const qc = useQueryClient();
   const [page, setPage]           = useState(1);
-  const [loading, setLoading]     = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
-  // Note modal state
   const [noteModal, setNoteModal] = useState<{ id: number; targetStatus: string } | null>(null);
   const [noteText, setNoteText]   = useState('');
   const LIMIT = 40;
 
-  const fetchItems = useCallback(() => {
-    setLoading(true);
-    const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
-    if (statusFilter) p.set('status', statusFilter);
-    api.get<{ maintainers: MaintainerApp[]; total: number }>(`/api/admin/maintainers?${p}`)
-      .then(d => { setItems(d.maintainers || []); setTotal(d.total || 0); })
-      .finally(() => setLoading(false));
-  }, [page, statusFilter]);
-
-  useEffect(() => { fetchItems(); }, [fetchItems]);
+  const { data: maintData, isLoading: loading } = useQuery({
+    queryKey: ['admin-maintainers', page, statusFilter],
+    queryFn: () => {
+      const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+      if (statusFilter) p.set('status', statusFilter);
+      return api.get<{ maintainers: MaintainerApp[]; total: number }>(`/api/admin/maintainers?${p}`);
+    },
+    staleTime: 30_000,
+  });
+  const items = maintData?.maintainers ?? [];
+  const total = maintData?.total ?? 0;
 
   const openNoteModal = (id: number, targetStatus: string) => {
     setNoteModal({ id, targetStatus });
@@ -987,12 +986,12 @@ const MaintainersTab = () => {
       adminNote: noteText.trim() || undefined,
     });
     setNoteModal(null);
-    fetchItems();
+    void qc.invalidateQueries({ queryKey: ['admin-maintainers'] });
   };
 
   const handleDelete = async (id: number) => {
     await api.delete<{}>(`/api/admin/maintainers/${id}`);
-    fetchItems();
+    void qc.invalidateQueries({ queryKey: ['admin-maintainers'] });
   };
 
   const totalPages = Math.ceil(total / LIMIT);
@@ -1014,7 +1013,7 @@ const MaintainersTab = () => {
           <option value="accepted">Accepted</option>
           <option value="rejected">Rejected</option>
         </select>
-        <button type="button" onClick={fetchItems}
+        <button type="button" onClick={() => void qc.invalidateQueries({ queryKey: ['admin-maintainers'] })}
           className="p-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
         </button>
@@ -1180,29 +1179,29 @@ const appStatusBadge: Record<string, string> = {
 
 const ApplicationsTab = () => {
   type AppSubTab = 'hq_post' | 'hackathon' | 'problem_statement';
+  const qc = useQueryClient();
   const [subTab, setSubTab]           = useState<AppSubTab>('hq_post');
-  const [items, setItems]             = useState<AdminApplication[]>([]);
-  const [total, setTotal]             = useState(0);
   const [page, setPage]               = useState(1);
-  const [loading, setLoading]         = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const [noteInputs, setNoteInputs]   = useState<Record<number, string>>({});
   const [statusInputs, setStatusInputs] = useState<Record<number, string>>({});
   const [saving, setSaving]           = useState<Record<number, boolean>>({});
   const LIMIT = 40;
 
-  const fetchItems = useCallback(() => {
-    setLoading(true);
-    const p = new URLSearchParams({ page: String(page), limit: String(LIMIT), post_type: subTab });
-    if (statusFilter) p.set('status', statusFilter);
-    api.get<{ applications: AdminApplication[]; total: number }>(`/api/admin/applications?${p}`)
-      .then(d => { setItems(d.applications || []); setTotal(d.total || 0); })
-      .finally(() => setLoading(false));
-  }, [page, subTab, statusFilter]);
-
-  useEffect(() => { fetchItems(); }, [fetchItems]);
   // Reset page on sub-tab change
   useEffect(() => { setPage(1); }, [subTab]);
+
+  const { data: appsData, isLoading: loading } = useQuery({
+    queryKey: ['admin-applications', page, subTab, statusFilter],
+    queryFn: () => {
+      const p = new URLSearchParams({ page: String(page), limit: String(LIMIT), post_type: subTab });
+      if (statusFilter) p.set('status', statusFilter);
+      return api.get<{ applications: AdminApplication[]; total: number }>(`/api/admin/applications?${p}`);
+    },
+    staleTime: 30_000,
+  });
+  const items = appsData?.applications ?? [];
+  const total = appsData?.total ?? 0;
 
   const saveItem = async (id: number) => {
     setSaving(s => ({ ...s, [id]: true }));
@@ -1211,12 +1210,12 @@ const ApplicationsTab = () => {
     if (noteInputs[id]   !== undefined) body.adminNote = noteInputs[id];
     await api.put<{}>(`/api/admin/applications/${id}`, body);
     setSaving(s => ({ ...s, [id]: false }));
-    fetchItems();
+    void qc.invalidateQueries({ queryKey: ['admin-applications'] });
   };
 
   const deleteItem = async (id: number) => {
     await api.delete<{}>(`/api/admin/applications/${id}`);
-    fetchItems();
+    void qc.invalidateQueries({ queryKey: ['admin-applications'] });
   };
 
   const handleExport = async () => {
@@ -1268,7 +1267,7 @@ const ApplicationsTab = () => {
           <option value="accepted">Accepted</option>
           <option value="rejected">Rejected</option>
         </select>
-        <button type="button" onClick={fetchItems} className="p-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
+        <button type="button" onClick={() => void qc.invalidateQueries({ queryKey: ['admin-applications'] })} className="p-2 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
         </button>
         <button type="button" onClick={handleExport}
@@ -1440,8 +1439,7 @@ const PasswordConfirmModal = ({ onConfirm, onClose }: PwdConfirmProps) => {
 };
 
 const IdeaVaultTab = () => {
-  const [ideas, setIdeas]             = useState<Idea[]>([]);
-  const [loading, setLoading]         = useState(false);
+  const qc = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [formOpen, setFormOpen]       = useState(false);
@@ -1455,17 +1453,17 @@ const IdeaVaultTab = () => {
 
   const inputClass = 'w-full bg-slate-800/50 border border-slate-700 rounded-lg p-2.5 text-white text-sm focus:ring-2 focus:ring-cyan-500 outline-none placeholder-gray-500 transition';
 
-  const fetchIdeas = useCallback(() => {
-    setLoading(true);
-    const p = new URLSearchParams();
-    if (statusFilter)   p.set('status', statusFilter);
-    if (priorityFilter) p.set('priority', priorityFilter);
-    api.get<{ ideas: Idea[] }>(`/api/admin/ideas?${p}`)
-      .then(d => setIdeas(d.ideas || []))
-      .finally(() => setLoading(false));
-  }, [statusFilter, priorityFilter]);
-
-  useEffect(() => { fetchIdeas(); }, [fetchIdeas]);
+  const { data: ideasData, isLoading: loading } = useQuery({
+    queryKey: ['admin-ideas', statusFilter, priorityFilter],
+    queryFn: () => {
+      const p = new URLSearchParams();
+      if (statusFilter)   p.set('status', statusFilter);
+      if (priorityFilter) p.set('priority', priorityFilter);
+      return api.get<{ ideas: Idea[] }>(`/api/admin/ideas?${p}`);
+    },
+    staleTime: 30_000,
+  });
+  const ideas = ideasData?.ideas ?? [];
 
   const openNew = () => { setEditingId(null); setForm(emptyIdeaForm()); setFormError(''); setFormOpen(true); };
   const openEdit = (idea: Idea) => {
@@ -1491,7 +1489,7 @@ const IdeaVaultTab = () => {
         await api.post<{}>('/api/admin/ideas', form);
       }
       closeForm();
-      fetchIdeas();
+      void qc.invalidateQueries({ queryKey: ['admin-ideas'] });
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Failed to save idea.');
     } finally { setFormLoading(false); }
@@ -1500,15 +1498,14 @@ const IdeaVaultTab = () => {
   const handleDelete = async (id: number) => {
     await api.delete<{}>(`/api/admin/ideas/${id}`);
     setConfirmDelete(null);
-    fetchIdeas();
+    void qc.invalidateQueries({ queryKey: ['admin-ideas'] });
   };
 
   const handlePublishRequest = async (id: number, _password: string) => {
-    // Password is visually confirmed on frontend; backend trusts the JWT role
     await api.put<{}>(`/api/admin/ideas/${id}/publish-request`, {});
     setActionMsg(m => ({ ...m, [id]: 'Marked as publish requested!' }));
     setTimeout(() => setActionMsg(m => { const n = { ...m }; delete n[id]; return n; }), 2500);
-    fetchIdeas();
+    void qc.invalidateQueries({ queryKey: ['admin-ideas'] });
   };
 
   const setF = (k: keyof IdeaFormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -1534,7 +1531,7 @@ const IdeaVaultTab = () => {
             <option value="">All Priorities</option>
             {IDEA_PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
           </select>
-          <button type="button" onClick={fetchIdeas} className="p-1.5 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
+          <button type="button" onClick={() => void qc.invalidateQueries({ queryKey: ['admin-ideas'] })} className="p-1.5 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-400 hover:text-white transition">
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           </button>
           <button type="button" onClick={openNew}

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ExternalLink, X, Building2 } from 'lucide-react';
 import { api } from '../utils/api';
 
@@ -95,15 +96,14 @@ const AddToVault = () => {
     expiresAt: '',
   });
 
-  const [availableColleges, setAvailableColleges] = useState<string[]>([]);
-
-  // Fetch registered colleges (superadmin only)
-  useEffect(() => {
-    if (!isSuperAdmin) return;
-    api.get<{ colleges: { college_name: string }[] }>('/api/admin/colleges')
-      .then(d => setAvailableColleges((d.colleges || []).map(c => c.college_name)))
-      .catch(() => {});
-  }, [isSuperAdmin]);
+  // Fetch registered colleges (superadmin only) — shared cache with AdminDashboard CollegesTab
+  const { data: collegeListData } = useQuery({
+    queryKey: ['admin-colleges'],
+    queryFn: () => api.get<{ colleges: { college_name: string }[] }>('/api/admin/colleges'),
+    enabled: isSuperAdmin,
+    staleTime: 5 * 60_000,
+  });
+  const availableColleges = (collegeListData?.colleges ?? []).map(c => c.college_name);
 
   const setField = (field: keyof FormState) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {

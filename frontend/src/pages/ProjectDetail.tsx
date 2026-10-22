@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft, ExternalLink, User, Building2, GitBranch,
   Calendar, Bookmark, BookmarkCheck, Zap, Bug, CheckCircle2,
@@ -424,25 +425,73 @@ const ReportModal = ({ projectId, onClose }: ReportModalProps) => {
 const ProjectDetail = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const qc = useQueryClient();
 
-  const [project, setProject] = useState<Project | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
-  const [saveLoading, setSaveLoading] = useState(false);
-  const [contributeMode, setContributeMode] = useState<'contribute' | 'maintain' | null>(null);
-  const [showReport, setShowReport] = useState(false);
-  // Apply modal for superadmin post types
-  const [showApply, setShowApply]   = useState(false);
-  const [applyModalKey, setApplyModalKey] = useState(0);
-  // Acknowledgement state (optimistic)
-  const [isAcked, setIsAcked]       = useState(false);
-
-  // ── Faculty mark state ────────────────────────────────────────────────────
   const currentUser = getUser();
   const isFaculty = currentUser.role === 'faculty';
   const currentUserId = currentUser.id as number | undefined;
-  const [existingMark, setExistingMark] = useState<{ marks: number; max_marks: number; remarks: string | null } | null>(null);
+
+  const [contributeMode, setContributeMode] = useState<'contribute' | 'maintain' | null>(null);
+  const [showReport, setShowReport] = useState(false);
+  const [showApply, setShowApply]   = useState(false);
+  const [applyModalKey, setApplyModalKey] = useState(0);
+
+  // ── React Query: project detail ───────────────────────────────────────────
+  // Seeded from the explore-projects cache when available (stale-while-revalidate).
+  // placeholderData pulls the matching entry from the vault list so the page
+  // renders immediately with cached content even before the detail fetch returns.
+  const {
+    data: projectData,
+    isLoading: loading,
+    error: projectFetchError,
+  } = useQuery({
+    queryKey: ['project', id],
+    queryFn: () => api.get<{ error?: string; project?: Project }>(`/api/projects/${id}`),
+    enabled: !!id,
+    staleTime: 30_000,
+    placeholderData: () => {
+      // Pull from explore-projects cache if already loaded
+      type CachedList = Project[] | undefined;
+      const cached = qc.getQueriesData<CachedList>({ queryKey: ['explore-projects'] });
+      for (const [, data] of cached) {
+        if (!Array.isArray(data)) continue;
+        const found = data.find(p => String(p.id) === id);
+        if (found) return { project: found };
+      }
+      return undefined;
+    },
+  });
+  const project = projectData?.project ?? null;
+  const error = projectFetchError instanceof Error ? projectFetchError.message : (projectFetchError ? 'Failed to load project' : '');
+
+  // Pre-seed acknowledgement from project data
+  const [isAcked, setIsAcked] = useState(false);
+  useEffect(() => {
+    if (project?.acknowledged) setIsAcked(true);
+  }, [project?.acknowledged]);
+
+  // ── React Query: saved state ──────────────────────────────────────────────
+  // Shared cache key with ExploreVault so bookmarks are consistent across pages
+  const { data: savedData } = useQuery({
+    queryKey: ['saved-ids'],
+    queryFn: () => api.get<{ projects?: { id: number }[] }>('/api/users/saved'),
+    staleTime: 60_000,
+  });
+  const saved = (savedData?.projects ?? []).some(p => String(p.id) === id);
+  const [saveLoading, setSaveLoading] = useState(false);
+
+  // ── React Query: faculty mark ─────────────────────────────────────────────
+  const { data: markData } = useQuery({
+    queryKey: ['project-mark', id],
+    queryFn: () => api.get<{ mark?: { marks: number; max_marks: number; remarks: string | null } | null }>(
+      `/api/projects/${id}/marks`
+    ),
+    enabled: isFaculty && !!id,
+    staleTime: 30_000,
+  });
+  const existingMark = markData?.mark ?? null;
+
+  // ── Mark form local state (stays local — not cached) ─────────────────────
   const [showMarkForm, setShowMarkForm]   = useState(false);
   const [markInput, setMarkInput]         = useState('');
   const [maxMarkInput, setMaxMarkInput]   = useState('100');
@@ -450,54 +499,18 @@ const ProjectDetail = () => {
   const [savingMark, setSavingMark]       = useState(false);
   const [markError, setMarkError]         = useState('');
   const [markSaved, setMarkSaved]         = useState(false);
-  // Rubric template derived from the project's evaluation group (localStorage)
+
+  // Sync mark form fields when cached mark data loads / updates
+  useEffect(() => {
+    if (existingMark) {
+      setMarkInput(String(existingMark.marks));
+      setMaxMarkInput(String(existingMark.max_marks));
+      setRemarkInput(existingMark.remarks ?? '');
+    }
+  }, [existingMark]);
+
+  // ── Rubric template (localStorage — no API call needed) ───────────────────
   const [rubricTemplate, setRubricTemplate] = useState<RubricTemplate | null>(null);
-
-  useEffect(() => {
-    const fetchProject = async () => {
-      setLoading(true);
-      setError('');
-      try {
-        const [data, savedData] = await Promise.all([
-          api.get<{ error?: string; project?: Project }>(`/api/projects/${id}`),
-          api.get<{ projects?: { id: number }[] }>('/api/users/saved'),
-        ]);
-        if (data.error) throw new Error(data.error);
-        if (data.project) {
-          setProject(data.project);
-          // Pre-seed acknowledgement state from API
-          if (data.project.acknowledged) setIsAcked(true);
-        }
-        // Seed saved state so bookmark reflects real DB state on first load
-        const savedSet = new Set((savedData.projects ?? []).map((p) => p.id));
-        setSaved(savedSet.has(Number(id)));
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load project');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchProject();
-  }, [id]);
-
-  // Fetch existing mark for this project (faculty only)
-  useEffect(() => {
-    if (!isFaculty || !id) return;
-    api.get<{ mark?: { marks: number; max_marks: number; remarks: string | null } | null }>(
-      `/api/projects/${id}/marks`
-    ).then(data => {
-      if (data.mark) {
-        setExistingMark(data.mark);
-        setMarkInput(String(data.mark.marks));
-        setMaxMarkInput(String(data.mark.max_marks));
-        setRemarkInput(data.mark.remarks ?? '');
-      }
-    }).catch(() => { /* marks panel stays hidden on error */ });
-  }, [id, isFaculty]);
-
-  // Load rubric template for this project's evaluation group (from localStorage).
-  // Falls back to DEFAULT_RUBRIC_CRITERIA so the rubric editor always shows for
-  // grouped projects even when no custom template has been saved yet.
   useEffect(() => {
     if (!isFaculty || !project) return;
     if (project.evaluation_group_id) {
@@ -511,7 +524,6 @@ const ProjectDetail = () => {
           setGroupRubric(groupId, all[0].id);
           setRubricTemplate(all[0]);
         } else {
-          // No saved templates at all — use the built-in default criteria
           setRubricTemplate({
             id: `default_${groupId}`,
             name: 'Default Marking Scheme',
@@ -542,7 +554,8 @@ const ProjectDetail = () => {
         { marks, max_marks: maxMarks, remarks: remarkInput }
       );
       if (result.error) throw new Error(result.error);
-      setExistingMark({ marks, max_marks: maxMarks, remarks: remarkInput });
+      // Update mark cache directly — no refetch needed
+      qc.setQueryData(['project-mark', id], { mark: { marks, max_marks: maxMarks, remarks: remarkInput } });
       setMarkSaved(true);
       setShowMarkForm(false);
     } catch (err) {
@@ -568,7 +581,8 @@ const ProjectDetail = () => {
       );
       if (result.error) throw new Error(result.error);
       if (id) saveProjectScores(parseInt(id, 10), scores);
-      setExistingMark({ marks: total, max_marks: maxTotal, remarks: remark });
+      // Update mark cache directly — no refetch needed
+      qc.setQueryData(['project-mark', id], { mark: { marks: total, max_marks: maxTotal, remarks: remark } });
       setRemarkInput(remark);
       setMarkSaved(true);
       setShowMarkForm(false);
@@ -595,16 +609,27 @@ const ProjectDetail = () => {
 
   const toggleSave = async () => {
     setSaveLoading(true);
+    // Optimistic update in the shared saved-ids cache
+    qc.setQueryData<{ projects?: { id: number }[] }>(['saved-ids'], old => {
+      const ids = (old?.projects ?? []).map(p => p.id);
+      const numId = Number(id);
+      const next = saved ? ids.filter(i => i !== numId) : [...ids, numId];
+      return { projects: next.map(i => ({ id: i })) };
+    });
     try {
       if (saved) {
         await api.delete(`/api/users/saved/${id}`);
-        setSaved(false);
       } else {
         await api.post(`/api/users/saved/${id}`, {});
-        setSaved(true);
       }
     } catch {
-      // revert on failure is implicit — saved state unchanged
+      // Roll back on failure
+      qc.setQueryData<{ projects?: { id: number }[] }>(['saved-ids'], old => {
+        const ids = (old?.projects ?? []).map(p => p.id);
+        const numId = Number(id);
+        const rolled = saved ? [...ids, numId] : ids.filter(i => i !== numId);
+        return { projects: rolled.map(i => ({ id: i })) };
+      });
     } finally {
       setSaveLoading(false);
     }

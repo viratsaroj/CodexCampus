@@ -152,6 +152,9 @@ router.get('/', requireAuth, async (req, res) => {
 
     const { rows } = await db.query(queryText, queryParams);
 
+    // Cache for 30 s in the browser — avoids duplicate fetches within a session.
+    // 'private' so CDNs don't cache per-user college-scoped data.
+    res.set('Cache-Control', 'private, max-age=30');
     res.status(200).json({ projects: rows });
   } catch (err) {
     console.error('Explore Vault Error:', err);
@@ -399,6 +402,8 @@ router.get('/department', requireAuth, async (req, res) => {
       return acc;
     }, {});
 
+    // Cache for 15 s — faculty view refreshes quickly after marking/claiming.
+    res.set('Cache-Control', 'private, max-age=15');
     res.status(200).json({
       projects: rows,
       stats: { total, byStatus, topTechs, byYear, studentCount },

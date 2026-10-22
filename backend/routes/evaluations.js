@@ -110,6 +110,8 @@ router.get('/groups/mine', requireAuth, async (req, res) => {
        ORDER BY eg.created_at DESC`,
       [req.user.userId]
     );
+    // Faculty group list rarely changes — cache for 10 s to absorb rapid refetches.
+    res.set('Cache-Control', 'private, max-age=10');
     res.json({ groups: rows });
   } catch (err) {
     console.error('Fetch groups error:', err);

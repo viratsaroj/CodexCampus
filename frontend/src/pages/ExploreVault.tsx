@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, ChevronDown, ChevronUp, Users, Wrench, CheckCircle2, Bell, type LucideIcon } from 'lucide-react';
 import { api, getValidToken } from '../utils/api';
 import BASE_URL from '../utils/api';
@@ -284,12 +285,35 @@ const VaultContributeModal = ({ projectId, projectTitle, mode, onClose }: VaultC
   );
 };
 
+const POST_TYPE_ORDER: Record<string, number> = {
+  notice: 0, announcement: 1, hq_post: 2,
+  problem_statement: 3, hackathon: 4, project: 5,
+};
+
+function applyClientFilters(raw: Project[], selectedTech: string[], selectedStatus: string[]): Project[] {
+  let results = raw;
+  if (selectedTech.length > 1) {
+    results = results.filter((p) =>
+      selectedTech.every((t) =>
+        p.tech_stacks && p.tech_stacks.some((ts) => ts && ts.toLowerCase() === t.toLowerCase())
+      )
+    );
+  }
+  if (selectedStatus.length > 1) {
+    results = results.filter((p) => p.status !== undefined && selectedStatus.includes(p.status));
+  }
+  return [...results].sort((a, b) => {
+    const aPt = a.post_type ?? (a.is_hq_post ? 'hq_post' : 'project');
+    const bPt = b.post_type ?? (b.is_hq_post ? 'hq_post' : 'project');
+    return (POST_TYPE_ORDER[aPt] ?? 5) - (POST_TYPE_ORDER[bPt] ?? 5);
+  });
+}
+
 const ExploreVault = () => {
   const navigate = useNavigate();
+  const qc = useQueryClient();
 
   // Read role/superadmin flag from localStorage (safe — role is server-enforced via JWT).
-  // college_name is kept in state and refreshed from the server on mount so it is never
-  // stale (login response now includes it, but older cached sessions may lack it).
   const { userRole, isSuperAdmin } = (() => {
     try {
       const u = JSON.parse(localStorage.getItem('user') ?? 'null') as { role?: string } | null;
@@ -297,57 +321,16 @@ const ExploreVault = () => {
     } catch { return { userRole: '', isSuperAdmin: false }; }
   })();
 
-  // Seed from localStorage immediately (covers the common case), then overwrite
-  // with the authoritative value from /api/users/me on every mount.
-  const [userCollege, setUserCollege] = useState<string>(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem('user') ?? 'null') as { college_name?: string; collegeName?: string } | null;
-      return u?.college_name ?? u?.collegeName ?? '';
-    } catch { return ''; }
-  });
-
-  useEffect(() => {
-    api.get<{ user?: { college_name?: string } }>('/api/users/me')
-      .then(d => {
-        const fresh = d.user?.college_name ?? '';
-        if (fresh) {
-          setUserCollege(fresh);
-          // Keep localStorage in sync so other pages benefit immediately
-          try {
-            const stored = JSON.parse(localStorage.getItem('user') ?? '{}') as object;
-            localStorage.setItem('user', JSON.stringify({ ...stored, college_name: fresh }));
-          } catch { /* non-fatal */ }
-        }
-      })
-      .catch(() => { /* non-fatal — stale seed is still correct for display */ });
-  }, []);
-
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [selectedTech, setSelectedTech] = useState<string[]>([]);
   const [selectedStatus, setSelectedStatus] = useState<string[]>([]);
   const [selectedDept, setSelectedDept] = useState('');
   const [selectedYear, setSelectedYear] = useState('');
   const [selectedCollege, setSelectedCollege] = useState('');
-  const [savedIds, setSavedIds] = useState<Set<number>>(new Set());
-
-  // Seed saved state from the server on mount so bookmark icons reflect real DB state
-  useEffect(() => {
-    api.get<{ projects?: { id: number }[] }>('/api/users/saved')
-      .then(data => {
-        const ids = (data.projects ?? []).map((p) => p.id);
-        setSavedIds(new Set(ids));
-      })
-      .catch(() => { /* non-fatal — leave empty on error */ });
-  }, []);
 
   const [contributeModal, setContributeModal] = useState<{ projectId: number; projectTitle: string; mode: 'contribute' | 'maintain' } | null>(null);
-  // Apply modal for superadmin posts
-  const [applyModal, setApplyModal]       = useState<{ postId: number; postType: 'hq_post' | 'problem_statement' | 'hackathon'; postTitle: string } | null>(null);
+  const [applyModal, setApplyModal] = useState<{ postId: number; postType: 'hq_post' | 'problem_statement' | 'hackathon'; postTitle: string } | null>(null);
   const [applyModalKey, setApplyModalKey] = useState(0);
-  // Acknowledgement tracking per post id — persisted to localStorage
   const [ackedIds, setAckedIds] = useState<Set<number>>(() => {
     try {
       const raw = localStorage.getItem('codex_acked_ids');
@@ -355,22 +338,7 @@ const ExploreVault = () => {
     } catch { return new Set<number>(); }
   });
 
-  // Superadmin: fetch distinct colleges for the college filter
-  const [collegeOptions, setCollegeOptions] = useState<string[]>([]);
   const [collegeExpanded, setCollegeExpanded] = useState(true);
-
-  useEffect(() => {
-    if (!isSuperAdmin) return;
-    api.get<{ colleges?: { college_name: string }[] }>('/api/admin/colleges')
-      .then(d => {
-        const names = (d.colleges ?? [])
-          .map(c => c.college_name)
-          .filter(Boolean)
-          .sort((a, b) => a.localeCompare(b));
-        setCollegeOptions(names);
-      })
-      .catch(() => {/* non-fatal */});
-  }, [isSuperAdmin]);
 
   // Mobile filter drawer state
   const [filterOpen, setFilterOpen] = useState(false);
@@ -385,10 +353,34 @@ const ExploreVault = () => {
   const activeFilterCount =
     selectedTech.length + selectedStatus.length + (selectedDept ? 1 : 0) + (selectedYear ? 1 : 0) + (selectedCollege ? 1 : 0);
 
-  const fetchProjects = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  // ── React Query: user profile (college_name seed) ─────────────────────────
+  const { data: meData } = useQuery({
+    queryKey: ['me'],
+    queryFn: () => api.get<{ user?: { college_name?: string } }>('/api/users/me'),
+    staleTime: 2 * 60_000, // profile is fresh for 2 min
+  });
+  const userCollege = meData?.user?.college_name ?? (() => {
     try {
+      const u = JSON.parse(localStorage.getItem('user') ?? 'null') as { college_name?: string } | null;
+      return u?.college_name ?? '';
+    } catch { return ''; }
+  })();
+  // Keep localStorage in sync for pages that still read it directly
+  useEffect(() => {
+    if (meData?.user?.college_name) {
+      try {
+        const stored = JSON.parse(localStorage.getItem('user') ?? '{}') as object;
+        localStorage.setItem('user', JSON.stringify({ ...stored, college_name: meData.user.college_name }));
+      } catch { /* non-fatal */ }
+    }
+  }, [meData?.user?.college_name]);
+
+  // ── React Query: projects list ────────────────────────────────────────────
+  const projectQueryKey = ['explore-projects', search, selectedStatus[0] ?? '', selectedTech[0] ?? '', selectedDept, selectedYear, selectedCollege] as const;
+
+  const { data: projectsData, isLoading: loading, error: projectError } = useQuery({
+    queryKey: projectQueryKey,
+    queryFn: async () => {
       const params = new URLSearchParams();
       if (search) params.set('search', search);
       if (selectedStatus.length === 1) params.set('status', selectedStatus[0]);
@@ -398,42 +390,60 @@ const ExploreVault = () => {
       if (selectedCollege) params.set('college', selectedCollege);
       const data = await api.get<{ error?: string; projects?: Project[] }>(`/api/projects?${params.toString()}`);
       if (data.error) throw new Error(data.error);
+      return data.projects ?? [];
+    },
+    staleTime: 30_000, // treat as fresh for 30s
+  });
+  const error = projectError instanceof Error ? projectError.message : (projectError ? 'Failed to load projects.' : '');
+  const projects = applyClientFilters(projectsData ?? [], selectedTech, selectedStatus);
 
-      // Multi-tech + multi-status client-side filter
-      let results = data.projects ?? [];
-      if (selectedTech.length > 1) {
-        results = results.filter((p) =>
-          selectedTech.every((t) =>
-            p.tech_stacks && p.tech_stacks.some((ts) => ts && ts.toLowerCase() === t.toLowerCase())
-          )
-        );
-      }
-      if (selectedStatus.length > 1) {
-        results = results.filter((p) => p.status !== undefined && selectedStatus.includes(p.status));
-      }
+  // ── React Query: saved project IDs ───────────────────────────────────────
+  const { data: savedData } = useQuery({
+    queryKey: ['saved-ids'],
+    queryFn: () => api.get<{ projects?: { id: number }[] }>('/api/users/saved'),
+    staleTime: 60_000,
+  });
+  const savedIds = new Set<number>((savedData?.projects ?? []).map(p => p.id));
 
-      // Sort: notice/announcement first, then hq_post, then everything else
-      const POST_TYPE_ORDER: Record<string, number> = {
-        notice: 0, announcement: 1, hq_post: 2,
-        problem_statement: 3, hackathon: 4, project: 5,
-      };
-      results = [...results].sort((a, b) => {
-        const aPt = a.post_type ?? (a.is_hq_post ? 'hq_post' : 'project');
-        const bPt = b.post_type ?? (b.is_hq_post ? 'hq_post' : 'project');
-        return (POST_TYPE_ORDER[aPt] ?? 5) - (POST_TYPE_ORDER[bPt] ?? 5);
+  // ── React Query: college options (superadmin only) ────────────────────────
+  const { data: collegesData } = useQuery({
+    queryKey: ['admin-colleges'],
+    queryFn: () => api.get<{ colleges?: { college_name: string }[] }>('/api/admin/colleges'),
+    enabled: isSuperAdmin,
+    staleTime: 5 * 60_000,
+  });
+  const collegeOptions = (collegesData?.colleges ?? [])
+    .map(c => c.college_name)
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b));
+
+  // ── Mutations ─────────────────────────────────────────────────────────────
+  const saveMutation = useMutation({
+    mutationFn: ({ projectId, isSaved }: { projectId: number; isSaved: boolean }) =>
+      isSaved
+        ? api.delete(`/api/users/saved/${projectId}`)
+        : api.post(`/api/users/saved/${projectId}`, {}),
+    onMutate: ({ projectId, isSaved }) => {
+      // Optimistic update — flip bookmark immediately
+      qc.setQueryData<{ projects?: { id: number }[] }>(['saved-ids'], old => {
+        const ids = (old?.projects ?? []).map(p => p.id);
+        const next = isSaved ? ids.filter(id => id !== projectId) : [...ids, projectId];
+        return { projects: next.map(id => ({ id })) };
       });
+    },
+    onError: (_err, { projectId, isSaved }) => {
+      // Roll back on failure
+      qc.setQueryData<{ projects?: { id: number }[] }>(['saved-ids'], old => {
+        const ids = (old?.projects ?? []).map(p => p.id);
+        const rolled = isSaved ? [...ids, projectId] : ids.filter(id => id !== projectId);
+        return { projects: rolled.map(id => ({ id })) };
+      });
+    },
+  });
 
-      setProjects(results);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load projects.');
-    } finally {
-      setLoading(false);
-    }
-  }, [search, selectedTech, selectedStatus, selectedDept, selectedYear, selectedCollege]);
-
-  useEffect(() => {
-    fetchProjects();
-  }, [fetchProjects]);
+  const toggleSave = (projectId: number) => {
+    saveMutation.mutate({ projectId, isSaved: savedIds.has(projectId) });
+  };
 
   // Close filter drawer on outside click
   useEffect(() => {
@@ -482,28 +492,6 @@ const ExploreVault = () => {
   const openApplyModal = (postId: number, postType: 'hq_post' | 'problem_statement' | 'hackathon', postTitle: string) => {
     setApplyModal({ postId, postType, postTitle });
     setApplyModalKey(k => k + 1);
-  };
-
-  const toggleSave = async (projectId: number) => {
-    const isSaved = savedIds.has(projectId);
-    setSavedIds((prev) => {
-      const next = new Set(prev);
-      isSaved ? next.delete(projectId) : next.add(projectId);
-      return next;
-    });
-    try {
-      if (isSaved) {
-        await api.delete(`/api/users/saved/${projectId}`);
-      } else {
-        await api.post(`/api/users/saved/${projectId}`, {});
-      }
-    } catch {
-      setSavedIds((prev) => {
-        const next = new Set(prev);
-        isSaved ? next.add(projectId) : next.delete(projectId);
-        return next;
-      });
-    }
   };
 
   // ── Filter panel content (shared between sidebar and mobile drawer) ──────────

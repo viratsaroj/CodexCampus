@@ -265,6 +265,14 @@ router.post('/register', async (req, res) => {
       { expiresIn: '7d' }
     );
 
+    // Set same HttpOnly cookie as login so the new session is immediately secure
+    res.cookie('cc_token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
     res.status(201).json({
       message: 'Account created successfully',
       token,
@@ -303,6 +311,15 @@ router.post('/login', async (req, res) => {
       process.env.JWT_SECRET,
       { expiresIn: '7d' }
     );
+
+    // Set HttpOnly cookie — JS cannot read it (XSS-safe).
+    // SameSite=None + Secure is required for cross-origin requests (Vercel → Render).
+    res.cookie('cc_token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in ms
+    });
 
     res.status(200).json({
       message: 'Login successful',
@@ -796,6 +813,19 @@ router.post('/contact', async (req, res) => {
   }
 
   res.status(200).json({ message: 'Message sent successfully!' });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Logout — clears the HttpOnly cookie.
+// The client should also clear localStorage token/user after calling this.
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/logout', (req, res) => {
+  res.clearCookie('cc_token', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+  });
+  res.status(200).json({ message: 'Logged out' });
 });
 
 module.exports = router;

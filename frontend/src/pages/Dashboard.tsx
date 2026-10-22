@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getValidToken } from '../utils/api';
 import * as XLSX from 'xlsx';
 import {
@@ -392,56 +393,95 @@ const InfoRow = ({ icon: Icon, label, value, onEdit }: InfoRowProps) => (
 // ── Main Dashboard ─────────────────────────────────────────────────────────────
 const Dashboard = () => {
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const _defaultTab = (t: string | null) => t ?? 'profile';
   const tabParam = _defaultTab(searchParams.get('tab'));
   const [activeTab, setActiveTab] = useState(tabParam);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Call server to clear the HttpOnly cookie, then wipe localStorage
+    try { await api.post('/api/auth/logout', {}); } catch { /* non-fatal */ }
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    qc.clear(); // wipe all React Query caches
     navigate('/');
     window.location.reload();
   };
 
-  // ── Seed profile from localStorage so the UI renders immediately on revisit ──
-  // The background fetch below will silently overwrite with fresh data.
-  // Normalise legacy camelCase keys written by older login/register responses
-  // (e.g. fullName → full_name) so the rest of the app can rely on snake_case.
+  // ── React Query: profile ──────────────────────────────────────────────────
+  // initialData seeds from localStorage so the UI renders immediately on revisit;
+  // React Query then refetches in the background and updates silently.
   const _cachedUser = (() => {
     try {
       const raw = JSON.parse(localStorage.getItem('user') ?? '{}') as Record<string, unknown>;
-      // Older login responses stored `fullName`; normalise to `full_name`
       if (raw.fullName && !raw.full_name) raw.full_name = raw.fullName;
       return raw as Partial<UserProfile>;
-    }
-    catch { return {}; }
+    } catch { return {}; }
   })();
-  const [profile, setProfile] = useState<UserProfile | null>(
-    _cachedUser.id ? (_cachedUser as UserProfile) : null
-  );
-  // Only show the loading spinner when there is genuinely no cached data yet
-  const [profileLoading, setProfileLoading] = useState(!_cachedUser.id);
 
-  const [handovers, setHandovers] = useState<Project[]>([]);
-  const [saved, setSaved] = useState<Project[]>([]);
-  const [loadingHandovers, setLoadingHandovers] = useState(false);
-  const [loadingSaved, setLoadingSaved] = useState(false);
+  const {
+    data: profileData,
+    isLoading: profileLoading,
+  } = useQuery({
+    queryKey: ['me'],
+    queryFn: () => api.get<{ user?: UserProfile }>('/api/users/me'),
+    initialData: _cachedUser.id
+      ? { user: _cachedUser as UserProfile }
+      : undefined,
+    staleTime: 2 * 60_000,
+  });
+  const profile = profileData?.user ?? null;
 
-  // ── Fetch-once guards — prevent redundant re-fetches on tab switch ────────
-  const [handoversLoaded, setHandoversLoaded] = useState(false);
-  const [savedLoaded, setSavedLoaded] = useState(false);
-  const [marksLoaded, setMarksLoaded] = useState(false);
+  // Keep localStorage in sync so other pages get fresh profile data
+  useEffect(() => {
+    if (profile) localStorage.setItem('user', JSON.stringify(profile));
+  }, [profile]);
 
-  // ── Marks History (faculty only) ──────────────────────────────────────────
-  const [archivedGroups, setArchivedGroups]       = useState<ArchivedGroup[]>([]);
-  const [archivedLoading, setArchivedLoading]     = useState(false);
+  // ── React Query: handovers (lazy — only fetched when tab is visited) ──────
+  const {
+    data: handoversData,
+    isLoading: loadingHandovers,
+    refetch: refreshHandovers,
+  } = useQuery({
+    queryKey: ['my-handovers'],
+    queryFn: () => api.get<{ projects?: Project[] }>('/api/projects/me'),
+    enabled: activeTab === 'handovers',
+    staleTime: 30_000,
+  });
+  const handovers = handoversData?.projects ?? [];
+
+  // ── React Query: saved projects (lazy) ───────────────────────────────────
+  const {
+    data: savedData,
+    isLoading: loadingSaved,
+  } = useQuery({
+    queryKey: ['saved-ids'],
+    queryFn: () => api.get<{ projects?: Project[] }>('/api/users/saved'),
+    enabled: activeTab === 'saved',
+    staleTime: 60_000,
+  });
+  const saved = savedData?.projects ?? [];
+
+  // ── React Query: archived groups for marks history (lazy, faculty only) ──
+  const isFacultyOrAdmin = profile?.role === 'faculty' || profile?.role === 'superadmin';
+  const {
+    data: archivedData,
+    isLoading: archivedLoading,
+    refetch: fetchArchivedGroups,
+  } = useQuery({
+    queryKey: ['archived-groups'],
+    queryFn: () => api.get<{ groups?: ArchivedGroup[] }>('/api/evaluations/groups/archived'),
+    enabled: activeTab === 'marks' && isFacultyOrAdmin,
+    staleTime: 30_000,
+  });
+  const archivedGroups = archivedData?.groups ?? [];
+
   const [expandedArchiveId, setExpandedArchiveId] = useState<number | null>(null);
 
   const [editingProject, setEditingProject] = useState<EditableProject | null>(null);
   const [projEditLoading, setProjEditLoading] = useState(false);
   const [projEditError, setProjEditError] = useState('');
-
 
   const [editField, setEditField] = useState<'mobile' | 'email' | null>(null);
 
@@ -460,67 +500,9 @@ const Dashboard = () => {
   const [editError, setEditError] = useState('');
   const [editSuccess, setEditSuccess] = useState('');
 
-  // On mount: background-refresh profile from server, update cache + state silently.
-  // /api/users/me is the single source of truth — overwrite the entire stored object
-  // so stale/missing fields (branch, college_name, etc.) are always corrected.
-  useEffect(() => {
-    api.get<{ user?: UserProfile }>('/api/users/me')
-      .then((d) => {
-        if (d.user) {
-          setProfile(d.user);
-          // Store only the canonical server response (snake_case keys throughout).
-          // Drop the legacy `fullName` camelCase key that old login responses used.
-          localStorage.setItem('user', JSON.stringify(d.user));
-        }
-      })
-      .catch(() => {})
-      .finally(() => setProfileLoading(false));
-  }, []);
-
   useEffect(() => {
     setActiveTab(_defaultTab(searchParams.get('tab')));
   }, [searchParams]);
-
-  const refreshHandovers = () => {
-    setLoadingHandovers(true);
-    api.get<{ projects?: Project[] }>('/api/projects/me')
-      .then((d) => setHandovers(d.projects ?? []))
-      .catch(() => {})
-      .finally(() => setLoadingHandovers(false));
-  };
-
-  const fetchArchivedGroups = useCallback(async () => {
-    setArchivedLoading(true);
-    try {
-      const data = await api.get<{ groups?: ArchivedGroup[] }>('/api/evaluations/groups/archived');
-      setArchivedGroups(data.groups ?? []);
-    } catch {
-      // silently — panel shows empty state
-    } finally {
-      setArchivedLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    // Each tab's data is fetched only once per Dashboard session.
-    // To force a re-fetch (e.g. after an edit), reset the corresponding xxxLoaded flag.
-    if (activeTab === 'handovers' && !handoversLoaded) {
-      setHandoversLoaded(true);
-      refreshHandovers();
-    }
-    if (activeTab === 'saved' && !savedLoaded) {
-      setSavedLoaded(true);
-      setLoadingSaved(true);
-      api.get<{ projects?: Project[] }>('/api/users/saved')
-        .then((d) => setSaved(d.projects ?? []))
-        .catch(() => {})
-        .finally(() => setLoadingSaved(false));
-    }
-    if (activeTab === 'marks' && !marksLoaded) {
-      setMarksLoaded(true);
-      fetchArchivedGroups();
-    }
-  }, [activeTab, fetchArchivedGroups]);
 
   const handleTab = (tab: string) => {
     setActiveTab(tab);
@@ -653,11 +635,8 @@ const Dashboard = () => {
       const data = await api.put<{ error?: string; message?: string }>('/api/users/me', { field: editField, value: editValue.trim(), otp: editOtp });
       if (data.error) throw new Error(data.error);
       setEditSuccess(data.message ?? 'Updated successfully');
-      const fresh = await api.get<{ user?: UserProfile }>('/api/users/me');
-      if (fresh.user) {
-        setProfile(fresh.user);
-        localStorage.setItem('user', JSON.stringify(fresh.user));
-      }
+      // Invalidate the 'me' query so React Query refetches fresh profile data
+      await qc.invalidateQueries({ queryKey: ['me'] });
       setTimeout(closeEdit, 1500);
     } catch (err) {
       setEditError(err instanceof Error ? err.message : 'Update failed');
@@ -1101,8 +1080,8 @@ const Dashboard = () => {
               });
               if (data.error) throw new Error(data.error);
               setEditingProject(null);
-              setHandovers([]);
-              refreshHandovers();
+              // Invalidate the handovers query — React Query will refetch automatically
+              void qc.invalidateQueries({ queryKey: ['my-handovers'] });
             } catch (err) {
               setProjEditError(err instanceof Error ? err.message : 'Update failed');
             } finally {

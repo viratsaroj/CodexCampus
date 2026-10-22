@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import {
@@ -325,25 +326,19 @@ type CreateStep = 'details' | 'rubricChoice' | 'rubricEditor';
 // ─────────────────────────────────────────────────────────────────────────────
 const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const navigate = useNavigate();
+  const qc = useQueryClient();
 
   // ── Load rubric data from server into localStorage on mount ──────────────
-  // This ensures rubric templates and criterion scores are available on any
-  // browser / device — not just the one where the group was originally created.
   useEffect(() => { loadFromServer(); }, []);
 
-  // ── Evaluation groups ────────────────────────────────────────────────────
-  const [groups, setGroups]               = useState<EvaluationGroup[]>([]);
-  const [groupsLoading, setGroupsLoading] = useState(true);
-  // Tracks whether we have already auto-selected the first group on mount.
+  // ── Groups UI state ───────────────────────────────────────────────────────
   const initialGroupSet = useRef(false);
   const [showGroupSetup, setShowGroupSetup] = useState(false);
   const [showGroupsPanel, setShowGroupsPanel] = useState(false);
   const [copiedCode, setCopiedCode]           = useState('');
   const [deletingGroupId, setDeletingGroupId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
-  // Inline error shown inside the groups panel — NOT the global project-list error
   const [groupDeleteError, setGroupDeleteError] = useState('');
-  // Batch year from a failed claim attempt (no group exists) — drives the suggestion banner
   const [claimNoGroupBatch, setClaimNoGroupBatch] = useState<number | null>(null);
 
   // Group creation wizard
@@ -352,30 +347,20 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const [newGroupYear, setNewGroupYear]   = useState<number>(() => new Date().getFullYear() + 4);
   const [groupCreating, setGroupCreating] = useState(false);
   const [groupError, setGroupError]       = useState('');
-  // Rubric choice: 'inherit:<templateId>' | 'new' | null
   const [rubricChoice, setRubricChoice]   = useState<string>('new');
-  // Criteria being edited in the wizard
   const [wizardCriteria, setWizardCriteria] = useState<RubricCriterion[]>(() =>
     JSON.parse(JSON.stringify(DEFAULT_RUBRIC_CRITERIA)) as RubricCriterion[]
   );
 
-  // ── Projects ─────────────────────────────────────────────────────────────
-  const [projects, setProjects]   = useState<DeptProject[]>([]);
-  const [stats, setStats]         = useState<DeptStats | null>(null);
-  const [loading, setLoading]     = useState(true);
-  const [error, setError]         = useState('');
+  // ── URL-derived view state ────────────────────────────────────────────────
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // ── viewMode + activeGroupId are derived from the URL so that navigation
-  //    (browser back/forward) always restores the exact view the faculty was on.
-  //    URL params: ?view=myGroup|unassigned  ?group=<id>
   const _rawView = searchParams.get('view');
   const viewMode: ViewMode =
     _rawView === 'myGroup' || _rawView === 'unassigned' ? _rawView : 'full';
   const _rawGroup = searchParams.get('group');
   const activeGroupId: number | null = _rawGroup ? parseInt(_rawGroup, 10) || null : null;
 
-  // Single helper that atomically updates both view + group in the URL.
   const setViewAndGroup = useCallback((mode: ViewMode, groupId: number | null) => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
@@ -393,7 +378,6 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     });
   }, [setSearchParams]);
 
-  // Convenience: change active group without changing view mode
   const setActiveGroupId = useCallback((id: number | null) => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
@@ -404,15 +388,29 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
 
   const [showViewMenu, setShowViewMenu] = useState(false);
 
-  // Filters
-  const [search, setSearch]             = useState('');
-  const debouncedSearch                 = useDebouncedValue(search, 300);
-  const [filterStatus, setFilterStatus] = useState('');
-  const [filterYear, setFilterYear]     = useState('');
-  const [filterTech, setFilterTech]     = useState('');
-  const [showFilters, setShowFilters]   = useState(false);
+  // ── Filters — restored from sessionStorage so they survive a page refresh ──
+  const [search, setSearch] = useState(() =>
+    sessionStorage.getItem('faculty_filter_search') ?? ''
+  );
+  const debouncedSearch = useDebouncedValue(search, 300);
+  const [filterStatus, setFilterStatus] = useState(() =>
+    sessionStorage.getItem('faculty_filter_status') ?? ''
+  );
+  const [filterYear, setFilterYear] = useState(() =>
+    sessionStorage.getItem('faculty_filter_year') ?? ''
+  );
+  const [filterTech, setFilterTech] = useState(() =>
+    sessionStorage.getItem('faculty_filter_tech') ?? ''
+  );
+  const [showFilters, setShowFilters] = useState(false);
 
-  // Inline marks editing
+  // Persist filter state to sessionStorage whenever it changes
+  useEffect(() => { sessionStorage.setItem('faculty_filter_search', search); }, [search]);
+  useEffect(() => { sessionStorage.setItem('faculty_filter_status', filterStatus); }, [filterStatus]);
+  useEffect(() => { sessionStorage.setItem('faculty_filter_year', filterYear); }, [filterYear]);
+  useEffect(() => { sessionStorage.setItem('faculty_filter_tech', filterTech); }, [filterTech]);
+
+  // ── Inline marks editing ──────────────────────────────────────────────────
   const [editingMarkId, setEditingMarkId]   = useState<number | null>(null);
   const [markInput, setMarkInput]           = useState('');
   const [maxMarkInput, setMaxMarkInput]     = useState('100');
@@ -424,66 +422,70 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
   const college    = profile?.college_name ?? 'Your College';
   const department = profile?.branch ?? 'Your Department';
 
-  // ── Scroll lock: any modal/wizard open ───────────────────────────────────
+  // ── Scroll lock ───────────────────────────────────────────────────────────
   useEffect(() => {
     if (showGroupSetup) { lockScroll(); return unlockScroll; }
     unlockScroll();
   }, [showGroupSetup]);
 
-  // ── Auto-dismiss the claim-needs-group toast after 4 s ───────────────────
+  // ── Auto-dismiss claim-no-group toast ─────────────────────────────────────
   useEffect(() => {
     if (claimNoGroupBatch === null) return;
     const t = setTimeout(() => setClaimNoGroupBatch(null), 4000);
     return () => clearTimeout(t);
   }, [claimNoGroupBatch]);
 
-  // ── Fetch evaluation groups ───────────────────────────────────────────────
-  const fetchGroups = useCallback(async () => {
-    setGroupsLoading(true);
-    try {
-      const data = await api.get<{ groups?: EvaluationGroup[] }>('/api/evaluations/groups/mine');
-      const g = data.groups ?? [];
-      setGroups(g);
-      // Only auto-select the first group once, on initial load.
-      // Subsequent refetches must not override the user's active selection.
-      if (g.length > 0 && !initialGroupSet.current) {
-        initialGroupSet.current = true;
-        setActiveGroupId(g[0].id);
-      }
-    } catch {
-      // silently — groups panel will show empty state
-    } finally {
-      setGroupsLoading(false);
+  // ── React Query: evaluation groups ───────────────────────────────────────
+  const {
+    data: groupsData,
+    isLoading: groupsLoading,
+    refetch: fetchGroups,
+  } = useQuery({
+    queryKey: ['eval-groups'],
+    queryFn: () => api.get<{ groups?: EvaluationGroup[] }>('/api/evaluations/groups/mine'),
+    staleTime: 10_000,
+  });
+  const groups = groupsData?.groups ?? [];
+
+  // Auto-select first group once on initial successful load
+  useEffect(() => {
+    if (groups.length > 0 && !initialGroupSet.current) {
+      initialGroupSet.current = true;
+      setActiveGroupId(groups[0].id);
     }
-  }, []); // no deps — uses ref so it never needs to re-close over activeGroupId
+  }, [groups, setActiveGroupId]);
 
-  useEffect(() => { fetchGroups(); }, [fetchGroups]);
+  // ── React Query: department projects ─────────────────────────────────────
+  const deptQueryKey = ['dept-projects', debouncedSearch, filterStatus, filterYear, filterTech] as const;
 
-  // ── Fetch projects ────────────────────────────────────────────────────────
-  const fetchDept = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
+  const {
+    data: deptData,
+    isLoading: loading,
+    error: deptError,
+    refetch: fetchDept,
+  } = useQuery({
+    queryKey: deptQueryKey,
+    queryFn: async () => {
       const params = new URLSearchParams();
       if (debouncedSearch) params.set('search', debouncedSearch);
       if (filterStatus)    params.set('status', filterStatus);
       if (filterYear)      params.set('gradYear', filterYear);
       if (filterTech)      params.set('tech', normalizeTech(filterTech));
-      const data = await api.get<{ projects?: DeptProject[]; stats?: DeptStats }>(
+      return api.get<{ projects?: DeptProject[]; stats?: DeptStats }>(
         `/api/projects/department?${params.toString()}`
       );
-      setProjects(data.projects ?? []);
-      setStats(data.stats ?? null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load department projects');
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedSearch, filterStatus, filterYear, filterTech]);
+    },
+    staleTime: 15_000,
+  });
+  const projects = deptData?.projects ?? [];
+  const stats    = deptData?.stats ?? null;
+  const error    = deptError instanceof Error ? deptError.message : (deptError ? 'Failed to load department projects' : '');
 
-  useEffect(() => { fetchDept(); }, [fetchDept]);
-
-  const clearFilters = () => { setFilterStatus(''); setFilterYear(''); setFilterTech(''); };
+  const clearFilters = () => {
+    setFilterStatus('');
+    setFilterYear('');
+    setFilterTech('');
+  };
 
   const activeGroup = groups.find(g => g.id === activeGroupId) ?? null;
 
@@ -600,7 +602,10 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
         syncToServer(); // persist rubric to DB so other devices can load it
         // ───────────────────────────────────────────────────────────────────
 
-        setGroups(prev => [newGroup, ...prev]);
+        // Optimistic update — prepend new group to cache immediately
+        qc.setQueryData<{ groups?: EvaluationGroup[] }>(['eval-groups'], old => ({
+          groups: [{ ...newGroup, project_count: 0, marked_count: 0 }, ...(old?.groups ?? [])],
+        }));
         setActiveGroupId(newGroup.id);
         setShowGroupSetup(false);
         setNewGroupName('');
@@ -628,8 +633,9 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     setGroupDeleteError('');
     try {
       await api.delete(`/api/evaluations/groups/${groupId}`);
+      // Optimistic update — remove group from cache immediately
       const remaining = groups.filter(g => g.id !== groupId);
-      setGroups(remaining);
+      qc.setQueryData<{ groups?: EvaluationGroup[] }>(['eval-groups'], { groups: remaining });
       if (activeGroupId === groupId) {
         setActiveGroupId(remaining.length > 0 ? remaining[0].id : null);
       }
@@ -654,16 +660,24 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
     setClaimNoGroupBatch(null);
     try {
       await api.post(`/api/projects/${projectId}/claim`, { group_id: activeGroupId });
-      // Optimistic update — move the project into the active group locally without a full refetch.
-      // This makes the claim feel instant. The server is already consistent at this point.
-      setProjects(prev =>
-        prev.map(p => p.id === projectId ? { ...p, evaluation_group_id: activeGroupId } : p)
-      );
-      setGroups(prev =>
-        prev.map(g => g.id === activeGroupId ? { ...g, project_count: g.project_count + 1 } : g)
-      );
+      // Optimistic update — move the project into the active group locally without a full refetch
+      qc.setQueryData<{ projects?: DeptProject[]; stats?: DeptStats }>(deptQueryKey, old => ({
+        ...old,
+        projects: (old?.projects ?? []).map(p =>
+          p.id === projectId ? { ...p, evaluation_group_id: activeGroupId } : p
+        ),
+      }));
+      qc.setQueryData<{ groups?: EvaluationGroup[] }>(['eval-groups'], old => ({
+        groups: (old?.groups ?? []).map(g =>
+          g.id === activeGroupId ? { ...g, project_count: g.project_count + 1 } : g
+        ),
+      }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to claim project');
+      // On error, invalidate both queries to re-sync with server
+      void qc.invalidateQueries({ queryKey: ['dept-projects'] });
+      void qc.invalidateQueries({ queryKey: ['eval-groups'] });
+      setClaimNoGroupBatch(null); // clear any stale toast
+      console.error('Failed to claim project:', err instanceof Error ? err.message : err);
     }
   };
 
@@ -696,11 +710,15 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
         `/api/projects/${projectId}/marks`,
         { marks, max_marks: maxMarks, remarks: remarkInput }
       );
-      setProjects(prev => prev.map(p =>
-        p.id === projectId
-          ? { ...p, faculty_marks: marks, faculty_max_marks: maxMarks, faculty_remarks: remarkInput }
-          : p
-      ));
+      // Optimistic update in React Query cache
+      qc.setQueryData<{ projects?: DeptProject[]; stats?: DeptStats }>(deptQueryKey, old => ({
+        ...old,
+        projects: (old?.projects ?? []).map(p =>
+          p.id === projectId
+            ? { ...p, faculty_marks: marks, faculty_max_marks: maxMarks, faculty_remarks: remarkInput }
+            : p
+        ),
+      }));
       setEditingMarkId(null);
     } catch (err) {
       setMarkError(err instanceof Error ? err.message : 'Failed to save marks');
@@ -727,11 +745,15 @@ const FacultyDashboard = ({ profile }: { profile: Profile | null }) => {
       // Persist per-criterion breakdown locally and to the server
       saveProjectScores(projectId, scores);
       syncToServer();
-      setProjects(prev => prev.map(p =>
-        p.id === projectId
-          ? { ...p, faculty_marks: total, faculty_max_marks: maxTotal, faculty_remarks: remark }
-          : p
-      ));
+      // Optimistic update in React Query cache
+      qc.setQueryData<{ projects?: DeptProject[]; stats?: DeptStats }>(deptQueryKey, old => ({
+        ...old,
+        projects: (old?.projects ?? []).map(p =>
+          p.id === projectId
+            ? { ...p, faculty_marks: total, faculty_max_marks: maxTotal, faculty_remarks: remark }
+            : p
+        ),
+      }));
       setEditingMarkId(null);
     } catch (err) {
       setMarkError(err instanceof Error ? err.message : 'Failed to save marks');

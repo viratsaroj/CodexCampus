@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const cookieParser = require('cookie-parser');
 
 // ── Startup guards — fail fast if critical env vars are missing ──────────────
 if (!process.env.JWT_SECRET) {
@@ -37,6 +38,7 @@ app.use(cors({
 }));
 
 app.use(express.json({ limit: '1mb' }));
+app.use(cookieParser());
 
 // Global Rate Limiter: 500 requests per 15 minutes per IP.
 // Raised from 150 — sensitive endpoints (send-otp, login, forgot-password) have their

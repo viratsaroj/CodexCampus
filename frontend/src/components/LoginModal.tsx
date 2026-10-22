@@ -291,16 +291,21 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
     setLoading(true);
     setError('');
     try {
+      // credentials:'include' so the server's HttpOnly cc_token cookie is stored
       const res = await fetch(`${BASE_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
+        credentials: 'include',
       });
       const text = await res.text();
       let data: { error?: string; token?: string; user?: unknown } = {};
       try { data = JSON.parse(text) as typeof data; } catch { data = { error: text || 'Request failed' }; }
       if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
-      localStorage.setItem('token', data.token ?? '');
+      // Still store the token in localStorage for the legacy getValidToken() path
+      // and the user object for instant profile seeding. The server also sets an
+      // HttpOnly cookie — from this point both auth paths work in parallel.
+      if (data.token) localStorage.setItem('token', data.token);
       localStorage.setItem('user', JSON.stringify(data.user));
       handleClose();
       window.location.reload();
@@ -459,10 +464,11 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        credentials: 'include',
       });
       const data = await res.json() as { error?: string; token?: string; user?: unknown };
       if (!res.ok) throw new Error(data.error);
-      localStorage.setItem('token', data.token ?? '');
+      if (data.token) localStorage.setItem('token', data.token);
       localStorage.setItem('user', JSON.stringify(data.user));
       handleClose();
       window.location.reload();
