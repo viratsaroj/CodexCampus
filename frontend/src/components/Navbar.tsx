@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Menu, X, BookOpen, LogOut, FolderOpen, Bookmark, User, BarChart3, ShieldCheck } from 'lucide-react';
+import { Menu, X, BookOpen, LogOut, FolderOpen, Bookmark, User, BarChart3, ShieldCheck, Rss } from 'lucide-react';
 import LoginModal from './LoginModal';
 import ContactModal from './ContactModal';
 import { getValidToken } from '../utils/api';
@@ -73,6 +73,7 @@ const Navbar = () => {
           <div className="hidden md:flex items-center space-x-6">
             {token ? (
               <>
+                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" className="hover:text-cyan-400 transition text-sm font-medium">Blog</a>
                 <Link to="/explore" className="hover:text-cyan-400 transition text-sm font-medium">Explore Vault</Link>
                 {user?.role === 'faculty' ? (
                   <Link to="/dashboard?tab=department" className="hover:text-cyan-400 transition text-sm font-medium">Department Projects</Link>
@@ -102,6 +103,7 @@ const Navbar = () => {
               <>
                 <a href="/explore" onClick={handleGuestNavClick} className="hover:text-cyan-400 transition text-sm font-medium">Explore Vault</a>
                 <a href="/add-to-vault" onClick={handleGuestNavClick} className="hover:text-cyan-400 transition text-sm font-medium">Add to Vault</a>
+                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" className="hover:text-cyan-400 transition text-sm font-medium">Blog</a>
                 <button onClick={() => setShowContact(true)} className="hover:text-cyan-400 transition text-sm font-medium">
                   Contact Us
                 </button>
@@ -145,6 +147,9 @@ const Navbar = () => {
                   </div>
                 </Link>
 
+                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
+                  <Rss size={15} className="text-cyan-400" /><span>Blog</span>
+                </a>
                 <Link to="/explore" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">
                   <BookOpen size={15} className="text-cyan-400" /><span>Explore Vault</span>
                 </Link>
@@ -183,6 +188,7 @@ const Navbar = () => {
               <>
                 <a href="/explore" onClick={handleGuestNavClick} className="block px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">Explore Vault</a>
                 <a href="/add-to-vault" onClick={handleGuestNavClick} className="block px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">Add to Vault</a>
+                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" onClick={() => setMobileOpen(false)} className="block px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">Blog</a>
                 <button onClick={() => { setMobileOpen(false); setShowContact(true); }} className="block w-full text-left px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">Contact Us</button>
                 <div className="pt-2 border-t border-slate-700/50">
                   <button onClick={() => { setMobileOpen(false); setShowLogin(true); }} className="w-full bg-cyan-500/20 text-cyan-300 px-5 py-2.5 rounded-lg hover:bg-cyan-500/40 transition font-medium text-sm">

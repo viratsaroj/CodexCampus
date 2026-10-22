@@ -29,8 +29,17 @@ const Footer = () => {
             </a>
           </div>
 
-          {/* Contact Us row */}
+          {/* Links row */}
           <div className="flex items-center gap-3 text-xs text-gray-500">
+            <a
+              href="https://blog.codexcampus.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-cyan-400 transition font-medium"
+            >
+              Blog
+            </a>
+            <span>·</span>
             <button
               type="button"
               onClick={() => setShowContact(true)}

@@ -1,0 +1,44 @@
+---
+// src/pages/index.astro  — Blog listing page
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getCollection } from 'astro:content';
+
+const posts = (await getCollection('posts'))
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+
+const canonical = 'https://blog.codexcampus.com/';
+---
+<BaseLayout
+  title="Blog"
+  description="Hyper-niche, highly technical articles for engineering students — DSA, systems programming, web backends, and real project guides."
+  canonical={canonical}
+>
+  <section class="max-w-3xl mx-auto px-4 py-12">
+    <h1 class="text-4xl font-extrabold text-white mb-2">CodexCampus Blog</h1>
+    <p class="text-slate-400 mb-10">
+      Deep-dive technical guides written for the exact problems engineering students Google at 2 AM.
+    </p>
+
+    <ul class="space-y-6">
+      {posts.map((post) => (
+        <li>
+          <a href={`/posts/${post.slug}`} class="group block p-6 rounded-xl border border-slate-800 bg-slate-900/50 hover:border-cyan-500/40 hover:bg-slate-900 transition">
+            <div class="flex flex-wrap gap-2 mb-2">
+              {post.data.tags.map((tag: string) => (
+                <span class="text-xs font-mono text-cyan-500 bg-slate-800 px-2 py-0.5 rounded">#{tag}</span>
+              ))}
+            </div>
+            <h2 class="text-lg font-bold text-white group-hover:text-cyan-300 transition leading-snug mb-1">
+              {post.data.title}
+            </h2>
+            <p class="text-sm text-slate-400 line-clamp-2">{post.data.description}</p>
+            <p class="text-xs text-slate-600 mt-3">
+              {post.data.pubDate.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+              {post.data.minutesToRead ? ` · ${post.data.minutesToRead} min read` : ''}
+            </p>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+</BaseLayout>

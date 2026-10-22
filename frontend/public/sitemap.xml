@@ -12,4 +12,13 @@
     <priority>1.0</priority>
   </url>
 
+  <!-- Blog lives at blog.codexcampus.com (separate Astro project).
+       Its own sitemap is generated automatically by @astrojs/sitemap.
+       Listed here so Google crawls it from the main domain's sitemap. -->
+  <url>
+    <loc>https://blog.codexcampus.com/</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+
 </urlset>
