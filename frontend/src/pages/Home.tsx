@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { Search, Lock, Users, type LucideIcon } from 'lucide-react';
+import { getValidToken } from '../utils/api';
 
 interface Card {
   title: string;
@@ -53,7 +54,7 @@ const colorMap: Record<Card['color'], { title: string; icon: string; glow: strin
 
 const Home = () => {
   const navigate = useNavigate();
-  const token = localStorage.getItem('token');
+  const token = getValidToken();
   const role = (() => {
     try {
       const raw = localStorage.getItem('user');

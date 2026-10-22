@@ -6,7 +6,7 @@ import {
   Users, X, AlertOctagon, ChevronDown, Pencil, Star, Wrench, Bell,
   type LucideIcon,
 } from 'lucide-react';
-import { api } from '../utils/api';
+import { api, getValidToken } from '../utils/api';
 import BASE_URL from '../utils/api';
 import RubricMarkEditor from '../components/RubricMarkEditor';
 import ApplyModal from '../components/ApplyModal';
@@ -768,7 +768,7 @@ const ProjectDetail = () => {
             <button
               className="flex items-center gap-2 text-sm text-blue-400 hover:underline"
               onClick={async () => {
-                const token = localStorage.getItem('token');
+                const token = getValidToken();
                 const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
                   headers: { Authorization: `Bearer ${token}` },
                 });

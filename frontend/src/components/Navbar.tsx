@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Menu, X, BookOpen, LogOut, FolderOpen, Bookmark, User, BarChart3, ShieldCheck } from 'lucide-react';
 import LoginModal from './LoginModal';
 import ContactModal from './ContactModal';
+import { getValidToken } from '../utils/api';
 
 interface StoredUser {
   fullName?: string;
@@ -13,7 +14,7 @@ interface StoredUser {
 
 const Navbar = () => {
   const navigate = useNavigate();
-  const token = localStorage.getItem('token');
+  const token = getValidToken();
   const user = ((): StoredUser | null => {
     try {
       const raw = localStorage.getItem('user');

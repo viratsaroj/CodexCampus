@@ -8,7 +8,7 @@ import {
   ClipboardList, Lock, Eye, EyeOff, Plus,
   type LucideIcon,
 } from 'lucide-react';
-import { api } from '../utils/api';
+import { api, getValidToken } from '../utils/api';
 import BASE_URL from '../utils/api';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
@@ -244,7 +244,7 @@ const UsersTab = () => {
   };
 
   const handleExport = (all: boolean) => {
-    const token = localStorage.getItem('token');
+    const token = getValidToken();
     const p = new URLSearchParams({ type: 'users', token: token || '' });
     if (!all && search)     p.set('search', search);
     if (!all && roleFilter) p.set('role', roleFilter);
@@ -407,7 +407,7 @@ const ProjectsTab = () => {
   };
 
   const handleExport = (all: boolean) => {
-    const token = localStorage.getItem('token');
+    const token = getValidToken();
     const p = new URLSearchParams({ type: 'projects', token: token || '' });
     if (!all && search)       p.set('search', search);
     if (!all && statusFilter) p.set('status', statusFilter);
@@ -838,7 +838,7 @@ const ContributionsTab = () => {
   useEffect(() => { fetch(); }, [fetch]);
 
   const handleExport = () => {
-    const token = localStorage.getItem('token');
+    const token = getValidToken();
     window.open(`${BASE_URL}/api/admin/export?type=contributions&token=${token || ''}`);
   };
 
@@ -1220,7 +1220,7 @@ const ApplicationsTab = () => {
   };
 
   const handleExport = async () => {
-    const token = localStorage.getItem('token');
+    const token = getValidToken();
     const url = `${BASE_URL}/api/admin/export?type=applications&post_type=${subTab}&format=xlsx&token=${token || ''}`;
     try {
       const res = await fetch(url);

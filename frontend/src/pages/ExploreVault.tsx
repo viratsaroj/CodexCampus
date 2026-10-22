@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, ChevronDown, ChevronUp, Users, Wrench, CheckCircle2, Bell, type LucideIcon } from 'lucide-react';
-import { api } from '../utils/api';
+import { api, getValidToken } from '../utils/api';
 import BASE_URL from '../utils/api';
 import ApplyModal from '../components/ApplyModal';
 import { DEPARTMENT_VALUES } from '../utils/departments';
@@ -856,7 +856,7 @@ const ExploreVault = () => {
                         onClick={async (e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          const token = localStorage.getItem('token');
+                          const token = getValidToken();
                           const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
                             headers: { Authorization: `Bearer ${token}` },
                           });

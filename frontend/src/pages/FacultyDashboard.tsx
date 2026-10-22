@@ -8,7 +8,7 @@ import {
   PlusCircle, Pencil, AlertCircle, Users,
   type LucideIcon,
 } from 'lucide-react';
-import { api } from '../utils/api';
+import { api, getValidToken } from '../utils/api';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { normalizeTech } from '../utils/techNormalizer';
 import BASE_URL from '../utils/api';
@@ -1644,7 +1644,7 @@ const DeptProjectRow = ({
           {p.doc_url && (
             <button
               onClick={async () => {
-                const token = localStorage.getItem('token');
+                const token = getValidToken();
                 const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
                   headers: { Authorization: `Bearer ${token}` },
                 });

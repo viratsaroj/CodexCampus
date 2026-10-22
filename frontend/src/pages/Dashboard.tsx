@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import { getValidToken } from '../utils/api';
 import * as XLSX from 'xlsx';
 import {
   User, Mail, Phone, GraduationCap, Building2, GitBranch,
@@ -182,7 +183,7 @@ const ProjectCard = ({ project: p, onEdit }: ProjectCardProps) => {
         <a href="#" className="mt-1 flex items-center space-x-1 text-xs text-blue-400 hover:underline"
           onClick={async (e) => {
             e.preventDefault(); e.stopPropagation();
-            const token = localStorage.getItem('token');
+            const token = getValidToken();
             const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
               headers: { Authorization: `Bearer ${token}` },
             });

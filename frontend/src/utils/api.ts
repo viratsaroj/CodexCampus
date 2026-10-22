@@ -4,19 +4,53 @@
 
 const BASE_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
 
-const getAuthHeaders = (): Record<string, string> => {
+/**
+ * Returns the stored JWT only if it exists and has not expired.
+ * If it is expired (or malformed) the token + user are cleared from
+ * localStorage immediately so the rest of the app sees a logged-out state.
+ */
+export function getValidToken(): string | null {
   const token = localStorage.getItem('token');
+  if (!token) return null;
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1])) as { exp?: number };
+    if (payload.exp && payload.exp * 1000 < Date.now()) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      return null;
+    }
+    return token;
+  } catch {
+    // Malformed token — treat as absent
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    return null;
+  }
+}
+
+/** Clears auth state and fires the login modal event. */
+function handleAuthExpiry(): void {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  window.dispatchEvent(new CustomEvent('open-login-modal'));
+}
+
+const getAuthHeaders = (): Record<string, string> => {
+  const token = getValidToken();
   return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 };
 
-// Throws a plain Error with the server's error message when the response is not ok,
-// so callers can catch it the same way for both network errors and API errors.
+// Throws a plain Error with the server's error message when the response is not ok.
+// A 401 from the server additionally clears stale credentials and fires the login modal.
 async function parseResponse<T>(r: Response): Promise<T> {
   const data = await r.json() as T & { error?: string };
   if (!r.ok) {
+    if (r.status === 401) {
+      handleAuthExpiry();
+    }
     throw new Error((data as { error?: string }).error ?? `Request failed (${r.status})`);
   }
   return data;
@@ -56,7 +90,7 @@ export const api = {
 
   // Multipart form upload — Bearer token but NO Content-Type (browser sets multipart boundary)
   postForm: <T = unknown>(path: string, formData: FormData): Promise<T> => {
-    const token = localStorage.getItem('token');
+    const token = getValidToken();
     return fetch(`${BASE_URL}${path}`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},

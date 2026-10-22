@@ -13,6 +13,7 @@ import AdminRoute from './components/AdminRoute';
 import Footer from './components/Footer';
 import LoginModal from './components/LoginModal';
 import BugReportModal from './components/BugReportModal';
+import { getValidToken } from './utils/api';
 
 // Key stored in sessionStorage so the popup shows once per browser session,
 // not on every page reload within the same visit.
@@ -21,7 +22,7 @@ const POPUP_KEY = 'cc_welcome_shown';
 function App() {
   const [showWelcomePopup, setShowWelcomePopup] = useState(false);
   const [showBugReport, setShowBugReport] = useState(false);
-  const token = localStorage.getItem('token');
+  const token = getValidToken();
 
   useEffect(() => {
     // Only show for guests who haven't seen it this session

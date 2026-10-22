@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
+import { getValidToken } from '../utils/api';
 
 const ProtectedRoute = () => {
-  const token = localStorage.getItem('token');
+  const token = getValidToken();
 
   useEffect(() => {
     if (!token) {

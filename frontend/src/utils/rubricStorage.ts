@@ -4,6 +4,7 @@
 //   codexcampus_rubric_templates  → RubricTemplate[]
 //   codexcampus_group_rubric_map  → Record<groupId, templateId>
 //   codexcampus_project_scores    → Record<projectId, CriterionScore[]>
+import { getValidToken } from './api';
 
 export interface RubricBand {
   label: string;       // e.g. "Excellent"
@@ -190,7 +191,7 @@ const _apiBase = (): string => {
 };
 
 export const syncToServer = (): void => {
-  const token = localStorage.getItem('token');
+  const token = getValidToken();
   if (!token) return;
   const body = JSON.stringify({
     templates:      localStorage.getItem(TEMPLATES_KEY) ?? '[]',
@@ -206,7 +207,7 @@ export const syncToServer = (): void => {
 };
 
 export const loadFromServer = async (): Promise<void> => {
-  const token = localStorage.getItem('token');
+  const token = getValidToken();
   if (!token) return;
   try {
     // Use the department-wide endpoint so every faculty member in the same
