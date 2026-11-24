@@ -13,16 +13,38 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(),
 }))
 
+// Mock Resend so welcome emails don't fire in tests
+vi.mock('@/lib/email/resend', () => ({
+  resend: { emails: { send: vi.fn().mockResolvedValue({ error: null }) } },
+  EMAIL_FROM: 'CodexCampus <noreply@codexcampus.com>',
+  EMAIL_REPLY_TO: 'CodexCampus <team@codexcampus.com>',
+  EMAIL_SUPPORT: 'team@codexcampus.com',
+}))
+
 import { createClient } from '@/lib/supabase/server'
 import { GET } from '@/app/auth/callback/route'
 
-function mockSupabase(exchangeError: { message: string } | null) {
+function mockSupabase(
+  exchangeError: { message: string } | null,
+  userOverride?: { email?: string; created_at?: string; last_sign_in_at?: string | null },
+) {
+  const user = userOverride
+    ? {
+        email: 'test@example.com',
+        created_at: '2024-01-01T00:00:00Z',
+        last_sign_in_at: '2024-01-02T00:00:00Z',
+        user_metadata: {},
+        ...userOverride,
+      }
+    : null
+
   vi.mocked(createClient).mockResolvedValue({
     auth: {
       exchangeCodeForSession: vi.fn().mockResolvedValue({
         data: {},
         error: exchangeError,
       }),
+      getUser: vi.fn().mockResolvedValue({ data: { user } }),
     },
   } as unknown as Awaited<ReturnType<typeof createClient>>)
 }

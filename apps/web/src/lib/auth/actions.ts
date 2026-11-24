@@ -2,6 +2,14 @@
 
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { resend, EMAIL_FROM, EMAIL_REPLY_TO } from '@/lib/email/resend'
+import { magicLinkEmail } from '@/lib/email/templates/magic-link'
+
+/** Resolved app origin — always an absolute URL, never localhost in production. */
+const APP_URL =
+  process.env['NEXT_PUBLIC_APP_URL'] ??
+  (process.env['VERCEL_URL'] ? `https://${process.env['VERCEL_URL']}` : 'https://codexcampus.com')
 
 /**
  * Server Action: Initiate GitHub OAuth flow.
@@ -13,7 +21,7 @@ export async function signInWithGitHub() {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'github',
     options: {
-      redirectTo: `${process.env['NEXT_PUBLIC_APP_URL']}/auth/callback`,
+      redirectTo: `${APP_URL}/auth/callback`,
       scopes: 'read:user user:email',
     },
   })
@@ -34,7 +42,7 @@ export async function signInWithGoogle() {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: `${process.env['NEXT_PUBLIC_APP_URL']}/auth/callback`,
+      redirectTo: `${APP_URL}/auth/callback`,
     },
   })
 
@@ -46,8 +54,12 @@ export async function signInWithGoogle() {
 }
 
 /**
- * Server Action: Send email magic-link.
- * Returns an error string on failure (for client-side display).
+ * Server Action: Send email magic-link via Resend (not Supabase email).
+ *
+ * Uses admin.generateLink() to get the token, then sends a branded email
+ * from noreply@codexcampus.com via Resend.
+ *
+ * Returns an error string on failure (for client-side display), or null on success.
  */
 export async function signInWithEmail(
   _prevState: string | null,
@@ -59,19 +71,30 @@ export async function signInWithEmail(
     return 'Please enter a valid email address.'
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.auth.signInWithOtp({
+  // Generate token via admin API (bypasses Supabase's built-in email)
+  const admin = createAdminClient()
+  const { data, error } = await admin.auth.admin.generateLink({
+    type: 'magiclink',
     email,
-    options: {
-      emailRedirectTo: `${process.env['NEXT_PUBLIC_APP_URL']}/auth/callback`,
-      shouldCreateUser: true,
-    },
+    options: { redirectTo: `${APP_URL}/auth/callback` },
   })
 
-  if (error) {
-    // Don't leak internal Supabase error messages to the client
-    console.error('[auth] magic-link error:', error.message)
+  if (error || !data?.properties?.action_link) {
+    console.error('[auth] generateLink error:', error?.message)
+    return 'Failed to send magic link. Please try again.'
+  }
+
+  // Send branded email via Resend
+  const { error: sendError } = await resend.emails.send({
+    from: EMAIL_FROM,
+    replyTo: EMAIL_REPLY_TO,
+    to: email,
+    subject: 'Your CodexCampus sign-in link',
+    html: magicLinkEmail({ url: data.properties.action_link, appUrl: APP_URL }),
+  })
+
+  if (sendError) {
+    console.error('[auth] resend error:', sendError)
     return 'Failed to send magic link. Please try again.'
   }
 
