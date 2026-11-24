@@ -33,13 +33,22 @@ export async function POST(request: NextRequest) {
   }
 
   const supabase = await createClient()
+
+  // getUser() validates the JWT against the Supabase server on every request —
+  // unlike getSession() which only reads from local storage and can be stale.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
+  }
+
+  // provider_token is only available on the session object; fetch it separately
   const {
     data: { session },
   } = await supabase.auth.getSession()
-
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
-  }
+  const providerToken = session?.provider_token ?? null
 
   let body: unknown
   try {
@@ -57,7 +66,6 @@ export async function POST(request: NextRequest) {
   }
 
   const { repoId, repoName, fullName, description, repoUrl, liveUrl, topics } = parsed.data
-  const providerToken = session.provider_token
 
   // Fetch languages from GitHub API
   let languagesMap: Record<string, number> = {}
@@ -82,7 +90,7 @@ export async function POST(request: NextRequest) {
   const { data: existing } = await supabase
     .from('projects')
     .select('id')
-    .eq('user_id', session.user.id)
+    .eq('user_id', user.id)
     .eq('github_repo_id', repoId)
     .single()
 
@@ -97,7 +105,7 @@ export async function POST(request: NextRequest) {
   const { data: project, error } = await supabase
     .from('projects')
     .insert({
-      user_id: session.user.id,
+      user_id: user.id,
       title: repoName,
       description: description ?? null,
       repo_url: repoUrl,
@@ -117,7 +125,7 @@ export async function POST(request: NextRequest) {
   // Award Level 1 badge (idempotent)
   await supabase.from('user_badges').upsert(
     {
-      user_id: session.user.id,
+      user_id: user.id,
       verification_tier: 1,
       badge_type: 'account',
       project_id: project.id,
@@ -133,8 +141,8 @@ export async function POST(request: NextRequest) {
       providerToken,
       fullName,
       projectId: project.id,
-      userId: session.user.id,
-      githubUserId: session.user.user_metadata['sub'] as number | undefined,
+      userId: user.id,
+      githubUserId: user.user_metadata['sub'] as number | undefined,
     })
   }
 

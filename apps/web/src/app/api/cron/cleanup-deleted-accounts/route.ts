@@ -1,13 +1,17 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { createClient as createServerClient } from '@supabase/supabase-js'
+import type { Database } from '@/types/database'
 
 /**
  * GET /api/cron/cleanup-deleted-accounts
  *
  * Vercel cron job — runs daily at 03:00 UTC.
  * Hard-deletes auth.users rows where profiles.deleted_at is > 48 hours ago.
- * FK ON DELETE CASCADE removes all related data.
+ * FK ON DELETE CASCADE removes all related data automatically.
  *
- * Authentication: Vercel cron token (CRON_SECRET header).
+ * Authentication: Vercel cron token (Authorization: Bearer <CRON_SECRET>).
+ * Requires SUPABASE_SERVICE_ROLE_KEY — the service role bypasses RLS and can
+ * delete rows from auth.users via the Supabase Admin API.
  */
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
@@ -17,9 +21,18 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
   }
 
-  // Import createClient lazily to avoid bundling Supabase into the edge runtime
-  const { createClient } = await import('@/lib/supabase/server')
-  const supabase = await createClient()
+  const supabaseUrl = process.env['NEXT_PUBLIC_SUPABASE_URL']
+  const serviceRoleKey = process.env['SUPABASE_SERVICE_ROLE_KEY']
+
+  if (!supabaseUrl || !serviceRoleKey) {
+    console.error('[cron/cleanup] Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY')
+    return NextResponse.json({ error: 'Server misconfiguration.' }, { status: 500 })
+  }
+
+  // Service-role client — bypasses RLS, can delete auth.users
+  const supabase = createServerClient<Database>(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false },
+  })
 
   // Find accounts scheduled for deletion > 48 hours ago
   const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString()
@@ -39,13 +52,19 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ deleted: 0, message: 'No accounts to delete.' })
   }
 
-  // Note: Deleting auth.users rows requires the service role key.
-  // This is handled via a Supabase Edge Function in production.
-  // Here we log the IDs that should be deleted.
-  console.log(`[cron/cleanup] ${accounts.length} accounts scheduled for hard deletion`)
+  // Hard-delete each user via the Admin API — cascade removes all related rows
+  const results = await Promise.allSettled(
+    accounts.map((account) => supabase.auth.admin.deleteUser(account.id)),
+  )
 
-  return NextResponse.json({
-    deleted: accounts.length,
-    ids: accounts.map((a) => a.id),
-  })
+  const succeeded = results.filter((r) => r.status === 'fulfilled').length
+  const failed = results.filter((r) => r.status === 'rejected').length
+
+  if (failed > 0) {
+    console.error(`[cron/cleanup] ${failed}/${accounts.length} deletions failed`)
+  }
+
+  console.log(`[cron/cleanup] deleted ${succeeded}/${accounts.length} accounts`)
+
+  return NextResponse.json({ deleted: succeeded, failed, total: accounts.length })
 }

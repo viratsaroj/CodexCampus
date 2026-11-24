@@ -95,8 +95,24 @@ export default function Footer() {
             ))}
           </div>
 
-          {/* Copyright */}
-          <p className="text-text-muted text-xs">© {new Date().getFullYear()} CodexCampus</p>
+          {/* Legal + Copyright */}
+          <div className="flex flex-col items-center gap-1 sm:items-end">
+            <div className="flex gap-3">
+              <Link
+                href="/legal/terms"
+                className="text-text-muted hover:text-text-secondary text-xs transition-colors"
+              >
+                Terms
+              </Link>
+              <Link
+                href="/legal/privacy"
+                className="text-text-muted hover:text-text-secondary text-xs transition-colors"
+              >
+                Privacy
+              </Link>
+            </div>
+            <p className="text-text-muted text-xs">© {new Date().getFullYear()} CodexCampus</p>
+          </div>
         </div>
       </div>
     </footer>
