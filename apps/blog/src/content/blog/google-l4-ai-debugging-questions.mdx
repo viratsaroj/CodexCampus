@@ -1,0 +1,75 @@
+---
+title: "How to Answer Google L4 AI-Assisted Debugging Questions"
+description: "FAANG interviewers now ask how you used AI to debug production issues. Here's the exact framework to structure your answers with proof of real understanding."
+pubDate: 2025-01-15
+author: "CodexCampus Team"
+tags: ["interviews", "debugging", "AI tools", "FAANG"]
+---
+
+## Why Google L4 Interviewers Now Ask About AI-Assisted Debugging
+
+The interview landscape shifted in 2024. Google's L4 engineering bar still tests algorithms and system design — but a new category of question has emerged in the technical phone screen: *"Walk me through how you diagnosed and fixed a recent production bug. Which AI tools did you use, and how did you verify you understood the fix?"*
+
+This question exists because hiring managers discovered that many candidates who claim AI-assisted productivity can't explain what the AI actually told them. The fix was applied; the understanding wasn't.
+
+If you can't answer this clearly and specifically, it signals one of two things: either you didn't actually ship the code, or you shipped it without understanding it. Neither is acceptable at L4.
+
+## The Framework: IPAR (Issue → Prompt → Analysis → Proof)
+
+Google's behavioral interviewers use a modified STAR format for technical debugging questions. For AI-assisted debugging, the equivalent is **IPAR**:
+
+1. **Issue** — Describe the production symptom and business impact
+2. **Prompt** — What exact prompt did you give the AI, and why that prompt?
+3. **Analysis** — What did the AI say, and what did *you* do to verify it was correct?
+4. **Proof** — What commit, test, or metric proves the fix worked?
+
+The critical step most candidates skip is step 3. The AI response is not the analysis — *your evaluation of the AI response* is the analysis.
+
+## Example Answer: N+1 Query in a Rails API
+
+Here's what a strong answer sounds like:
+
+> "We had a 400ms p99 latency spike on our `GET /users/:id/projects` endpoint in production. I added a query counter to the development environment and saw 47 database queries for a single request — a classic N+1.
+>
+> I took the ActiveRecord stack trace and pasted it into Claude with the prompt: *'I have an N+1 query in this Rails scope chain. Identify where the extra queries come from and suggest the minimal Eager Loading fix without over-fetching associations.'*
+>
+> Claude identified that `projects.map { |p| p.user.avatar }` was triggering a new `users` query per project. It suggested `includes(:user)`. Before applying it, I checked our existing test suite to see if `user` was actually needed in every code path that calls this endpoint — it wasn't, only in the serializer. I scoped the fix to the serializer only, not the base scope, to avoid loading unnecessary data for internal usages.
+>
+> I merged the fix, ran our integration tests, and verified in Datadog that p99 dropped from 400ms to 22ms. The commit is `a4f2c1d`."
+
+Notice what this answer includes:
+- The AI prompt was **specific about constraints** ("minimal fix, without over-fetching")
+- The candidate **verified the AI's suggestion** before applying it
+- The fix was **scoped deliberately**, not applied blindly
+- The outcome is **measured and cited**
+
+## What Makes an Answer Fail
+
+Interviewers at Google reject these patterns:
+
+| Weak Answer | Why It Fails |
+|---|---|
+| "I pasted the error into ChatGPT and it gave me the fix" | No evidence of understanding |
+| "GitHub Copilot autocompleted the solution" | Could have been accepted without understanding |
+| "I Googled it and also asked AI" | No specific prompt → no specific understanding |
+| "AI suggested using `useCallback`" | Missing: why was that the right fix here? |
+
+The pattern that fails is any answer where the AI is the agent and you are the pipeline. The interviewer wants to see that **you are the agent** and the AI is a tool you interrogated.
+
+## How CodexCampus Helps You Prepare
+
+The AI Comprehension Log feature on CodexCampus is designed specifically for this interview format. Each log captures:
+
+- The exact prompts you gave the AI
+- Your initial hypothesis *before* asking the AI
+- Your evaluation of the AI's response
+- The root cause in your own words
+- The git commit hash as proof
+
+When an interviewer asks "walk me through a debugging session," you have a shareable, timestamped, verified record of exactly that session. It's not a resume claim — it's a log.
+
+## The One-Sentence Summary
+
+Google L4 debugging questions are not asking what AI told you. They're asking: **how did you think alongside the AI, and how do you know the fix was right?**
+
+Build a habit of documenting that reasoning. Your future self — in the interview — will thank you.

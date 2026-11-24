@@ -1,0 +1,67 @@
+# CodexCampus
+
+> Verified developer portfolios with AI comprehension logs. Prove you understand the code you ship.
+
+CodexCampus is a platform for developers — primarily students and early-career engineers — to build verifiable portfolios that prove genuine technical understanding, not just code output. It directly addresses the AI-era hiring problem: anyone can ship code with AI assistance, but recruiters can no longer tell who actually understands it.
+
+## What CodexCampus Does
+
+- **Verified Portfolios**: Developer profiles at `codexcampus.com/@{handle}` with a 6-tier verification badge system (Levels 0–5) that proves increasing levels of code ownership and comprehension.
+- **AI Comprehension Logs**: The hero feature. Developers document the exact AI prompts they used to understand and fix a bug, paired with a git commit hash as cryptographic proof. This is "proof of work" that separates genuine understanding from copy-paste coding.
+- **GitHub Repository Ingestion**: One-click import of public GitHub repos with automated tech-stack detection and commit authorship verification (>15% authorship required for Level 2).
+- **Live URL Verification**: Automated HTTP verification that a project's live demo is real and running (Level 3).
+- **Comprehension Challenges**: Broken open-source code challenges where developers demonstrate debugging skill (Level 4).
+- **Privacy Controls**: GDPR/CCPA/DPDP-compliant two-tier consent (public portfolio vs. recruiter discoverability), 1-click data export, and 1-click account deletion.
+
+## Verification Tiers
+
+| Level | Name | How Earned |
+|---|---|---|
+| 0 | Unverified | Account created, no verification |
+| 1 | Account Verified | GitHub or Google OAuth sign-in |
+| 2 | Commit Verified | >15% commit authorship confirmed via GitHub API |
+| 3 | Live URL Verified | Project live demo returns HTTP 200 |
+| 4 | Challenge Passed | Broken code challenge solved in sandbox |
+| 5 | AI Comprehender | Comprehension Log passes rubric score ≥ 80/100 |
+
+## Tech Stack
+
+- **Frontend & API**: Next.js 15 (App Router) + TypeScript + Tailwind CSS v4
+- **Blog**: Astro 5 + MDX at `/blog`
+- **Database**: Supabase PostgreSQL with Row Level Security
+- **Auth**: Supabase Auth (GitHub OAuth, Google OAuth, email magic-link)
+- **Hosting**: Vercel
+- **DNS/CDN**: Cloudflare
+- **Email**: Resend (`noreply@codexcampus.com`)
+
+## Key Pages
+
+- `/` — Homepage and value proposition
+- `/@{handle}` — Public developer portfolio (e.g. `codexcampus.com/@virat`)
+- `/@{handle}/logs/{id}` — Public AI Comprehension Log
+- `/dashboard` — Authenticated developer dashboard
+- `/dashboard/import` — Import GitHub repositories
+- `/dashboard/logs/new` — Create a new Comprehension Log
+- `/challenges` — Browse and submit Comprehension Challenges
+- `/verify` — Explanation of the 6-tier verification system
+- `/pricing` — Free / Pro ($9/mo) / Recruiter ($299/mo) plans
+- `/blog` — SEO blog on AI-assisted development and hiring (Astro 5)
+
+## Blog
+
+The CodexCampus blog lives at `codexcampus.com/blog` and covers:
+- AI-assisted debugging techniques for developers
+- How to explain technical decisions to recruiters
+- The future of proof-of-work in developer hiring
+- Prompt engineering for code comprehension
+
+## Who It's For
+
+- **Students & early-career developers**: Build a portfolio that proves understanding, not just output
+- **Recruiters**: Discover developers who can explain their code, not just ship it
+- **Bootcamp graduates**: Stand out from AI-generated portfolio noise
+
+## Contact
+
+- Support: support@codexcampus.com
+- Domain: codexcampus.com

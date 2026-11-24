@@ -1,0 +1,88 @@
+---
+import { getCollection } from 'astro:content'
+
+const posts = (await getCollection('blog', ({ data }) => !data.draft))
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf())
+
+const title = 'CodexCampus Blog'
+const description =
+  'Developer insights on AI-assisted debugging, proof-of-work portfolios, and the future of tech hiring.'
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href="https://codexcampus.com/blog" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content="https://codexcampus.com/blog" />
+    <link rel="alternate" type="application/rss+xml" title="CodexCampus Blog" href="/blog/rss.xml" />
+    <style>
+      * { box-sizing: border-box; }
+      html { font-family: -apple-system, 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+      body { margin: 0; background: #fff; color: #0f172a; }
+      a { color: inherit; text-decoration: none; }
+      :focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Site navigation" style="border-bottom: 1px solid #e2e8f0; padding: 0.75rem 1.5rem; display: flex; align-items: center; justify-content: space-between; max-width: 72rem; margin: 0 auto;">
+      <a href="https://codexcampus.com" style="font-weight: 700; font-size: 1rem; color: #0f172a;">
+        CodexCampus
+      </a>
+      <div style="display: flex; gap: 1.5rem; font-size: 0.875rem;">
+        <a href="/blog" style="color: #4f46e5; font-weight: 500;">Blog</a>
+        <a href="https://codexcampus.com/verify" style="color: #475569;">What&apos;s Verified?</a>
+        <a href="https://codexcampus.com/auth/login" style="background: #4f46e5; color: #fff; padding: 0.4rem 1rem; border-radius: 6px; font-weight: 500;">Sign up free</a>
+      </div>
+    </nav>
+
+    <main style="max-width: 72rem; margin: 0 auto; padding: 4rem 1.5rem 6rem;">
+      <header style="margin-bottom: 3rem;">
+        <h1 style="font-size: 2rem; font-weight: 700; margin: 0 0 0.5rem;">Blog</h1>
+        <p style="color: #475569; font-size: 1rem; margin: 0;">
+          Insights on AI-assisted debugging, verified portfolios, and developer hiring.
+        </p>
+      </header>
+
+      {posts.length === 0 ? (
+        <p style="color: #64748b;">No articles yet — check back soon.</p>
+      ) : (
+        <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2.5rem;" role="list">
+          {posts.map((post) => (
+            <li>
+              <article>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.5rem;">
+                  {post.data.tags.map((tag: string) => (
+                    <span style="font-size: 0.75rem; padding: 0.2rem 0.5rem; background: #eef2ff; color: #4338ca; border-radius: 9999px;">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+                <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0 0 0.4rem; line-height: 1.3;">
+                  <a href={`/blog/${post.slug}`} style="color: #0f172a; transition: color 0.15s;" onmouseover="this.style.color='#4f46e5'" onmouseout="this.style.color='#0f172a'">
+                    {post.data.title}
+                  </a>
+                </h2>
+                <p style="color: #475569; font-size: 0.9375rem; margin: 0 0 0.75rem; line-height: 1.6;">
+                  {post.data.description}
+                </p>
+                <div style="font-size: 0.8125rem; color: #64748b; display: flex; gap: 1rem; align-items: center;">
+                  <span>{post.data.author}</span>
+                  <span aria-hidden="true">·</span>
+                  <time datetime={post.data.pubDate.toISOString()}>
+                    {new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', day: 'numeric' }).format(post.data.pubDate)}
+                  </time>
+                </div>
+              </article>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  </body>
+</html>

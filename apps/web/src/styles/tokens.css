@@ -1,0 +1,124 @@
+/* =============================================================
+   CodexCampus Design Tokens — Tailwind CSS v4 (CSS-first config)
+   These tokens are the single source of truth for the design system.
+   ============================================================= */
+
+@import 'tailwindcss';
+
+/* ---- Color Palette ---- */
+@theme {
+  /* Brand — Indigo-based for a "code / developer" feel */
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+  --color-brand-950: #1e1b4b;
+
+  /* Verification tiers (badge colours) */
+  --color-tier-0: #94a3b8; /* Level 0 — Unverified (slate-400) */
+  --color-tier-1: #3b82f6; /* Level 1 — Account verified (blue-500) */
+  --color-tier-2: #22c55e; /* Level 2 — Commit verified (green-500) */
+  --color-tier-3: #a855f7; /* Level 3 — Live URL verified (purple-500) */
+  --color-tier-4: #f97316; /* Level 4 — Challenge passed (orange-500) */
+  --color-tier-5: #eab308; /* Level 5 — AI Comprehender (yellow-500 / gold) */
+
+  /* Semantic surface tokens (light mode defaults) */
+  --color-surface-base: #ffffff;
+  --color-surface-subtle: #f8fafc;
+  --color-surface-muted: #f1f5f9;
+  --color-surface-overlay: #e2e8f0;
+
+  /* Border */
+  --color-border-default: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+
+  /* Text */
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-muted: #94a3b8;
+  --color-text-inverse: #f8fafc;
+
+  /* Status */
+  --color-success: #16a34a;
+  --color-warning: #ca8a04;
+  --color-error: #dc2626;
+  --color-info: #2563eb;
+
+  /* ---- Typography ---- */
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+
+  /* ---- Border Radius ---- */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-full: 9999px;
+
+  /* ---- Spacing extras ---- */
+  --spacing-18: 4.5rem;
+  --spacing-22: 5.5rem;
+
+  /* ---- Shadows ---- */
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-elevated: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+
+  /* ---- Animations ---- */
+  --animate-fade-in: fadeIn 0.2s ease-out;
+  --animate-slide-up: slideUp 0.25s ease-out;
+  --animate-skeleton: skeleton 1.5s ease-in-out infinite;
+}
+
+/* Dark mode overrides */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-surface-base: #0f172a;
+    --color-surface-subtle: #1e293b;
+    --color-surface-muted: #334155;
+    --color-surface-overlay: #475569;
+    --color-border-default: #334155;
+    --color-border-strong: #475569;
+    --color-text-primary: #f8fafc;
+    --color-text-secondary: #cbd5e1;
+    --color-text-muted: #64748b;
+    --color-text-inverse: #0f172a;
+  }
+}
+
+/* Keyframes */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes skeleton {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}

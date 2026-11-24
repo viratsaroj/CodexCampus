@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+
+# Disallow private/authenticated routes
+Disallow: /dashboard/
+Disallow: /settings/
+Disallow: /auth/
+
+# Sitemap
+Sitemap: https://codexcampus.com/sitemap.xml
+Sitemap: https://codexcampus.com/blog/sitemap.xml
+
+# LLMs / AI search discovery
+# See https://llmstxt.org
+LLMs: https://codexcampus.com/llms.txt

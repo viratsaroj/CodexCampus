@@ -1,0 +1,97 @@
+---
+title: "Explaining N+1 Queries with Prompt Engineering"
+description: "N+1 is one of the most common performance bugs in web apps. Use prompt engineering to diagnose and fix it — not just copy-paste the solution."
+pubDate: 2025-01-22
+author: "CodexCampus Team"
+tags: ["databases", "performance", "prompt engineering", "SQL"]
+---
+
+## The N+1 Problem in One Paragraph
+
+You have a list of users. You loop over the list and, for each user, you fire another database query to get their projects. If you have 100 users, that's 1 query to get users + 100 queries to get their projects = 101 queries. The "N+1" refers to 1 initial query plus N follow-up queries. At scale — 1,000 users, 10,000 — this collapses your database.
+
+The fix is almost always eager loading: fetch users and their projects in a single JOIN, not N separate queries. But knowing *that* doesn't mean you understand *why* your specific ORM generated the extra queries, or *where* in your call stack the N+1 is introduced.
+
+That's where prompt engineering comes in.
+
+## Diagnosis First: Don't Ask for the Fix Yet
+
+The most common mistake developers make with AI tooling is asking for the fix before they understand the problem. If you paste an error into ChatGPT and ask "how do I fix this?", you will get an answer. That answer may be correct. But you won't know *why* it's correct, and you won't be able to defend it in a code review or an interview.
+
+The better approach is a two-pass prompting strategy:
+
+**Pass 1 — Diagnosis prompt:**
+> "Here is an ActiveRecord query and the SQL log it generates. Explain in plain English what is happening at the database level, and identify the specific line of code that is triggering the N+1 pattern. Do not suggest a fix yet."
+
+**Pass 2 — Targeted fix prompt:**
+> "Now that I understand the root cause is [restate what AI said], suggest the minimal Eager Loading change. Explain any tradeoffs — specifically, could eager loading introduce an over-fetch problem? How would I detect that?"
+
+The two-pass approach forces you to process and restate the diagnosis before you accept the fix. This is the difference between using AI as a search engine and using it as a thinking partner.
+
+## Example: Django ORM
+
+Here's a concrete example in Django:
+
+```python
+# views.py — This triggers N+1
+def get_projects(request):
+    users = User.objects.all()
+    for user in users:
+        print(user.profile.university)  # 1 query per user
+    return JsonResponse({'count': users.count()})
+```
+
+**Diagnosis prompt to AI:**
+> "Here is a Django view. I see `user.profile.university` being accessed inside a loop over a `User.objects.all()` queryset. The SQL log shows 1 SELECT on the users table followed by one SELECT on profiles per user. Explain the ORM behavior causing this and which Django query optimization primitive would address it."
+
+The AI will explain that Django's lazy evaluation means each `user.profile` access hits the database unless the related `profile` model is prefetched. It will suggest `select_related('profile')`.
+
+**Before applying the fix**, ask yourself:
+- Is `profile` always used in this view, or only conditionally? (If conditional, `select_related` over-fetches)
+- Is `profile` a OneToOneField or ForeignKey? (`select_related` for forward/reverse OneToOne, `prefetch_related` for reverse FK)
+- What's the size of the users queryset? (For 5 users, N+1 is irrelevant; for 50,000, it's critical)
+
+The fix that ships from this process:
+
+```python
+# views.py — N+1 resolved with select_related
+def get_projects(request):
+    users = User.objects.select_related('profile').all()
+    for user in users:
+        print(user.profile.university)  # 0 extra queries
+    return JsonResponse({'count': users.count()})
+```
+
+## Verifying the Fix
+
+The AI suggested the fix. Your job is to verify it.
+
+Verification steps:
+1. Add Django Debug Toolbar to your dev environment and confirm query count drops to 2 (1 for users+profiles JOIN, 1 for count)
+2. Run your existing integration tests — they should still pass
+3. Check the generated SQL: `str(User.objects.select_related('profile').query)` — confirm it's a JOIN, not subqueries
+
+If the query count didn't drop, the N+1 is elsewhere in the call stack. Ask the AI: *"My query count is still elevated after adding `select_related('profile')`. What else could be triggering additional queries in this view?"*
+
+## The Proof-of-Understanding Checkpoint
+
+After fixing an N+1 bug, you should be able to answer these questions without AI assistance:
+
+1. What does "lazy evaluation" mean in the context of Django/Rails/TypeORM querysets?
+2. What is the difference between `select_related` and `prefetch_related` in Django?
+3. In what scenario would fixing an N+1 with eager loading make performance *worse*?
+4. How would you detect an N+1 in production (not in development)?
+
+If you can answer all four, you understand the bug — not just the fix. That's the bar for a CodexCampus Comprehension Log, and it's the bar for an engineering interview.
+
+## Quick Reference: N+1 Fix by ORM
+
+| ORM | N+1 Source | Fix |
+|---|---|---|
+| Django | `user.profile` in loop | `select_related('profile')` or `prefetch_related('profiles')` |
+| Rails ActiveRecord | `project.user` in loop | `includes(:user)` or `eager_load(:user)` |
+| TypeORM | `user.orders` in loop | `relations: ['orders']` in find options |
+| Prisma | `user.posts` in loop | `include: { posts: true }` |
+| SQLAlchemy | `user.addresses` in loop | `joinedload(User.addresses)` |
+
+The root cause is the same in all cases: the ORM defers the related query until the relationship is accessed. The fix is always some form of "fetch it upfront."

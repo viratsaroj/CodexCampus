@@ -1,0 +1,158 @@
+---
+import type { CollectionEntry } from 'astro:content'
+
+interface Props {
+  post: CollectionEntry<'blog'>
+}
+
+const { post } = Astro.props
+const { title, description, pubDate, updatedDate, author, tags, ogImage } = post.data
+
+const formattedPubDate = new Intl.DateTimeFormat('en-US', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+}).format(pubDate)
+
+const canonicalURL = new URL(Astro.url.pathname, Astro.site)
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+
+    <title>{title} | CodexCampus Blog</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalURL} />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content={canonicalURL} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {ogImage && <meta property="og:image" content={new URL(ogImage, Astro.site)} />}
+    <meta property="article:published_time" content={pubDate.toISOString()} />
+    {updatedDate && <meta property="article:modified_time" content={updatedDate.toISOString()} />}
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    {ogImage && <meta name="twitter:image" content={new URL(ogImage, Astro.site)} />}
+
+    <!-- RSS autodiscovery -->
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title="CodexCampus Blog"
+      href="/blog/rss.xml"
+    />
+
+    <!-- Fonts: system stack — zero external requests for performance -->
+    <style>
+      :root {
+        --font-sans: -apple-system, 'Segoe UI', system-ui, sans-serif;
+        --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+      }
+      * { box-sizing: border-box; }
+      html {
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      body { margin: 0; background: #fff; color: #0f172a; line-height: 1.7; }
+      a { color: #4f46e5; }
+      a:hover { text-decoration: underline; }
+      :focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+
+      /* Article typography */
+      .prose { max-width: 68ch; margin: 0 auto; }
+      .prose h1 { font-size: 2.25rem; line-height: 1.2; font-weight: 700; margin: 0 0 1rem; }
+      .prose h2 { font-size: 1.5rem; font-weight: 700; margin: 2.5rem 0 0.75rem; }
+      .prose h3 { font-size: 1.25rem; font-weight: 600; margin: 2rem 0 0.5rem; }
+      .prose p { margin: 1rem 0; }
+      .prose code { font-family: var(--font-mono); font-size: 0.875em; background: #f1f5f9; padding: 0.1em 0.3em; border-radius: 3px; }
+      .prose pre { background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 1.25rem; overflow-x: auto; margin: 1.5rem 0; }
+      .prose pre code { background: none; padding: 0; font-size: 0.875rem; }
+      .prose ul, .prose ol { padding-left: 1.5rem; margin: 1rem 0; }
+      .prose li { margin: 0.25rem 0; }
+      .prose blockquote { border-left: 3px solid #6366f1; padding-left: 1rem; margin: 1.5rem 0; color: #475569; font-style: italic; }
+      .prose img { max-width: 100%; height: auto; border-radius: 8px; }
+      .prose table { width: 100%; border-collapse: collapse; margin: 1.5rem 0; font-size: 0.9rem; }
+      .prose th, .prose td { border: 1px solid #e2e8f0; padding: 0.6rem 0.9rem; text-align: left; }
+      .prose th { background: #f8fafc; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <!-- Skip to main content — accessibility -->
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:shadow-lg">
+      Skip to main content
+    </a>
+
+    <style>
+      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0; }
+      .focus\:not-sr-only:focus { position: fixed; width: auto; height: auto; padding: 0.5rem 1rem; margin: 0; overflow: visible; clip: auto; white-space: normal; }
+    </style>
+
+    <!-- Top navigation -->
+    <nav aria-label="Site navigation" style="border-bottom: 1px solid #e2e8f0; padding: 0.75rem 1.5rem; display: flex; align-items: center; justify-content: space-between; max-width: 72rem; margin: 0 auto;">
+      <a href="https://codexcampus.com" style="font-weight: 700; font-size: 1rem; color: #0f172a; text-decoration: none;">
+        CodexCampus
+      </a>
+      <div style="display: flex; gap: 1.5rem; font-size: 0.875rem;">
+        <a href="/blog" style="color: #475569; text-decoration: none;">Blog</a>
+        <a href="https://codexcampus.com/verify" style="color: #475569; text-decoration: none;">What&apos;s Verified?</a>
+        <a href="https://codexcampus.com/auth/login" style="background: #4f46e5; color: #fff; padding: 0.4rem 1rem; border-radius: 6px; text-decoration: none; font-weight: 500;">Sign up free</a>
+      </div>
+    </nav>
+
+    <!-- Article -->
+    <main id="main-content" style="padding: 3rem 1.5rem 5rem; max-width: 72rem; margin: 0 auto;">
+      <article>
+        <!-- Article header -->
+        <header style="max-width: 68ch; margin: 0 auto 3rem;">
+          <!-- Tags -->
+          {tags.length > 0 && (
+            <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;" aria-label="Article tags">
+              {tags.map((tag: string) => (
+                <span style="font-size: 0.75rem; font-weight: 500; padding: 0.25rem 0.6rem; background: #eef2ff; color: #4338ca; border-radius: 9999px;">
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <h1 class="prose" style="max-width: 100%;" id="article-title">{title}</h1>
+          <p style="font-size: 1.125rem; color: #475569; margin: 0.5rem 0 1.5rem;">{description}</p>
+
+          <!-- Byline -->
+          <div style="display: flex; align-items: center; gap: 1rem; color: #64748b; font-size: 0.875rem; padding-top: 1rem; border-top: 1px solid #e2e8f0;">
+            <span>By <strong style="color: #0f172a;">{author}</strong></span>
+            <span aria-hidden="true">·</span>
+            <time datetime={pubDate.toISOString()}>{formattedPubDate}</time>
+            {updatedDate && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>Updated <time datetime={updatedDate.toISOString()}>{new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric' }).format(updatedDate)}</time></span>
+              </>
+            )}
+          </div>
+        </header>
+
+        <!-- Article body -->
+        <div class="prose">
+          <slot />
+        </div>
+
+        <!-- Footer nav -->
+        <footer style="max-width: 68ch; margin: 4rem auto 0; padding-top: 2rem; border-top: 1px solid #e2e8f0;">
+          <a href="/blog" style="font-size: 0.875rem; color: #4f46e5; text-decoration: none;">
+            ← Back to all articles
+          </a>
+        </footer>
+      </article>
+    </main>
+  </body>
+</html>
