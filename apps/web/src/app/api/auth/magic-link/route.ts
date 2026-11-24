@@ -1,13 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
 import { resend, EMAIL_FROM, EMAIL_REPLY_TO } from '@/lib/email/resend'
 import { magicLinkEmail } from '@/lib/email/templates/magic-link'
 import { authLimiter, rateLimitHeaders } from '@/lib/rate-limit'
 
-/** Resolved app origin — always absolute, never localhost in production. */
-const APP_URL =
-  process.env['NEXT_PUBLIC_APP_URL'] ??
-  (process.env['VERCEL_URL'] ? `https://${process.env['VERCEL_URL']}` : 'https://codexcampus.com')
+/** Evaluated at request time so VERCEL_URL is available as a runtime env var. */
+function getAppUrl(): string {
+  return (
+    process.env['NEXT_PUBLIC_APP_URL'] ??
+    (process.env['VERCEL_URL'] ? `https://${process.env['VERCEL_URL']}` : 'https://codexcampus.com')
+  )
+}
 
 /**
  * POST /api/auth/magic-link
@@ -41,40 +44,65 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 })
   }
 
-  // Generate a magic-link token using the service role (bypasses Supabase email)
-  const admin = createAdminClient()
-  const { data, error } = await admin.auth.admin.generateLink({
-    type: 'magiclink',
+  const appUrl = getAppUrl()
+  const serviceKey = process.env['SUPABASE_SERVICE_ROLE_KEY']
+
+  if (serviceKey) {
+    // ── Path A: Admin generateLink → custom Resend email ──────────────────
+    try {
+      const { createAdminClient } = await import('@/lib/supabase/admin')
+      const admin = createAdminClient()
+      const { data, error } = await admin.auth.admin.generateLink({
+        type: 'magiclink',
+        email,
+        options: { redirectTo: `${appUrl}/auth/callback` },
+      })
+
+      if (error || !data?.properties?.action_link) {
+        console.error('[api/auth/magic-link] generateLink error:', error?.message)
+        return NextResponse.json(
+          { message: 'If that email exists, a magic link has been sent.' },
+          { status: 200, headers: rateLimitHeaders(limitResult) },
+        )
+      }
+
+      const { error: sendError } = await resend.emails.send({
+        from: EMAIL_FROM,
+        replyTo: EMAIL_REPLY_TO,
+        to: email,
+        subject: 'Your CodexCampus sign-in link',
+        html: magicLinkEmail({ url: data.properties.action_link, appUrl }),
+      })
+
+      if (sendError) {
+        console.error('[api/auth/magic-link] resend error:', sendError)
+      }
+
+      return NextResponse.json(
+        { message: 'Magic link sent. Check your email.' },
+        { status: 200, headers: rateLimitHeaders(limitResult) },
+      )
+    } catch (err) {
+      console.error('[api/auth/magic-link] admin path error:', err)
+      return NextResponse.json(
+        { message: 'If that email exists, a magic link has been sent.' },
+        { status: 200, headers: rateLimitHeaders(limitResult) },
+      )
+    }
+  }
+
+  // ── Path B: Supabase signInWithOtp fallback ────────────────────────────
+  const supabase = await createClient()
+  const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
-      redirectTo: `${APP_URL}/auth/callback`,
+      emailRedirectTo: `${appUrl}/auth/callback`,
+      shouldCreateUser: true,
     },
   })
 
-  if (error || !data?.properties?.action_link) {
-    console.error('[api/auth/magic-link] generateLink error:', error?.message)
-    // Always return 200 — prevents email enumeration
-    return NextResponse.json(
-      { message: 'If that email exists, a magic link has been sent.' },
-      { status: 200, headers: rateLimitHeaders(limitResult) },
-    )
-  }
-
-  // Send the email ourselves via Resend
-  const { error: sendError } = await resend.emails.send({
-    from: EMAIL_FROM,
-    replyTo: EMAIL_REPLY_TO,
-    to: email,
-    subject: 'Your CodexCampus sign-in link',
-    html: magicLinkEmail({ url: data.properties.action_link, appUrl: APP_URL }),
-  })
-
-  if (sendError) {
-    console.error('[api/auth/magic-link] resend error:', sendError)
-    return NextResponse.json(
-      { message: 'If that email exists, a magic link has been sent.' },
-      { status: 200, headers: rateLimitHeaders(limitResult) },
-    )
+  if (error) {
+    console.error('[api/auth/magic-link] signInWithOtp error:', error.message)
   }
 
   return NextResponse.json(

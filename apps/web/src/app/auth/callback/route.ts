@@ -4,9 +4,12 @@ import { welcomeEmail } from '@/lib/email/templates/welcome'
 import { redirect } from 'next/navigation'
 import type { NextRequest } from 'next/server'
 
-const APP_URL =
-  process.env['NEXT_PUBLIC_APP_URL'] ??
-  (process.env['VERCEL_URL'] ? `https://${process.env['VERCEL_URL']}` : 'https://codexcampus.com')
+function getAppUrl(): string {
+  return (
+    process.env['NEXT_PUBLIC_APP_URL'] ??
+    (process.env['VERCEL_URL'] ? `https://${process.env['VERCEL_URL']}` : 'https://codexcampus.com')
+  )
+}
 
 /**
  * GET /auth/callback
@@ -66,7 +69,7 @@ export async function GET(request: NextRequest) {
           from: EMAIL_FROM,
           to: user.email,
           subject: 'Welcome to CodexCampus 🎉',
-          html: welcomeEmail({ appUrl: APP_URL, name }),
+          html: welcomeEmail({ appUrl: getAppUrl(), name }),
         })
       }
     }
