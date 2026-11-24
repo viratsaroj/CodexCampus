@@ -1,21 +1,20 @@
-import { dirname } from 'path'
-import { fileURLToPath } from 'url'
-import { FlatCompat } from '@eslint/eslintrc'
+// @ts-check
+import nextConfig from 'eslint-config-next'
+import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
+import nextTypescript from 'eslint-config-next/typescript'
 
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
-
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-})
-
+/**
+ * ESLint flat config for apps/web.
+ * Uses eslint-config-next's native flat config arrays — no FlatCompat
+ * wrapper needed, which removes the @eslint/eslintrc dependency entirely.
+ */
 const eslintConfig = [
-  ...compat.extends('next/core-web-vitals', 'next/typescript'),
+  ...nextConfig,
+  ...nextCoreWebVitals,
+  ...nextTypescript,
   {
     rules: {
-      // Enforce explicit return types on exported functions
-      '@typescript-eslint/explicit-function-return-type': 'off',
-      // Disallow unused variables (but allow _ prefix to suppress)
+      // Disallow unused variables (allow _ prefix to suppress)
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       // No explicit `any`
       '@typescript-eslint/no-explicit-any': 'error',

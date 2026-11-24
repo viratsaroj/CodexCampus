@@ -149,9 +149,13 @@ export function DashboardLayout({
 }: DashboardLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  // Close mobile sidebar on route change
+  // Close mobile sidebar on route change.
+  // setState inside this effect is intentional — we sync local UI state
+  // with an external event (Next.js navigation) which is exactly the
+  // recommended use-case for effects.
   const pathname = usePathname()
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSidebarOpen(false)
   }, [pathname])
 

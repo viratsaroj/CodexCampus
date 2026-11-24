@@ -25,27 +25,33 @@ export default function ImportPage() {
   const [importErrors, setImportErrors] = useState<Record<number, string>>({})
 
   useEffect(() => {
-    void fetchRepos()
-  }, [])
+    let cancelled = false
 
-  async function fetchRepos() {
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await fetch('/api/github/repos')
-      if (!res.ok) {
-        const data = (await res.json()) as { error?: string }
-        setError(data.error ?? 'Failed to load repositories.')
-        return
+    async function load() {
+      setLoading(true)
+      setError(null)
+      try {
+        const res = await fetch('/api/github/repos')
+        if (cancelled) return
+        if (!res.ok) {
+          const data = (await res.json()) as { error?: string }
+          if (!cancelled) setError(data.error ?? 'Failed to load repositories.')
+          return
+        }
+        const data = (await res.json()) as { repos: GithubRepo[] }
+        if (!cancelled) setRepos(data.repos)
+      } catch {
+        if (!cancelled) setError('Could not connect to GitHub. Please try again.')
+      } finally {
+        if (!cancelled) setLoading(false)
       }
-      const data = (await res.json()) as { repos: GithubRepo[] }
-      setRepos(data.repos)
-    } catch {
-      setError('Could not connect to GitHub. Please try again.')
-    } finally {
-      setLoading(false)
     }
-  }
+
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   async function handleImport(repo: GithubRepo) {
     setImporting(repo.id)
