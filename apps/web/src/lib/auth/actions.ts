@@ -2,19 +2,9 @@
 
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { getAppUrl } from '@/lib/config'
 import { resend, EMAIL_FROM, EMAIL_REPLY_TO } from '@/lib/email/resend'
 import { magicLinkEmail } from '@/lib/email/templates/magic-link'
-
-/**
- * Resolved app origin — evaluated at request time (inside functions) so
- * VERCEL_URL is available as a runtime env var on Vercel serverless.
- */
-function getAppUrl(): string {
-  return (
-    process.env['NEXT_PUBLIC_APP_URL'] ??
-    (process.env['VERCEL_URL'] ? `https://${process.env['VERCEL_URL']}` : 'https://codexcampus.com')
-  )
-}
 
 /**
  * Server Action: Initiate GitHub OAuth flow.

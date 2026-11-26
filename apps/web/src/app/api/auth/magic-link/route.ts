@@ -1,16 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getAppUrl } from '@/lib/config'
 import { resend, EMAIL_FROM, EMAIL_REPLY_TO } from '@/lib/email/resend'
 import { magicLinkEmail } from '@/lib/email/templates/magic-link'
 import { authLimiter, rateLimitHeaders } from '@/lib/rate-limit'
-
-/** Evaluated at request time so VERCEL_URL is available as a runtime env var. */
-function getAppUrl(): string {
-  return (
-    process.env['NEXT_PUBLIC_APP_URL'] ??
-    (process.env['VERCEL_URL'] ? `https://${process.env['VERCEL_URL']}` : 'https://codexcampus.com')
-  )
-}
 
 /**
  * POST /api/auth/magic-link

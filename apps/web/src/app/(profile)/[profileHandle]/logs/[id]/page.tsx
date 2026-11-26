@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { BadgeIcon } from '@/components/ui/BadgeIcon'
 import type { Json } from '@/types/database'
@@ -88,9 +89,9 @@ export default async function ComprehensionLogPage({ params }: LogPageProps) {
     <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <header className="mb-10">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <a href={`/@${handle}`} className="text-brand-600 text-sm hover:underline">
+          <Link href={`/@${handle}`} className="text-brand-600 text-sm hover:underline">
             @{handle}
-          </a>
+          </Link>
           <span className="text-text-muted" aria-hidden="true">
             ›
           </span>
@@ -101,12 +102,12 @@ export default async function ComprehensionLogPage({ params }: LogPageProps) {
         <div className="text-text-muted flex items-center gap-4 text-sm">
           <span>
             by{' '}
-            <a
+            <Link
               href={`/@${handle}`}
               className="text-text-secondary hover:text-text-primary font-medium"
             >
               {profile.full_name ?? handle}
-            </a>
+            </Link>
           </span>
           <span aria-hidden="true">·</span>
           <time dateTime={log.created_at}>

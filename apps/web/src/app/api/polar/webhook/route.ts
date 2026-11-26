@@ -10,7 +10,12 @@ const ENABLE_BILLING = process.env['ENABLE_BILLING'] === 'true'
  * Phase 1: validates signature and no-ops.
  * Phase 2: handles subscription.created, subscription.cancelled, etc.
  *
- * Security: HMAC-SHA256 signature verification using POLAR_WEBHOOK_SECRET.
+ * Security: Standard Webhooks HMAC-SHA256 verification.
+ *
+ * Polar follows the Standard Webhooks spec (https://www.standardwebhooks.com/).
+ * Signed content  = "{webhook-id}.{webhook-timestamp}.{rawBody}"
+ * Secret format   = "whsec_<base64>" (base64-encoded key).
+ * Signature header= "v1,<base64_hmac>" (space-delimited if multiple, for key rotation).
  */
 export async function POST(request: NextRequest) {
   const webhookSecret = process.env['POLAR_WEBHOOK_SECRET']
@@ -21,22 +26,43 @@ export async function POST(request: NextRequest) {
   }
 
   const rawBody = await request.text()
-  const signature = request.headers.get('webhook-signature')
+  const msgId = request.headers.get('webhook-id')
+  const msgTimestamp = request.headers.get('webhook-timestamp')
+  const signatureHeader = request.headers.get('webhook-signature')
 
-  if (!signature) {
-    return NextResponse.json({ error: 'Missing webhook signature.' }, { status: 401 })
+  if (!msgId || !msgTimestamp || !signatureHeader) {
+    return NextResponse.json({ error: 'Missing webhook headers.' }, { status: 401 })
   }
 
-  // Verify HMAC-SHA256 signature
-  const expected = createHmac('sha256', webhookSecret).update(rawBody).digest('hex')
+  // Reject stale webhooks (> 5 minutes old) to prevent replay attacks
+  const tsSeconds = parseInt(msgTimestamp, 10)
+  if (isNaN(tsSeconds) || Math.abs(Date.now() / 1000 - tsSeconds) > 300) {
+    return NextResponse.json({ error: 'Webhook timestamp out of range.' }, { status: 401 })
+  }
 
-  const signatureBuffer = Buffer.from(signature, 'hex')
-  const expectedBuffer = Buffer.from(expected, 'hex')
+  // Standard Webhooks: signed content = "id.timestamp.body"
+  const toSign = `${msgId}.${msgTimestamp}.${rawBody}`
 
-  if (
-    signatureBuffer.length !== expectedBuffer.length ||
-    !timingSafeEqual(signatureBuffer, expectedBuffer)
-  ) {
+  // Secret is "whsec_<base64>" — decode the base64 portion to get raw key bytes
+  const secretBase64 = webhookSecret.startsWith('whsec_')
+    ? webhookSecret.slice('whsec_'.length)
+    : webhookSecret
+  const secretBytes = Buffer.from(secretBase64, 'base64')
+
+  const computedHmac = createHmac('sha256', secretBytes).update(toSign).digest('base64')
+
+  // Header may contain multiple space-delimited signatures (key rotation support)
+  // Accept if any one of them matches
+  const signatures = signatureHeader.split(' ')
+  const isValid = signatures.some((sig) => {
+    // Each entry is "v1,<base64>" — strip the version prefix
+    const b64 = sig.startsWith('v1,') ? sig.slice(3) : sig
+    if (b64.length !== computedHmac.length) return false
+    return timingSafeEqual(Buffer.from(b64), Buffer.from(computedHmac))
+  })
+
+  if (!isValid) {
+    console.warn('[polar/webhook] Signature verification failed')
     return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 })
   }
 

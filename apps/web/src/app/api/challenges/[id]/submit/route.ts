@@ -59,9 +59,22 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     )
   }
 
-  // Record submission as a badge attempt
-  await supabase.from('user_badges').upsert(
-    {
+  // Record submission as a badge attempt.
+  // Challenge submissions use the user_badges table with no project_id/log_id
+  // (the unique constraint is per user+tier+project_id and user+tier+log_id;
+  //  since both are null here, we use insert with conflict handling on the
+  //  composite business key stored in metadata instead).
+  const { data: existingBadge } = await supabase
+    .from('user_badges')
+    .select('id')
+    .eq('user_id', user.id)
+    .eq('verification_tier', 4)
+    .is('project_id', null)
+    .is('log_id', null)
+    .single()
+
+  if (!existingBadge) {
+    await supabase.from('user_badges').insert({
       user_id: user.id,
       verification_tier: 4,
       badge_type: 'challenge_attempt',
@@ -70,9 +83,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         challenge_title: challenge.title,
         submitted_at: new Date().toISOString(),
       } as unknown as Json,
-    },
-    { onConflict: 'user_id,verification_tier,log_id', ignoreDuplicates: false },
-  )
+    })
+  }
 
   // Phase 1 stub — sandbox not yet active
   return NextResponse.json(

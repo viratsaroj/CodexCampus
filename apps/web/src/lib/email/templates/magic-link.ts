@@ -3,8 +3,23 @@
  *
  * Sent from noreply@codexcampus.com via Resend.
  * Plain table-based HTML — renders in Gmail, Outlook, Apple Mail.
+ *
+ * URL is HTML-escaped to prevent injection if ever generated externally.
  */
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 export function magicLinkEmail({ url, appUrl }: { url: string; appUrl: string }): string {
+  const safeUrl = escapeHtml(url)
+  const safeAppUrl = escapeHtml(appUrl)
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -45,9 +60,9 @@ export function magicLinkEmail({ url, appUrl }: { url: string; appUrl: string })
               <table cellpadding="0" cellspacing="0" role="presentation" style="margin-bottom:28px;">
                 <tr>
                   <td style="border-radius:8px;background:#4f46e5;">
-                    <a href="${url}"
+                    <a href="${safeUrl}"
                        style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;letter-spacing:-0.1px;">
-                      Sign in to CodexCampus →
+                      Sign in to CodexCampus &rarr;
                     </a>
                   </td>
                 </tr>
@@ -56,7 +71,7 @@ export function magicLinkEmail({ url, appUrl }: { url: string; appUrl: string })
               <!-- Fallback link -->
               <p style="margin:0;font-size:12px;color:#94a3b8;line-height:1.6;">
                 Button not working? Copy and paste this link into your browser:<br />
-                <a href="${url}" style="color:#4f46e5;word-break:break-all;font-size:12px;">${url}</a>
+                <a href="${safeUrl}" style="color:#4f46e5;word-break:break-all;font-size:12px;">${safeUrl}</a>
               </p>
             </td>
           </tr>
@@ -66,8 +81,8 @@ export function magicLinkEmail({ url, appUrl }: { url: string; appUrl: string })
             <td style="background:#f8fafc;border:1px solid #e2e8f0;border-top:0;border-radius:0 0 12px 12px;padding:20px 36px;">
               <p style="margin:0;font-size:12px;color:#94a3b8;line-height:1.6;">
                 If you didn't request this link, you can safely ignore this email — your account is not affected.<br /><br />
-                <a href="${appUrl}" style="color:#64748b;text-decoration:none;">codexcampus.com</a>
-                &nbsp;·&nbsp;
+                <a href="${safeAppUrl}" style="color:#64748b;text-decoration:none;">codexcampus.com</a>
+                &nbsp;&middot;&nbsp;
                 <a href="mailto:support@codexcampus.com" style="color:#64748b;text-decoration:none;">support@codexcampus.com</a>
               </p>
             </td>

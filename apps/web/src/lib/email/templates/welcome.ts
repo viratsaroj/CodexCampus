@@ -3,9 +3,22 @@
  *
  * Sent from noreply@codexcampus.com via Resend.
  * Plain table-based HTML — renders in Gmail, Outlook, Apple Mail.
+ *
+ * All dynamic values are HTML-escaped to prevent injection.
  */
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 export function welcomeEmail({ appUrl, name }: { appUrl: string; name?: string | null }): string {
-  const greeting = name ? `Hi ${name},` : 'Welcome aboard,'
+  const safeAppUrl = escapeHtml(appUrl)
+  const greeting = name ? `Hi ${escapeHtml(name)},` : 'Welcome aboard,'
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -55,7 +68,7 @@ export function welcomeEmail({ appUrl, name }: { appUrl: string; name?: string |
                       <tr>
                         <td style="padding:6px 0;font-size:14px;color:#334155;vertical-align:top;">
                           <span style="color:#4f46e5;font-weight:700;margin-right:10px;">1.</span>
-                          Complete your profile — add your name, university, and handle
+                          Complete your profile &mdash; add your name, university, and handle
                         </td>
                       </tr>
                       <tr>
@@ -79,9 +92,9 @@ export function welcomeEmail({ appUrl, name }: { appUrl: string; name?: string |
               <table cellpadding="0" cellspacing="0" role="presentation">
                 <tr>
                   <td style="border-radius:8px;background:#4f46e5;">
-                    <a href="${appUrl}/dashboard"
+                    <a href="${safeAppUrl}/dashboard"
                        style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">
-                      Go to your dashboard →
+                      Go to your dashboard &rarr;
                     </a>
                   </td>
                 </tr>
@@ -95,11 +108,11 @@ export function welcomeEmail({ appUrl, name }: { appUrl: string; name?: string |
               <p style="margin:0;font-size:12px;color:#94a3b8;line-height:1.6;">
                 Questions? Reply to this email or reach us at
                 <a href="mailto:support@codexcampus.com" style="color:#64748b;text-decoration:none;">support@codexcampus.com</a>.<br /><br />
-                <a href="${appUrl}" style="color:#64748b;text-decoration:none;">codexcampus.com</a>
-                &nbsp;·&nbsp;
-                <a href="${appUrl}/legal/privacy" style="color:#64748b;text-decoration:none;">Privacy Policy</a>
-                &nbsp;·&nbsp;
-                <a href="${appUrl}/legal/terms" style="color:#64748b;text-decoration:none;">Terms of Service</a>
+                <a href="${safeAppUrl}" style="color:#64748b;text-decoration:none;">codexcampus.com</a>
+                &nbsp;&middot;&nbsp;
+                <a href="${safeAppUrl}/legal/privacy" style="color:#64748b;text-decoration:none;">Privacy Policy</a>
+                &nbsp;&middot;&nbsp;
+                <a href="${safeAppUrl}/legal/terms" style="color:#64748b;text-decoration:none;">Terms of Service</a>
               </p>
             </td>
           </tr>

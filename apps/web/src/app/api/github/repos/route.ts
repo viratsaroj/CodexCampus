@@ -18,16 +18,24 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = await createClient()
+
+  // Always use getUser() for auth — getSession() reads from local storage
+  // and can return stale or tampered data.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
+  }
+
+  // provider_token is only on the session object — safe to use getSession()
+  // for data retrieval after auth is verified via getUser() above.
   const {
     data: { session },
   } = await supabase.auth.getSession()
 
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
-  }
-
   // Only GitHub provider tokens have repo access
-  const providerToken = session.provider_token
+  const providerToken = session?.provider_token ?? null
   if (!providerToken) {
     return NextResponse.json(
       { error: 'No GitHub token available. Please sign in with GitHub to import repositories.' },

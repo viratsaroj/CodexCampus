@@ -1,14 +1,27 @@
 import { ImageResponse } from 'next/og'
 import type { NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { ogLimiter, rateLimitHeaders } from '@/lib/rate-limit'
 
 /**
  * GET /api/og?handle={handle}&log={logId}
  *
  * Generates a dynamic Open Graph image for profile and log pages.
  * Returns a 1200×630 PNG via @vercel/og.
+ *
+ * Rate-limited: 30 req/min per IP (CPU-heavy image generation).
+ * Cached at the CDN edge for 24 hours (s-maxage), stale-while-revalidate 7 days.
  */
 export async function GET(request: NextRequest) {
+  // Rate limit — OG images are CPU-intensive
+  const limitResult = ogLimiter.check(request)
+  if (!limitResult.success) {
+    return new Response('Too many requests.', {
+      status: 429,
+      headers: rateLimitHeaders(limitResult),
+    })
+  }
+
   const { searchParams } = new URL(request.url)
   const handle = searchParams.get('handle')
   const logId = searchParams.get('log')
@@ -144,8 +157,16 @@ export async function GET(request: NextRequest) {
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return new ImageResponse(element as any, {
+  const response = new ImageResponse(element as any, {
     width: 1200,
     height: 630,
   })
+
+  // Cache at CDN edge for 24h, allow stale for 7 days while revalidating
+  response.headers.set(
+    'Cache-Control',
+    'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
+  )
+
+  return response
 }

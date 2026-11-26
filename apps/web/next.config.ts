@@ -1,13 +1,5 @@
 import type { NextConfig } from 'next'
 
-const isProd = process.env.NODE_ENV === 'production'
-
-// script-src: unsafe-eval is required by Next.js in development (HMR / React Fast Refresh).
-// In production the compiled bundle does not need it, so we drop it.
-const scriptSrc = isProd
-  ? "script-src 'self' 'unsafe-inline'"
-  : "script-src 'self' 'unsafe-eval' 'unsafe-inline'"
-
 const nextConfig: NextConfig = {
   // Astro blog served at /blog via Vercel rewrite (see vercel.json)
   // No rewrites needed in next.config.ts — handled at Vercel edge
@@ -33,7 +25,6 @@ const nextConfig: NextConfig = {
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'X-XSS-Protection', value: '1; mode=block' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           {
             key: 'Permissions-Policy',
@@ -47,7 +38,7 @@ const nextConfig: NextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              scriptSrc,
+              "script-src 'self' 'unsafe-inline'",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com",
               // Inter and JetBrains Mono are loaded from Google Fonts (next/font inlines them, but
@@ -62,10 +53,11 @@ const nextConfig: NextConfig = {
     ]
   },
 
-  // Experimental features — typedRoutes enabled once all app routes are scaffolded
-  // experimental: {
-  //   typedRoutes: true,
-  // },
+  // `after()` lets serverless functions run background work after the response
+  // is sent. Required in Next.js 15/16 when using `after` from 'next/server'.
+  experimental: {
+    after: true,
+  },
 }
 
 export default nextConfig

@@ -1,15 +1,9 @@
 import { createClient } from '@/lib/supabase/server'
+import { getAppUrl } from '@/lib/config'
 import { resend, EMAIL_FROM } from '@/lib/email/resend'
 import { welcomeEmail } from '@/lib/email/templates/welcome'
 import { redirect } from 'next/navigation'
 import type { NextRequest } from 'next/server'
-
-function getAppUrl(): string {
-  return (
-    process.env['NEXT_PUBLIC_APP_URL'] ??
-    (process.env['VERCEL_URL'] ? `https://${process.env['VERCEL_URL']}` : 'https://codexcampus.com')
-  )
-}
 
 /**
  * GET /auth/callback

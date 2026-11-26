@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { after } from 'next/server'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { apiLimiter, rateLimitHeaders } from '@/lib/rate-limit'
@@ -133,17 +134,18 @@ export async function POST(request: NextRequest) {
     { onConflict: 'user_id,verification_tier,project_id', ignoreDuplicates: true },
   )
 
-  // Fire async Level 2 check if provider token is available
+  // Fire async Level 2 check — runs after the response is sent.
+  // Uses next/server `after()` so the function stays alive on Vercel serverless.
   if (providerToken) {
-    // Non-blocking — don't await
-    void checkCommitAuthorship({
-      supabase,
-      providerToken,
-      fullName,
-      projectId: project.id,
-      userId: user.id,
-      githubUserId: user.user_metadata['sub'] as number | undefined,
-    })
+    after(
+      checkCommitAuthorship({
+        providerToken,
+        fullName,
+        projectId: project.id,
+        userId: user.id,
+        githubUserId: user.user_metadata['sub'] as number | undefined,
+      }),
+    )
   }
 
   return NextResponse.json(
@@ -154,14 +156,12 @@ export async function POST(request: NextRequest) {
 
 /** Async Level 2 authorship check — runs after the import response is sent */
 async function checkCommitAuthorship({
-  supabase,
   providerToken,
   fullName,
   projectId,
   userId,
   githubUserId,
 }: {
-  supabase: Awaited<ReturnType<typeof createClient>>
   providerToken: string
   fullName: string
   projectId: string
@@ -169,6 +169,9 @@ async function checkCommitAuthorship({
   githubUserId: number | undefined
 }) {
   if (!githubUserId) return
+
+  // Create a fresh server client inside the after() callback
+  const supabase = await createClient()
 
   try {
     // Fetch last 100 commits from GitHub API
