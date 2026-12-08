@@ -17,16 +17,8 @@ const nextConfig: NextConfig = {
   },
   // Needed for next-mdx-remote on server
   serverExternalPackages: ['gray-matter'],
-  // Tailwind CSS v4 — Next.js 16 uses Turbopack by default for builds
-  // postcss.config.js is ignored by Turbopack; use the turbopack CSS plugin instead
-  turbopack: {
-    rules: {
-      '*.css': {
-        loaders: ['@tailwindcss/turbopack'],
-        as: '*.css',
-      },
-    },
-  },
+  // Tailwind CSS v4 is handled automatically by postcss.config.js
+  // (@tailwindcss/postcss). No manual turbopack.rules needed.
 };
 
 export default nextConfig;
