@@ -1,0 +1,104 @@
+---
+title: 'How to Document Your College Project So the Next Team Can Pick It Up'
+description: 'A practical guide to creating a project handover document that the next student team can actually use — with a template, checklist, and real examples.'
+publishedAt: '2024-11-01'
+updatedAt: '2025-01-10'
+author: 'CodexCampus Team'
+category: 'Project Handover'
+tags: ['project documentation', 'handover', 'college projects', 'software engineering']
+keywords: ['college project handover documentation', 'how to document a college project', 'project handover template']
+readingTime: 8
+featured: true
+---
+
+## What is Project Handover Documentation?
+
+Project handover documentation is a structured record of everything a new team needs to pick up your project where you left off. It covers what the project does, how to run it, what works, what breaks, and what you would have built next.
+
+Without it, your project dies with your graduation. With it, the next batch of students can extend, maintain, or learn from your work instead of starting from scratch.
+
+---
+
+## Why Most College Projects Die at Graduation
+
+The reality is blunt: 90% of college final-year projects are never touched again after the viva. The code lives on a hard drive that gets formatted. The documentation is a PDF submitted for marks — not for the next person who will work on the codebase.
+
+This is a waste. Every project represents hundreds of hours of learning, debugging, and decision-making. That knowledge should compound across batches, not reset every year.
+
+---
+
+## The Six Sections Every Handover Document Needs
+
+### 1. Project Overview (200 words max)
+Explain what the project does in one paragraph a first-year student could understand. No jargon. No assumptions. Include the problem it solves and who it is for.
+
+### 2. Tech Stack with Versions
+List every technology, library, and framework used. Include version numbers. Future maintainers will thank you when a dependency breaks.
+
+```
+Frontend: React 18.2.0 + Vite 4.3.9 + Tailwind CSS 3.3.3
+Backend: Node.js 18.17 + Express 4.18.2
+Database: PostgreSQL 15.2 (hosted on Supabase)
+Auth: JWT (jsonwebtoken 9.0.0)
+Email: Resend SDK 2.0.0
+Deployment: Vercel (frontend) + Render (backend)
+```
+
+### 3. How to Run It Locally (step by step)
+Write every command. Never assume the reader knows how to set up your stack.
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/your-username/your-project.git
+
+# 2. Install backend dependencies
+cd backend && npm install
+
+# 3. Create .env from the example
+cp .env.example .env
+# Edit .env with your database URL and API keys
+
+# 4. Start the backend
+npm run dev
+
+# 5. In a new terminal, install and start the frontend
+cd ../frontend && npm install && npm run dev
+```
+
+### 4. What Works (and What Does Not)
+Be honest. Write a "What Works" section and a "Known Bugs" section. This is not a reflection on you — it is useful information for the next team.
+
+**What Works:**
+- User registration and login with OTP verification
+- Project submission form (all fields save to the database)
+- Explore page with search and filter by tech stack
+
+**Known Bugs:**
+- Filter by department does not reset when you switch tabs (#47)
+- File upload fails on files larger than 4.8 MB even though the limit is 5 MB
+- Mobile layout breaks on screens narrower than 320px
+
+### 5. Architecture Diagram or Database Schema
+Even a rough diagram is better than nothing. A quick ERD (Entity Relationship Diagram) of your database schema takes 30 minutes and saves the next developer hours of reverse-engineering.
+
+### 6. What You Would Build Next
+This is the most underrated section. Write three to five features you planned but did not finish. Future students can inherit your roadmap instead of starting over from zero.
+
+---
+
+## A Handover Checklist
+
+Before you hand over your project, verify:
+
+- [ ] The README covers setup from zero (a fresh machine with no existing tools)
+- [ ] All environment variables are listed in `.env.example` with descriptions
+- [ ] The database schema is documented (SQL dump or ER diagram)
+- [ ] Every known bug has a GitHub issue or is listed in the README
+- [ ] The API endpoints are listed (even a simple table with method, path, and description)
+- [ ] The deployment setup is documented (which platform, which settings, which secrets)
+
+---
+
+## Add Your Project to CodexCampus
+
+Once your documentation is ready, add your project to [CodexCampus](/add-to-vault). Your handover document becomes searchable by future students who want to build on your work, learn from your tech stack, or find a maintainer for your project. It takes five minutes and your project lives on.

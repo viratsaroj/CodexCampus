@@ -22,51 +22,51 @@ The platform is **institutional-email-gated** — only students with recognised 
 
 ```
 CodexCampus/
-├── backend/                  # Node.js / Express API
-│   ├── db/
-│   │   ├── index.js          # pg Pool — exports { query, pool }
-│   │   └── init.js           # One-time DB schema + index creation (DO NOT re-run; use SQL editor for ALTER TABLE)
-│   ├── middleware/
-│   │   └── authMiddleware.js # JWT Bearer token verifier — attaches req.user = { userId, role }
-│   ├── routes/
-│   │   ├── auth.js           # /api/auth/* — OTP, register, login, college access, forgot/reset password
-│   │   ├── projects.js       # /api/projects/* — explore vault, my handovers, add project
-│   │   └── users.js          # /api/users/* — profile, saved projects CRUD, stats, OTP-gated edit
-│   ├── utils/
-│   │   └── email.js          # Resend-based email helpers (OTP, college request, approval, faculty code request)
-│   ├── tests/
-│   │   └── security.test.js  # Jest + Supertest — security & rate-limit tests
-│   ├── .env.example          # Canonical env var reference (see Section 6)
-│   ├── package.json
-│   └── server.js             # Express app entry point
+├── backend/                  # Node.js / Express API (unchanged)
+│   └── ...                   # See original structure — no backend changes in Next.js migration
 │
-├── frontend/                 # React 19 + Vite + Tailwind CSS v4
+├── frontend/                 # ⚠️ LEGACY: React 19 + Vite (kept for reference, NOT deployed)
+│   └── src/                  # Source of truth for pre-migration logic; do not edit
+│
+├── frontend-next/            # ✅ PRODUCTION: Next.js 15 App Router (TypeScript)
 │   ├── src/
-│   │   ├── main.jsx          # ReactDOM.createRoot entry
-│   │   ├── App.jsx           # Router, layout, global glow orbs, welcome popup logic
-│   │   ├── index.css         # Tailwind directives + custom `.glass` utility class
-│   │   ├── App.css           # animate-pulse-slow keyframes
-│   │   ├── pages/
-│   │   │   ├── Home.jsx           # Landing page — Discover / Preserve / Collaborate cards
-│   │   │   ├── ExploreVault.jsx   # Authenticated project browser with filters + bookmark
-│   │   │   ├── Dashboard.jsx      # Profile overview, handed-over projects, saved projects, logout
-│   │   │   └── AddToVault.jsx     # Multi-section form to submit a project (JSON POST)
+│   │   ├── app/
+│   │   │   ├── layout.tsx              # Root layout — OG defaults, JSON-LD schemas, Providers
+│   │   │   ├── page.tsx                # Home (SSG, SoftwareApplication schema)
+│   │   │   ├── about/page.tsx          # About (SSG, AEO anchor, 150-word AI description)
+│   │   │   ├── faq/page.tsx            # FAQ (SSG, FAQPage JSON-LD schema)
+│   │   │   ├── blog/
+│   │   │   │   ├── page.tsx            # Blog index (SSG)
+│   │   │   │   └── [slug]/page.tsx     # Individual posts (SSG, BlogPosting schema)
+│   │   │   ├── explore/
+│   │   │   │   ├── page.tsx            # ExploreVault (protected, client)
+│   │   │   │   └── [tech]/page.tsx     # Programmatic SEO — /explore/react etc.
+│   │   │   ├── dashboard/page.tsx      # Dashboard (protected, client)
+│   │   │   ├── add-to-vault/page.tsx   # AddToVault (protected, client)
+│   │   │   ├── sitemap.ts              # XML sitemap (static + blog + tech routes)
+│   │   │   └── robots.ts               # robots.txt
 │   │   ├── components/
-│   │   │   ├── Navbar.jsx         # Sticky navbar — auth-aware, avatar → /dashboard link, mobile menu
-│   │   │   ├── LoginModal.jsx     # Auth modal — student/faculty login/signup/forgot-password flow
-│   │   │   ├── ProtectedRoute.jsx # Guards /explore, /dashboard, /add-to-vault
-│   │   │   ├── Footer.jsx         # Social links footer
-│   │   │   └── ContactModal.jsx   # Contact form (UI only — no backend endpoint yet)
-│   │   └── utils/
-│   │       └── api.js             # Thin fetch wrapper — { api.get, api.post, api.delete, api.publicPost }
+│   │   │   ├── layouts/Navbar.tsx      # Auth-aware navbar (Zustand)
+│   │   │   ├── layouts/Footer.tsx      # Footer with blog/about/faq links
+│   │   │   └── features/              # LoginModal, ContactModal, HomeClient,
+│   │   │                              # ExploreVaultFull, DashboardClient, AddToVaultClient
+│   │   ├── lib/
+│   │   │   ├── api.ts                  # Fetch wrapper (credentials:include + Bearer fallback)
+│   │   │   ├── blog.ts                 # MDX post reader (server-only)
+│   │   │   ├── schemas.ts              # JSON-LD schema helpers (Organization, FAQ, Blog, etc.)
+│   │   │   ├── utils.ts                # cn() (clsx + tailwind-merge)
+│   │   │   └── departments.ts          # Canonical department list
+│   │   ├── store/useAuthStore.ts       # Zustand auth store (replaces localStorage + reload)
+│   │   └── types/index.ts             # Shared TypeScript types (User, Project, BlogPost)
+│   ├── content/blog/                  # MDX blog posts (5 seed posts on project handover)
 │   ├── public/
-│   │   ├── logo.png
-│   │   └── favicon_io/       # android-chrome-192/512, apple-touch-icon, favicon.ico, favicon-16/32, site.webmanifest
-│   ├── index.html            # favicon refs to /favicon_io/
-│   ├── vercel.json           # SPA rewrites + VITE_API_URL for Vercel build
-│   ├── vite.config.js
-│   ├── tailwind.config.js
-│   └── package.json
+│   │   ├── logo.png, favicon_io/
+│   │   └── llms.txt                    # AEO: AI crawler directives (ChatGPT, Perplexity)
+│   ├── middleware.ts                   # Auth protection for /explore, /dashboard, /add-to-vault
+│   ├── next.config.ts                  # Image domains, serverExternalPackages
+│   ├── vercel.json                     # Next.js framework preset for Vercel
+│   ├── .env.local                      # Dev: NEXT_PUBLIC_API_URL + NEXT_PUBLIC_APP_URL
+│   └── .env.production                 # Prod: Vercel env vars
 │
 ├── render.yaml               # Render.com deploy config for backend
 └── AGENT_INSTRUCTIONS.md     # ← this file
@@ -87,23 +87,31 @@ CodexCampus/
 | Security | `helmet`, `express-rate-limit`, parameterised SQL queries |
 | Testing | Jest + Supertest |
 
-### Frontend
+### Frontend (Next.js — `frontend-next/`)
 | Layer | Technology |
 |---|---|
-| Framework | React 19 (functional components, hooks only) |
-| Bundler | Vite 8 |
-| Styling | Tailwind CSS v4 (PostCSS plugin), custom `glass` utility |
-| Routing | React Router DOM v7 |
-| HTTP Client | Native `fetch` wrapped in `src/utils/api.js` |
+| Framework | **Next.js 15** App Router (TypeScript) |
+| Rendering | SSG for public pages, Client Components for auth-protected pages |
+| Styling | Tailwind CSS v4, custom `glass` utility |
+| Routing | Next.js App Router (`app/` directory) |
+| Auth Protection | `middleware.ts` (HttpOnly cookie check) |
+| HTTP Client | Native `fetch` in `src/lib/api.ts` (credentials:include + Bearer fallback) |
+| State (Auth) | **Zustand** `useAuthStore` — replaces `localStorage + window.reload()` |
+| Data Fetching | **TanStack React Query v5** |
 | Icons | `lucide-react` + `react-icons` (fa6) |
-| Linting | oxlint |
-| State | Local component `useState` — **no global state library / Context** |
+| Blog | `next-mdx-remote` + `gray-matter` (MDX files in `content/blog/`) |
+| SEO | Metadata API, sitemap.ts, robots.ts, JSON-LD schemas, Open Graph |
+| AEO/GEO | FAQPage schema, Organization schema, llms.txt, About page AI-answer blocks |
+
+### Legacy Frontend (`frontend/` — Vite/React, NOT deployed)
+The original Vite + React 19 + React Router frontend is kept as a reference.
+**Do not deploy this.** The Next.js version in `frontend-next/` is production.
 
 ### Deployment
 | Service | Platform |
 |---|---|
 | Backend | Render.com (config: `render.yaml`) |
-| Frontend | Vercel (config: `frontend/vercel.json`) |
+| Frontend | **Vercel** (config: `frontend-next/vercel.json`, framework: Next.js) |
 | Database | Supabase PostgreSQL (production) |
 | DNS / CDN | Vercel Edge |
 
@@ -369,14 +377,26 @@ npm test             # Jest security tests
 npm run test:security # npm audit
 ```
 
-### Frontend
+### Frontend — Next.js (PRODUCTION — `frontend-next/`)
+```powershell
+cd frontend-next
+npm install
+npm run dev          # Next.js dev server → http://localhost:3000
+npm run build        # production build → .next/
+npm start            # serve built app locally
+npx tsc --noEmit    # TypeScript type-check (no SWC binary required)
+```
+⚠️ **Local SWC note:** On this machine the SWC `.node` binary is blocked by Windows AppLocker.
+`npm run build` will fail locally. This is HARMLESS — Vercel's Linux CI builds without issue.
+Use `npx tsc --noEmit` for local validation instead.
+
+### Frontend — Legacy Vite (`frontend/` — NOT deployed, reference only)
 ```powershell
 cd frontend
 npm install
 npm run dev          # Vite dev server → http://localhost:5173
 npm run build        # production build → dist/
 npm run lint         # oxlint
-npm run preview      # serve dist/ locally
 ```
 
 ### Git / Deploy

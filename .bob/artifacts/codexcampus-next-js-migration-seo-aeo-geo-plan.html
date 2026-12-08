@@ -1,0 +1,280 @@
+
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CodexCampus — Next.js Migration &amp; SEO/AEO/GEO Plan</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.6; background: #ffffff; color: #1f2328; max-width: 760px; margin: 0 auto; padding: 32px 24px 48px; }
+  h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  h2 { font-size: 16px; font-weight: 700; margin: 32px 0 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+  h3 { font-size: 13px; font-weight: 700; margin: 16px 0 6px; color: #3b82d4; }
+  p { margin-bottom: 10px; color: #1f2328; }
+  .meta { font-size: 12px; color: #57606a; margin-bottom: 24px; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px; margin-right: 4px; }
+  .badge-green { background: #dcfce7; color: #166534; }
+  .badge-blue { background: #dbeafe; color: #1d4ed8; }
+  .badge-purple { background: #f3e8ff; color: #6b21a8; }
+  .badge-orange { background: #ffedd5; color: #9a3412; }
+  .badge-red { background: #fee2e2; color: #991b1b; }
+  .surface { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 6px; padding: 14px 16px; margin: 10px 0; }
+  .phase { border-left: 3px solid #3b82d4; padding-left: 14px; margin: 20px 0; }
+  .phase-critical { border-left-color: #ef4444; }
+  .phase-seo { border-left-color: #7c5cd8; }
+  .phase-aeo { border-left-color: #22c55e; }
+  .phase-blog { border-left-color: #f97316; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+  th { background: #f7f8fa; text-align: left; padding: 7px 10px; border: 1px solid #e5e7eb; font-weight: 600; }
+  td { padding: 7px 10px; border: 1px solid #e5e7eb; vertical-align: top; }
+  tr:nth-child(even) td { background: #fafafa; }
+  code { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 3px; padding: 1px 5px; font-family: "Cascadia Code", "Fira Code", monospace; font-size: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; }
+  .card { border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px 14px; background: #fff; }
+  .card h4 { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+  ul { padding-left: 18px; margin-bottom: 10px; }
+  li { margin-bottom: 3px; }
+  .highlight { background: #fffbeb; border: 1px solid #fef08a; border-radius: 4px; padding: 10px 14px; margin: 10px 0; font-size: 13px; }
+  .footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid #e5e7eb; text-align: center; font-size: 12px; color: #57606a; }
+</style>
+</head>
+<body>
+
+<h1>CodexCampus — Next.js 15 Migration &amp; SEO/AEO/GEO Strategy</h1>
+<p class="meta">Migration from Vite + React 19 SPA → Next.js 15 App Router  ·  Scope expansion  ·  Production SEO, AEO, GEO layer  ·  Blog system</p>
+
+<div class="highlight">
+  <strong>Why this migration matters:</strong> The current Vite/React SPA sends a blank HTML shell to crawlers — Googlebot, ChatGPT, Perplexity, and Gemini all see empty pages. Switching to Next.js App Router gives every page real HTML at the network edge, unlocking rankings, featured snippets, and AI recommendations that are impossible with a pure client-side app.
+</div>
+
+<h2>Current State Diagnosis</h2>
+<table>
+  <tr><th>Dimension</th><th>Current (Vite SPA)</th><th>Target (Next.js 15)</th></tr>
+  <tr><td>Landing page HTML for crawlers</td><td>⚠️ Empty <code>&lt;div id="root"&gt;</code></td><td>✅ Full server-rendered HTML</td></tr>
+  <tr><td>Title / meta per page</td><td>⚠️ Static single entry in index.html</td><td>✅ Dynamic per-route Metadata API</td></tr>
+  <tr><td>Open Graph / Twitter cards</td><td>❌ None</td><td>✅ Automated per-page OG tags</td></tr>
+  <tr><td>Structured data (JSON-LD)</td><td>❌ None</td><td>✅ Organization + SoftwareApp + FAQ schemas</td></tr>
+  <tr><td>Sitemap</td><td>❌ None</td><td>✅ Auto-generated sitemap.xml + blog sitemap</td></tr>
+  <tr><td>robots.txt</td><td>❌ Missing</td><td>✅ Proper robots.txt</td></tr>
+  <tr><td>Blog / content</td><td>❌ None</td><td>✅ MDX blog with /blog route</td></tr>
+  <tr><td>AI discoverability (AEO/GEO)</td><td>❌ None</td><td>✅ FAQ page, llms.txt, schema, About page</td></tr>
+  <tr><td>Core Web Vitals</td><td>⚠️ Manual — no next/image, no ISR</td><td>✅ next/image, font optimization, Suspense</td></tr>
+  <tr><td>Canonical URLs</td><td>❌ None</td><td>✅ Canonical on every page</td></tr>
+</table>
+
+<h2>Architecture Decision</h2>
+<div class="grid2">
+  <div class="card">
+    <h4>Server Components (default)</h4>
+    <ul>
+      <li>Home / Landing page (SSG, revalidate: false)</li>
+      <li>Blog index &amp; individual posts (SSG)</li>
+      <li>About, FAQ, pricing pages (SSG)</li>
+      <li>Layout shells with Navbar/Footer</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4>Client Components ("use client")</h4>
+    <ul>
+      <li>LoginModal (useState, event handlers)</li>
+      <li>ExploreVault filter sidebar (useState)</li>
+      <li>Dashboard tabs (useState, localStorage)</li>
+      <li>AddToVault form (useState, FormData)</li>
+      <li>Navbar mobile menu (useState)</li>
+      <li>ContactModal (useState)</li>
+    </ul>
+  </div>
+</div>
+<div class="surface">
+  <strong>Routing strategy:</strong> App Router only. Protected routes use middleware.ts (JWT cookie check). Auth state via Zustand (replaces localStorage + window.reload pattern). Backend stays as-is on Render — Next.js only replaces the Vite frontend.
+</div>
+
+<h2>Phase-by-Phase Build Plan</h2>
+
+<div class="phase">
+  <h3>Phase 1 — Scaffold (Day 1)</h3>
+  <ul>
+    <li>Create <code>frontend-next/</code> alongside existing <code>frontend/</code> (safe, non-destructive)</li>
+    <li><code>npx create-next-app@latest</code> with TypeScript, Tailwind CSS v4, App Router, ESLint</li>
+    <li>Install: <code>lucide-react</code>, <code>react-icons</code>, <code>zustand</code>, <code>@tanstack/react-query</code>, <code>next-mdx-remote</code>, <code>gray-matter</code>, <code>clsx</code>, <code>tailwind-merge</code></li>
+    <li>Migrate <code>tailwind.config</code>, <code>index.css</code> (glass utility, glow orbs), Tailwind tokens</li>
+    <li>Establish <code>src/lib/utils.ts</code> (<code>cn()</code>), <code>src/types/index.ts</code>, <code>src/lib/api.ts</code></li>
+  </ul>
+</div>
+
+<div class="phase">
+  <h3>Phase 2 — Page Migration (Days 1–2)</h3>
+  <ul>
+    <li><code>app/page.tsx</code> — Home, SSG, full <code>generateMetadata</code></li>
+    <li><code>app/explore/page.tsx</code> — ExploreVault, "use client", protected</li>
+    <li><code>app/dashboard/page.tsx</code> — Dashboard, "use client", protected</li>
+    <li><code>app/add-to-vault/page.tsx</code> — AddToVault, "use client", protected</li>
+    <li><code>app/about/page.tsx</code> — New: About page (SSG, SEO/AEO anchor)</li>
+    <li><code>app/faq/page.tsx</code> — New: FAQ page with FAQ schema (AEO)</li>
+  </ul>
+</div>
+
+<div class="phase phase-seo">
+  <h3>Phase 3 — SEO Layer (Day 2)</h3>
+  <ul>
+    <li><code>app/layout.tsx</code> — global metadata, viewport, OG defaults, Twitter cards, theme-color</li>
+    <li><code>app/sitemap.ts</code> — static routes + blog posts auto-generated XML sitemap</li>
+    <li><code>app/robots.ts</code> — allow all, disallow /dashboard /explore /add-to-vault (auth-only)</li>
+    <li>Per-page <code>generateMetadata()</code> on all public pages</li>
+    <li>Canonical tag on every page via <code>alternates.canonical</code></li>
+    <li>Open Graph images: 1200×630 social cards</li>
+  </ul>
+</div>
+
+<div class="phase phase-aeo">
+  <h3>Phase 4 — AEO/GEO Layer (Day 2–3)</h3>
+  <ul>
+    <li><strong>Organization JSON-LD</strong> — in root layout with sameAs array (GitHub, LinkedIn, Product Hunt, Crunchbase)</li>
+    <li><strong>SoftwareApplication JSON-LD</strong> — on Home page (name, description, operatingSystem: Web, applicationCategory: Education)</li>
+    <li><strong>FAQPage JSON-LD</strong> — on /faq route, 10+ Q&amp;As covering the platform</li>
+    <li><strong>BreadcrumbList JSON-LD</strong> — on every sub-page</li>
+    <li><strong>llms.txt</strong> — in /public, plain-text description of CodexCampus for AI crawlers (ChatGPT, Perplexity)</li>
+    <li><strong>About page</strong> — 150-word AI-crawlable third-person description, mission, services, team</li>
+    <li>AI-answer-block sections on Home and About using direct Q&amp;A prose format</li>
+  </ul>
+</div>
+
+<div class="phase phase-blog">
+  <h3>Phase 5 — Blog System (Day 3–4)</h3>
+  <ul>
+    <li><code>app/blog/page.tsx</code> — blog index (SSG)</li>
+    <li><code>app/blog/[slug]/page.tsx</code> — individual posts with <code>generateStaticParams</code></li>
+    <li><code>content/blog/</code> — MDX files with frontmatter</li>
+    <li><code>lib/blog.ts</code> — read MDX, parse frontmatter, sort by date</li>
+    <li>BlogPosting JSON-LD schema on every post</li>
+    <li>Seed posts (5 posts targeting high-relevance keywords):</li>
+  </ul>
+  <table>
+    <tr><th>Post Title</th><th>Target Keyword</th><th>Intent</th><th>Cluster</th></tr>
+    <tr><td>How to Document Your College Project So the Next Team Can Pick It Up</td><td>college project handover documentation</td><td>Informational</td><td>Project Handover</td></tr>
+    <tr><td>Best Practices for College Final Year Projects in 2025</td><td>final year project best practices</td><td>Informational</td><td>FYP Guide</td></tr>
+    <tr><td>How to Build a Campus Knowledge Base for Your University</td><td>campus knowledge base university</td><td>Informational</td><td>Platform Education</td></tr>
+    <tr><td>Why College Projects Die After Graduation (And How to Stop It)</td><td>preserve college projects after graduation</td><td>Informational</td><td>Project Preservation</td></tr>
+    <tr><td>How to Find Collaborators for Your College Project Online</td><td>find collaborators college project</td><td>Informational</td><td>Collaboration</td></tr>
+  </table>
+</div>
+
+<div class="phase">
+  <h3>Phase 6 — Auth Refactor (Day 4)</h3>
+  <ul>
+    <li>Replace <code>localStorage</code> + <code>window.location.reload()</code> with Zustand <code>useAuthStore</code></li>
+    <li>Store JWT in <code>httpOnly</code> cookie (via Next.js API route proxy) for security</li>
+    <li>Create <code>middleware.ts</code> at root — redirect unauthenticated users from /explore /dashboard /add-to-vault</li>
+    <li>Remove all <code>ProtectedRoute</code> component logic (middleware handles it server-side)</li>
+  </ul>
+</div>
+
+<div class="phase">
+  <h3>Phase 7 — Performance (Day 4–5)</h3>
+  <ul>
+    <li>Replace all <code>&lt;img&gt;</code> tags with <code>next/image</code> (logo, avatars, OG images)</li>
+    <li>Add <code>loading.tsx</code> and <code>error.tsx</code> for all App Router segments</li>
+    <li>Google Font (Inter) via <code>next/font/google</code> — zero layout shift</li>
+    <li>Dynamic import for LoginModal (not in initial bundle)</li>
+    <li>React Query for data fetching on ExploreVault and Dashboard</li>
+    <li>Target: Lighthouse Performance ≥ 90, Accessibility ≥ 90, SEO = 100</li>
+  </ul>
+</div>
+
+<div class="phase">
+  <h3>Phase 8 — Scope Expansion (New Features)</h3>
+  <ul>
+    <li><strong>Project public pages</strong>: <code>/projects/[id]</code> — SSR, public, indexed, shareable — each project gets its own URL with meta + JSON-LD (EducationalOccupationalCredential schema)</li>
+    <li><strong>Contact form backend</strong>: Next.js API route <code>app/api/contact/route.ts</code> → Resend email</li>
+    <li><strong>File upload</strong>: implement the documented Section 12 file upload (multer → Supabase Storage)</li>
+    <li><strong>Programmatic SEO</strong>: <code>/explore/[tech]</code> — e.g., /explore/react, /explore/python — one page per tech stack with SSG, unique content, targeting "[tech] college projects"</li>
+    <li><strong>Multi-tech SQL filter</strong>: fix backend to handle multiple tech params</li>
+  </ul>
+</div>
+
+<h2>New File Structure (Next.js)</h2>
+<div class="surface" style="font-family:'Cascadia Code', monospace;font-size:12px;white-space:pre-wrap">frontend-next/
+├── src/
+│   ├── app/
+│   │   ├── layout.tsx              # Root layout — OG defaults, fonts, Zustand provider
+│   │   ├── page.tsx                # Home (SSG)
+│   │   ├── about/page.tsx          # About (SSG, AEO anchor)
+│   │   ├── faq/page.tsx            # FAQ (SSG, FAQPage schema)
+│   │   ├── blog/
+│   │   │   ├── page.tsx            # Blog index (SSG)
+│   │   │   └── [slug]/page.tsx     # Individual posts (SSG)
+│   │   ├── explore/
+│   │   │   ├── page.tsx            # ExploreVault ("use client", protected)
+│   │   │   └── [tech]/page.tsx     # Programmatic SEO — /explore/react etc.
+│   │   ├── dashboard/page.tsx      # Dashboard ("use client", protected)
+│   │   ├── add-to-vault/page.tsx   # AddToVault ("use client", protected)
+│   │   ├── projects/[id]/page.tsx  # Public project page (SSR + JSON-LD)
+│   │   ├── sitemap.ts              # XML sitemap
+│   │   └── robots.ts               # robots.txt
+│   ├── components/
+│   │   ├── ui/                     # Button, Input, Modal primitives
+│   │   ├── features/               # LoginModal, ProjectCard, FilterSidebar
+│   │   └── layouts/                # Navbar, Footer, PageShell
+│   ├── hooks/                      # useAuth, useDebounce, useProjects
+│   ├── lib/                        # api.ts, blog.ts, utils.ts, schemas.ts (JSON-LD)
+│   ├── store/                      # useAuthStore (Zustand)
+│   └── types/                      # index.ts (User, Project, BlogPost types)
+├── content/
+│   └── blog/                       # MDX post files
+├── public/
+│   ├── favicon_io/
+│   ├── logo.png
+│   └── llms.txt                    # AEO: plain-text description for AI crawlers
+├── middleware.ts                    # Auth route protection
+└── next.config.ts</div>
+
+<h2>SEO Keyword Map (Priority Order)</h2>
+<table>
+  <tr><th>Page</th><th>Target Keyword</th><th>Est. Volume</th><th>Intent</th><th>Schema</th></tr>
+  <tr><td>Home</td><td>college project knowledge base</td><td>Medium</td><td>Informational</td><td>SoftwareApplication + Organization</td></tr>
+  <tr><td>/about</td><td>CodexCampus platform</td><td>Branded</td><td>Navigational</td><td>Organization</td></tr>
+  <tr><td>/faq</td><td>how does CodexCampus work</td><td>Branded</td><td>Informational</td><td>FAQPage</td></tr>
+  <tr><td>/explore/react</td><td>react college projects</td><td>Medium</td><td>Informational</td><td>CollectionPage</td></tr>
+  <tr><td>/projects/[id]</td><td>[project title] college project</td><td>Long-tail</td><td>Informational</td><td>CreativeWork</td></tr>
+  <tr><td>/blog/[slug]</td><td>Per-post target</td><td>Low–Med</td><td>Informational</td><td>BlogPosting</td></tr>
+</table>
+
+<h2>AEO/GEO Signals Checklist</h2>
+<div class="grid2">
+  <div class="card">
+    <h4>Owned Properties (Month 1)</h4>
+    <ul>
+      <li>Website — About + FAQ + mission statement</li>
+      <li>GitHub organization (open source signal)</li>
+      <li>Product Hunt listing</li>
+      <li>LinkedIn Company Page</li>
+      <li>Organization JSON-LD with sameAs</li>
+      <li>llms.txt for AI crawler directives</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4>Authority Signals (Month 2–3)</h4>
+    <ul>
+      <li>Crunchbase profile</li>
+      <li>Indie Hackers launch post</li>
+      <li>Dev.to article about CodexCampus</li>
+      <li>Reddit r/cscareerquestions post</li>
+      <li>Quora answers on "how to preserve college projects"</li>
+      <li>3+ blog posts indexed by Google</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Deployment Changes</h2>
+<table>
+  <tr><th>Service</th><th>Before</th><th>After</th></tr>
+  <tr><td>Frontend</td><td>Vercel (Vite SPA, static)</td><td>Vercel (Next.js 15, SSR + Edge)</td></tr>
+  <tr><td>Backend</td><td>Render.com (Express)</td><td>Render.com — unchanged</td></tr>
+  <tr><td>vercel.json</td><td>SPA rewrite rules</td><td>Framework preset: Next.js (auto-detected)</td></tr>
+  <tr><td>Build command</td><td>vite build</td><td>next build</td></tr>
+  <tr><td>Output directory</td><td>dist/</td><td>.next/</td></tr>
+</table>
+
+<div class="footer">Made with IBM Bob</div>
+</body>
+</html>
