@@ -26,20 +26,25 @@ export function Navbar() {
   const [showContact, setShowContact] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Listen for custom event from Home cards / middleware redirect
+  // Listen for custom event from Home cards / api 401 handler
   useEffect(() => {
     const handler = () => setShowLogin(true);
     window.addEventListener('open-login-modal', handler);
     return () => window.removeEventListener('open-login-modal', handler);
   }, []);
 
-  // Open login modal if ?auth=1 is in URL (redirected from middleware)
+  // Open login modal if ?auth=1 or ?session=expired is in the URL, then clean it up
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const sp = new URLSearchParams(window.location.search);
-      if (sp.get('auth') === '1' && !isAuthenticated) {
-        setShowLogin(true);
-      }
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const needsLogin = (sp.get('auth') === '1' || sp.get('session') === 'expired') && !isAuthenticated;
+    if (needsLogin) {
+      setShowLogin(true);
+      // Remove the query param from the URL without a page reload
+      const clean = new URL(window.location.href);
+      clean.searchParams.delete('auth');
+      clean.searchParams.delete('session');
+      window.history.replaceState({}, '', clean.toString());
     }
   }, [isAuthenticated]);
 
@@ -114,6 +119,14 @@ export function Navbar() {
                     <VerifiedBadge type={user.verification_type} size={13} />
                   )}
                 </Link>
+                <button
+                  onClick={handleLogout}
+                  title="Logout"
+                  className="p-1.5 rounded-md text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                  aria-label="Logout"
+                >
+                  <LogOut size={16} aria-hidden="true" />
+                </button>
               </>
             ) : (
               <>

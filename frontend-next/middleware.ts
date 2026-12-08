@@ -13,21 +13,24 @@ export function middleware(request: NextRequest) {
   const isProtected = PROTECTED.some((p) => pathname.startsWith(p));
   if (!isProtected) return NextResponse.next();
 
-  // 1. Check HttpOnly cookie (new sessions set by the backend on login).
+  // 1. Check HttpOnly cookie set by the backend on login.
   const cookie = request.cookies.get('cc_token');
   if (cookie?.value) return NextResponse.next();
 
-  // 2. Fallback: Accept a Bearer token from the Authorization header
-  //    (old localStorage-only sessions that never received a cookie).
-  //    If a token is present we let the request through; the API will
-  //    validate it and return 401 if it is expired.
+  // 2. Check the readable access cookie written by the auth store (client-side).
+  //    This covers the common case where the backend HttpOnly cookie was lost
+  //    (e.g. cross-origin SameSite restrictions) but the user is still logged in.
+  const accessCookie = request.cookies.get('cc_access');
+  if (accessCookie?.value) return NextResponse.next();
+
+  // 3. Fallback: Accept a Bearer token from the Authorization header.
   const authHeader = request.headers.get('authorization') ?? '';
   if (authHeader.startsWith('Bearer ') && authHeader.length > 8) {
     return NextResponse.next();
   }
 
   // No valid session found — redirect to home with ?session=expired so the
-  // Navbar can show a one-time re-login prompt instead of silently locking out.
+  // Navbar can open the login modal with a one-time notice.
   const url = request.nextUrl.clone();
   url.pathname = '/';
   url.searchParams.set('session', 'expired');
