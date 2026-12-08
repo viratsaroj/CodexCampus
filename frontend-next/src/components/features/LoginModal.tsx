@@ -292,7 +292,7 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
         body: JSON.stringify(body), credentials: 'include',
       });
       const data = (await res.json()) as { error?: string; token?: string; user?: User };
-      if (!res.ok) throw new Error(data.error);
+      if (!res.ok) throw new Error(data.error ?? `Registration failed (${res.status})`);
       if (data.token && data.user) setAuth(data.user, data.token);
       handleClose();
     } catch (err) {

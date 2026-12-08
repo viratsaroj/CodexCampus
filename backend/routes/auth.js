@@ -14,41 +14,43 @@ const router = express.Router();
 // 1. Send OTP
 // ─────────────────────────────────────────────────────────────────────────────
 router.post('/send-otp', async (req, res) => {
-  const { email, departmentCode } = req.body;
+  const { email: rawEmail, departmentCode } = req.body;
 
-  if (!email) {
+  // Guard against object/array injection — email must be a plain string
+  if (!rawEmail || typeof rawEmail !== 'string') {
     return res.status(400).json({ error: 'Email is required' });
   }
+  const email = rawEmail.toLowerCase().trim();
+  if (!email.includes('@')) {
+    return res.status(400).json({ error: 'Invalid email address' });
+  }
 
-  // Superadmin bypass — skip all domain checks for the superadmin account
-  const { rows: saRows } = await db.query(
-    "SELECT id FROM users WHERE email = $1 AND role = 'superadmin'",
-    [email.toLowerCase().trim()]
-  );
-  const isSuperAdminEmail = saRows.length > 0;
+  try {
+    // Superadmin bypass — skip all domain checks for the superadmin account
+    const { rows: saRows } = await db.query(
+      "SELECT id FROM users WHERE email = $1 AND role = 'superadmin'",
+      [email.toLowerCase().trim()]
+    );
+    const isSuperAdminEmail = saRows.length > 0;
 
-  // Personal / disposable email block — always enforced, even for faculty with a code.
-  // A department code proves the code is known, not that the email belongs to the college.
-  if (!isSuperAdminEmail) {
-    const classification = classifyEmail(email);
+    // Personal / disposable email block — always enforced, even for faculty with a code.
+    // A department code proves the code is known, not that the email belongs to the college.
+    if (!isSuperAdminEmail) {
+      const classification = classifyEmail(email);
 
-    // Personal email — allowed for registration; skip institution domain check entirely.
-    // The only consequence is no verification tick on the resulting profile.
-    // Faculty using a personal email must still supply a departmentCode (checked below).
-    const isPersonal = isPersonalDomain(email);
+      // Personal email — allowed for registration; skip institution domain check entirely.
+      // The only consequence is no verification tick on the resulting profile.
+      const isPersonal = isPersonalDomain(email);
 
-    if (!isPersonal && classification === 'disposable') {
-      return res.status(400).json({
-        error: 'Temporary or disposable email addresses are not allowed. Please use your college email.',
-      });
-    }
+      if (!isPersonal && classification === 'disposable') {
+        return res.status(400).json({
+          error: 'Temporary or disposable email addresses are not allowed. Please use your college email.',
+        });
+      }
 
-    // Unknown domain — only students need the institution lookup check.
-    // Faculty bring their own domain when they first register, so skip this for them.
-    // Personal email domains also skip this check entirely.
-    if (!isPersonal && !departmentCode && classification === 'unknown') {
-      const domain = email.toLowerCase().split('@')[1];
-      try {
+      // Unknown domain — only students need the institution lookup check.
+      if (!isPersonal && !departmentCode && classification === 'unknown') {
+        const domain = email.toLowerCase().split('@')[1];
         const { rows } = await db.query(
           `SELECT id FROM institutions WHERE domain_regex = $1 OR domain_regex ILIKE $2`,
           [domain, `%${domain}%`]
@@ -62,33 +64,23 @@ router.post('/send-otp', async (req, res) => {
           });
         }
         // Domain is faculty-approved — fall through to OTP send
-      } catch (err) {
-        console.error('Domain lookup error:', err);
-        return res.status(500).json({ error: 'Server error during domain verification' });
       }
+      // 'institutional' — auto-approved, falls through
+      // personal email — falls through without domain check
     }
-    // 'institutional' — auto-approved, falls through
-    // personal email — falls through without domain check
-  }
 
-  // Faculty — verify department code exists
-  if (departmentCode) {
-    try {
+    // Faculty — verify department code exists
+    if (departmentCode) {
       const { rows } = await db.query('SELECT id FROM institutions WHERE unique_code = $1', [departmentCode]);
       if (rows.length === 0) {
         return res.status(400).json({ error: 'Invalid department code. Request college code if missing.' });
       }
-    } catch (err) {
-      console.error(err);
-      return res.status(500).json({ error: 'Database error while checking department code' });
     }
-  }
 
-  // Generate & send OTP
-  const otp = crypto.randomInt(100000, 999999).toString();
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    // Generate & send OTP
+    const otp = crypto.randomInt(100000, 999999).toString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-  try {
     await db.query('DELETE FROM otps WHERE email = $1 OR expires_at < NOW()', [email]);
     await db.query(
       'INSERT INTO otps (email, otp, expires_at) VALUES ($1, $2, $3)',
@@ -132,11 +124,8 @@ router.post('/register', async (req, res) => {
   );
   if (saCheck.length === 0) {
     const regClassification = classifyEmail(email);
-    if (regClassification === 'personal') {
-      return res.status(400).json({
-        error: 'Personal email addresses (Gmail, Yahoo, etc.) are not allowed. Please use your college email.',
-      });
-    }
+    // Personal emails (Gmail, Yahoo, etc.) are allowed — they just don't get a blue tick.
+    // Only disposable/throwaway emails are hard-blocked at registration.
     if (regClassification === 'disposable') {
       return res.status(400).json({
         error: 'Temporary or disposable email addresses are not allowed. Please use your college email.',
@@ -170,11 +159,10 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ error: 'User with this email already exists' });
     }
 
-    const PERSONAL_DOMAINS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'icloud.com'];
     const role = departmentCode ? 'faculty' : 'student';
     const domain = email.toLowerCase().split('@')[1];
-    const isPersonalEmail = PERSONAL_DOMAINS.includes(domain);
-    const emailType = isPersonalEmail ? 'personal' : 'institutional';
+    const isPersonalEmailAddr = isPersonalDomain(email);
+    const emailType = isPersonalEmailAddr ? 'personal' : 'institutional';
 
     // ── Canonical college name ─────────────────────────────────────────────
     // Look up the institutions table by exact domain match only.
@@ -189,7 +177,7 @@ router.post('/register', async (req, res) => {
     );
     if (instRows.length > 0) {
       canonicalCollegeName = instRows[0].name;
-    } else if (role === 'student' && !departmentCode) {
+    } else if (role === 'student' && !departmentCode && !isPersonalEmailAddr) {
       // Students must belong to a registered institution.
       return res.status(400).json({ error: 'DOMAIN_NOT_REGISTERED' });
     }
@@ -226,7 +214,7 @@ router.post('/register', async (req, res) => {
     if (role === 'faculty' && departmentCode) {
       isVerified = true;
       verificationType = 'gold';
-    } else if (role === 'student' && !isPersonalEmail) {
+    } else if (role === 'student' && !isPersonalEmailAddr) {
       isVerified = true;
       verificationType = 'blue';
     }
@@ -366,6 +354,9 @@ router.post('/login', async (req, res) => {
         branch: user.branch ?? null,
         course: user.course ?? null,
         grad_year: user.grad_year ?? null,
+        is_verified: user.is_verified ?? false,
+        verification_type: user.verification_type ?? null,
+        profile_photo: user.profile_photo ?? null,
       },
     });
   } catch (err) {
