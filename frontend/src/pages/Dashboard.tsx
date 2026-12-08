@@ -399,6 +399,15 @@ const Dashboard = () => {
   const tabParam = _defaultTab(searchParams.get('tab'));
   const [activeTab, setActiveTab] = useState(tabParam);
 
+  // Redirect superadmin to /admin immediately — the dashboard is for students/faculty
+  const _quickRole = (() => {
+    try { return (JSON.parse(localStorage.getItem('user') ?? '{}') as { role?: string }).role; }
+    catch { return null; }
+  })();
+  useEffect(() => {
+    if (_quickRole === 'superadmin') navigate('/admin', { replace: true });
+  }, [_quickRole, navigate]);
+
   const handleLogout = async () => {
     // Call server to clear the HttpOnly cookie, then wipe localStorage
     try { await api.post('/api/auth/logout', {}); } catch { /* non-fatal */ }

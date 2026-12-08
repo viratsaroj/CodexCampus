@@ -299,7 +299,7 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
         credentials: 'include',
       });
       const text = await res.text();
-      let data: { error?: string; token?: string; user?: unknown } = {};
+      let data: { error?: string; token?: string; user?: { role?: string } } = {};
       try { data = JSON.parse(text) as typeof data; } catch { data = { error: text || 'Request failed' }; }
       if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
       // Still store the token in localStorage for the legacy getValidToken() path
@@ -308,7 +308,12 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
       if (data.token) localStorage.setItem('token', data.token);
       localStorage.setItem('user', JSON.stringify(data.user));
       handleClose();
-      window.location.reload();
+      // Superadmin goes straight to the admin panel
+      if (data.user?.role === 'superadmin') {
+        window.location.href = '/admin';
+      } else {
+        window.location.reload();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
