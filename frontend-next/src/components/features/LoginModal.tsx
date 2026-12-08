@@ -193,7 +193,7 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
       });
       const text = await res.text();
       let data: { error?: string; token?: string; user?: User } = {};
-      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text || 'Request failed' }; }
+      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text.startsWith('<') || text.length > 200 ? 'Server error — please try again' : (text || 'Request failed') }; }
       if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
       // Update Zustand store — no reload needed
       if (data.token && data.user) setAuth(data.user, data.token);
@@ -225,7 +225,7 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
       });
       const text = await res.text();
       let data: { error?: string; domain?: string } = {};
-      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text || 'Request failed' }; }
+      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text.startsWith('<') || text.length > 200 ? 'Server error — please try again' : (text || 'Request failed') }; }
       if (res.status === 403 && data.error === 'DOMAIN_NOT_REGISTERED') {
         setBlockedDomain(data.domain ?? email.split('@')[1]); setShowRequestForm(true); return;
       }
@@ -310,7 +310,7 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
       });
       const text = await res.text();
       let data: { error?: string } = {};
-      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text || 'Request failed' }; }
+      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text.startsWith('<') || text.length > 200 ? 'Server error — please try again' : (text || 'Request failed') }; }
       if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
       setForgotOtpSent(true);
     } catch (err) {
@@ -329,7 +329,7 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
       });
       const text = await res.text();
       let data: { error?: string } = {};
-      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text || 'Request failed' }; }
+      try { data = JSON.parse(text) as typeof data; } catch { data = { error: text.startsWith('<') || text.length > 200 ? 'Server error — please try again' : (text || 'Request failed') }; }
       if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
       setForgotDone(true);
     } catch (err) {

@@ -210,6 +210,46 @@ const startAutomation = () => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// One-time startup migration: cookie_consent + legal audit columns (migrate_v14).
+// Runs once per deploy (guarded by a DB flag so it never fires twice).
+// ─────────────────────────────────────────────────────────────────────────────
+const runMigrateV14Once = async () => {
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS _migrations (
+        key    VARCHAR(100) PRIMARY KEY,
+        ran_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    const { rows } = await db.query(
+      "SELECT 1 FROM _migrations WHERE key = 'migrate_v14_legal_consent'"
+    );
+    if (rows.length > 0) {
+      console.log('[startup] migrate_v14 already applied — skipping');
+      return;
+    }
+
+    await db.query(`
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS cookie_consent     BOOLEAN      DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS cookie_consent_at  TIMESTAMPTZ  DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS terms_accepted_at  TIMESTAMPTZ  DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS terms_version      VARCHAR(20)  DEFAULT NULL
+    `);
+
+    await db.query(`
+      INSERT INTO _migrations (key)
+      VALUES ('migrate_v14_legal_consent')
+      ON CONFLICT (key) DO NOTHING
+    `);
+    console.log('[startup] migrate_v14 applied — cookie_consent + legal audit columns added');
+  } catch (err) {
+    console.error('[startup] migrate_v14 error (non-fatal):', err.message);
+  }
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 // One-time startup migration: faculty profile columns, faculty_departments,
 // and group/member-limit triggers (migrate_v13).
 // Runs once per deploy (guarded by a DB flag so it never fires twice).
@@ -387,6 +427,7 @@ if (require.main === module) {
     console.log(`Server is running on port ${PORT}`);
     startAutomation();
     runMigrateV13Once();
+    runMigrateV14Once();
     runTechStackCleanupOnce();
   });
 }

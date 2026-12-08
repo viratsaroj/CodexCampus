@@ -15,10 +15,32 @@ interface AuthState {
   hydrate: () => void;
 }
 
+/** Read auth synchronously from localStorage so that the initial state
+ *  already reflects the persisted session before any component renders.
+ *  Falls back to null/false when running server-side or when no session exists. */
+function getInitialAuth(): Pick<AuthState, 'user' | 'token' | 'isAuthenticated'> {
+  if (typeof window === 'undefined') return { user: null, token: null, isAuthenticated: false };
+  try {
+    const token = localStorage.getItem('token');
+    const raw = localStorage.getItem('user');
+    if (!token || !raw) return { user: null, token: null, isAuthenticated: false };
+    const payload = JSON.parse(atob(token.split('.')[1])) as { exp?: number };
+    if (payload.exp && payload.exp * 1000 < Date.now()) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      return { user: null, token: null, isAuthenticated: false };
+    }
+    const user = JSON.parse(raw) as User;
+    return { user, token, isAuthenticated: true };
+  } catch {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    return { user: null, token: null, isAuthenticated: false };
+  }
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
-  user: null,
-  token: null,
-  isAuthenticated: false,
+  ...getInitialAuth(),
 
   setAuth: (user, token) => {
     if (typeof window !== 'undefined') {
