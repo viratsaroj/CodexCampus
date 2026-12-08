@@ -13,43 +13,42 @@ export function Footer() {
 
   return (
     <>
-      <footer className="border-t border-slate-800/50 py-8 mt-6">
-        <div className="container mx-auto px-4 flex flex-col items-center text-center gap-4">
-          <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">Follow Us On</h3>
-          <div className="flex space-x-6" aria-label="Social media links">
-            <a href="https://github.com/codexcampushq" target="_blank" rel="noopener noreferrer" aria-label="GitHub" className="text-gray-400 hover:text-white hover:scale-125 transition-all duration-300">
-              <FaGithub size={22} aria-hidden="true" />
+      <footer className="mt-8 py-8" style={{ borderTop: '1px solid var(--border)' }}>
+        <div className="container mx-auto px-4 sm:px-6 flex flex-col items-center text-center gap-4">
+          <div className="flex gap-5" aria-label="Social media links">
+            <a href="https://github.com/codexcampushq" target="_blank" rel="noopener noreferrer" aria-label="GitHub" className="text-gray-500 hover:text-white transition-colors">
+              <FaGithub size={18} aria-hidden="true" />
             </a>
-            <a href="https://linkedin.com/company/codexcampushq" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" className="text-gray-400 hover:text-cyan-400 hover:scale-125 transition-all duration-300">
-              <FaLinkedin size={22} aria-hidden="true" />
+            <a href="https://linkedin.com/company/codexcampushq" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" className="text-gray-500 hover:text-white transition-colors">
+              <FaLinkedin size={18} aria-hidden="true" />
             </a>
-            <a href="https://x.com/codexcampushq" target="_blank" rel="noopener noreferrer" aria-label="X (Twitter)" className="text-gray-400 hover:text-white hover:scale-125 transition-all duration-300">
-              <FaXTwitter size={22} aria-hidden="true" />
+            <a href="https://x.com/codexcampushq" target="_blank" rel="noopener noreferrer" aria-label="X (Twitter)" className="text-gray-500 hover:text-white transition-colors">
+              <FaXTwitter size={18} aria-hidden="true" />
             </a>
-            <a href="https://instagram.com/codexcampushq" target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="text-gray-400 hover:text-pink-400 hover:scale-125 transition-all duration-300">
-              <FaInstagram size={22} aria-hidden="true" />
+            <a href="https://instagram.com/codexcampushq" target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="text-gray-500 hover:text-white transition-colors">
+              <FaInstagram size={18} aria-hidden="true" />
             </a>
-            <a href="https://threads.net/@codexcampushq" target="_blank" rel="noopener noreferrer" aria-label="Threads" className="text-gray-400 hover:text-white hover:scale-125 transition-all duration-300">
-              <FaThreads size={22} aria-hidden="true" />
+            <a href="https://threads.net/@codexcampushq" target="_blank" rel="noopener noreferrer" aria-label="Threads" className="text-gray-500 hover:text-white transition-colors">
+              <FaThreads size={18} aria-hidden="true" />
             </a>
           </div>
 
           <nav aria-label="Footer navigation" className="flex items-center gap-3 text-xs text-gray-500">
-            <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" className="hover:text-cyan-400 transition font-medium">Blog</a>
+            <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors font-medium">Blog</a>
             <span aria-hidden="true">·</span>
-            <button type="button" onClick={() => setShowContact(true)} className="hover:text-cyan-400 transition font-medium">Contact Us</button>
+            <button type="button" onClick={() => setShowContact(true)} className="hover:text-white transition-colors font-medium">Contact Us</button>
             <span aria-hidden="true">·</span>
-            <a href="/about" className="hover:text-cyan-400 transition font-medium">About</a>
+            <a href="/about" className="hover:text-white transition-colors font-medium">About</a>
             <span aria-hidden="true">·</span>
-            <a href="/faq" className="hover:text-cyan-400 transition font-medium">FAQ</a>
+            <a href="/faq" className="hover:text-white transition-colors font-medium">FAQ</a>
             <span aria-hidden="true">·</span>
-            <a href="mailto:codexcampushq@gmail.com" className="inline-flex items-center gap-1 hover:text-cyan-400 transition">
+            <a href="mailto:codexcampushq@gmail.com" className="inline-flex items-center gap-1 hover:text-white transition-colors">
               <Mail size={11} aria-hidden="true" /> codexcampushq@gmail.com
             </a>
           </nav>
         </div>
 
-        <div className="text-center text-gray-500 text-xs mt-6 pt-4 border-t border-slate-800/30">
+        <div className="text-center text-xs mt-6 pt-4" style={{ color: 'var(--muted)', borderTop: '1px solid var(--border)' }}>
           &copy; {year} CodexCampus. All rights reserved.
         </div>
       </footer>

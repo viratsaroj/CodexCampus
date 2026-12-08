@@ -2,12 +2,16 @@
 
 /* =============================================
    CodexCampus — Global Styles
-   Dark theme, glassmorphism, glow animations
+   Dark theme, ink-blue tinted neutrals
    ============================================= */
 
 :root {
-  --background: #020617; /* slate-950 */
-  --foreground: #f1f5f9;
+  --background: #0b0f1a;   /* deep ink-blue dark */
+  --surface:    #121929;   /* raised surface */
+  --border:     rgba(255, 255, 255, 0.07);
+  --foreground: #e8eaf0;
+  --muted:      #6b7280;
+  --accent:     #3b82f6;   /* blue-500 */
 }
 
 @theme inline {
@@ -22,21 +26,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Glassmorphism card utility */
+/* Quiet surface card */
 .glass {
-  background: rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-/* Hero heading pulse */
-@keyframes pulse-slow {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%       { opacity: 0.9; transform: scale(1.02); }
-}
-.animate-pulse-slow {
-  animation: pulse-slow 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
 /* Screen-reader-only utility */
@@ -50,4 +43,10 @@ body {
   clip: rect(0,0,0,0);
   white-space: nowrap;
   border-width: 0;
+}
+
+/* Subtle dot-grid background texture for hero area */
+.hero-grid {
+  background-image: radial-gradient(circle, rgba(255,255,255,0.04) 1px, transparent 1px);
+  background-size: 28px 28px;
 }

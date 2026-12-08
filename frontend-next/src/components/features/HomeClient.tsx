@@ -9,53 +9,43 @@ import { useAuthStore } from '@/store/useAuthStore';
 
 interface Card {
   title: string;
-  color: 'cyan' | 'blue' | 'emerald';
+  accent: string;
+  accentText: string;
   to: string;
   icon: LucideIcon;
   desc: string;
+  meta: string;
 }
 
 const cards: Card[] = [
   {
     title: 'Discover',
-    color: 'cyan',
+    accent: '#3b82f6',      /* blue */
+    accentText: '#93c5fd',
     to: '/explore',
     icon: Search,
-    desc: 'Search the campus vault for inspiration. Filter real projects by your favourite tech stacks, reuse shared campus code, and learn exactly how your peers built their prototypes.',
+    desc: 'Search the campus vault for inspiration. Filter projects by tech stack, reuse shared code, and learn exactly how your peers built their prototypes.',
+    meta: 'Browse 100+ campus projects',
   },
   {
     title: 'Preserve',
-    color: 'blue',
+    accent: '#6366f1',      /* indigo */
+    accentText: '#a5b4fc',
     to: '/add-to-vault',
     icon: Lock,
-    desc: "Drop your code and claim your spot. Archive your late-night hacks and major projects so your hard work doesn't disappear, leaving a permanent digital legacy for the campus.",
+    desc: "Archive your late-night hacks and major projects so your work doesn't disappear. Claim a permanent spot in your campus knowledge base.",
+    meta: 'Your code, your legacy',
   },
   {
     title: 'Collaborate',
-    color: 'emerald',
+    accent: '#10b981',      /* emerald */
+    accentText: '#6ee7b7',
     to: '/explore',
     icon: Users,
-    desc: 'Stop building in a silo. Find top developers with the exact skills you need, recruit maintainers to keep your old code alive, or build your dream team for the next hackathon.',
+    desc: 'Find developers with the exact skills you need, recruit maintainers for old projects, or build your team for the next hackathon.',
+    meta: 'Campus-only community',
   },
 ];
-
-const colorMap: Record<Card['color'], { title: string; icon: string; glow: string }> = {
-  cyan: {
-    title: 'text-cyan-400 group-hover:text-cyan-300',
-    icon: 'text-cyan-400/70 group-hover:text-cyan-300',
-    glow: 'hover:shadow-[0_0_30px_rgba(6,182,212,0.3)] hover:border-cyan-500/50',
-  },
-  blue: {
-    title: 'text-blue-400 group-hover:text-blue-300',
-    icon: 'text-blue-400/70 group-hover:text-blue-300',
-    glow: 'hover:shadow-[0_0_30px_rgba(59,130,246,0.3)] hover:border-blue-500/50',
-  },
-  emerald: {
-    title: 'text-emerald-400 group-hover:text-emerald-300',
-    icon: 'text-emerald-400/70 group-hover:text-emerald-300',
-    glow: 'hover:shadow-[0_0_30px_rgba(16,185,129,0.3)] hover:border-emerald-500/50',
-  },
-};
 
 export function HomeClient() {
   const router = useRouter();
@@ -74,22 +64,27 @@ export function HomeClient() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center text-center space-y-6 relative">
-      <h1 className="text-5xl md:text-7xl font-extrabold p-2 animate-pulse-slow leading-tight">
-        <span className="text-white">Build it today.</span>
-        {' '}
-        <span className="bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-blue-500 to-emerald-400">
-          Leave it for tomorrow.
-        </span>
+    <div className="hero-grid min-h-[calc(100vh-80px)] flex flex-col items-center justify-center text-center px-4 py-20">
+      {/* Eyebrow */}
+      <p className="text-xs font-medium tracking-widest text-blue-400 uppercase mb-5 opacity-80">
+        Campus · Code · Community
+      </p>
+
+      {/* Headline */}
+      <h1 className="text-4xl sm:text-6xl font-bold leading-tight text-white max-w-3xl mb-5">
+        Build it today.{' '}
+        <span className="text-gray-400 font-normal">Leave it for tomorrow.</span>
       </h1>
-      <p className="text-xl text-gray-300 max-w-2xl leading-relaxed">
-        A living knowledge base for every student. Share what you built, discover what others have
+
+      {/* Subheadline */}
+      <p className="text-base sm:text-lg text-gray-400 max-w-xl leading-relaxed mb-16">
+        A living knowledge base for college students. Share what you built, discover what peers
         created, and carry forward the ideas that matter most on your campus.
       </p>
 
-      <div className="pt-10 flex flex-col sm:flex-row gap-6 flex-wrap justify-center">
+      {/* Feature cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-3xl">
         {cards.map((card) => {
-          const c = colorMap[card.color];
           const Icon = card.icon;
           return (
             <div
@@ -99,12 +94,43 @@ export function HomeClient() {
               tabIndex={0}
               onKeyDown={(e) => e.key === 'Enter' && handleCardClick(card.title, card.to)}
               aria-label={`${card.title} — ${card.desc}`}
-              className={`group glass p-8 rounded-2xl w-72 hover:-translate-y-2 ${c.glow} transition-all duration-300 cursor-pointer flex flex-col items-center text-center`}
+              className="group relative rounded-xl p-6 text-left cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              style={{
+                background: 'var(--surface)',
+                border: '1px solid var(--border)',
+              }}
+              onMouseEnter={(e) => {
+                (e.currentTarget as HTMLDivElement).style.borderColor = card.accent + '55';
+              }}
+              onMouseLeave={(e) => {
+                (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border)';
+              }}
             >
-              <Icon size={32} className={`mb-3 ${c.icon} transition-colors`} strokeWidth={1.5} aria-hidden="true" />
-              <h3 className={`text-3xl font-bold ${c.title} transition-colors`}>{card.title}</h3>
-              <p className="text-sm mt-3 text-gray-300 group-hover:text-white transition-colors leading-relaxed">
-                {card.desc}
+              {/* Left accent stripe */}
+              <div
+                className="absolute left-0 top-6 bottom-6 w-0.5 rounded-full"
+                style={{ background: card.accent }}
+                aria-hidden="true"
+              />
+
+              {/* Icon */}
+              <div
+                className="mb-4 inline-flex items-center justify-center w-9 h-9 rounded-lg"
+                style={{ background: card.accent + '1a' }}
+                aria-hidden="true"
+              >
+                <Icon size={16} style={{ color: card.accentText }} strokeWidth={2} />
+              </div>
+
+              {/* Title */}
+              <h3 className="text-sm font-semibold text-white mb-2">{card.title}</h3>
+
+              {/* Description */}
+              <p className="text-xs text-gray-400 leading-relaxed mb-4">{card.desc}</p>
+
+              {/* Meta line */}
+              <p className="text-xs font-medium" style={{ color: card.accentText }}>
+                {card.meta} →
               </p>
             </div>
           );

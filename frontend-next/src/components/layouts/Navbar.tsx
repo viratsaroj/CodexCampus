@@ -66,39 +66,43 @@ export function Navbar() {
 
   return (
     <>
-      <nav className="glass px-4 sm:px-6 py-4 mb-8" role="navigation" aria-label="Main navigation">
-        <div className="container mx-auto flex justify-between items-center">
+      <nav
+        className="border-b px-4 sm:px-6 py-3 mb-8"
+        style={{ background: 'var(--background)', borderColor: 'var(--border)' }}
+        role="navigation"
+        aria-label="Main navigation"
+      >
+        <div className="container mx-auto flex justify-between items-center gap-6">
           {/* Logo */}
-          <Link href="/" className="flex items-center space-x-2 flex-shrink-0" onClick={() => setMobileOpen(false)}>
+          <Link href="/" className="flex items-center gap-2 flex-shrink-0" onClick={() => setMobileOpen(false)}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="CodexCampus logo" className="h-9 w-auto" width={36} height={36} />
-            <span className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-blue-400">
-              CodexCampus
-            </span>
+            <img src="/logo.png" alt="CodexCampus logo" className="h-8 w-auto" width={32} height={32} />
+            <span className="text-base font-semibold tracking-tight text-white">CodexCampus</span>
           </Link>
 
           {/* Desktop nav */}
-          <div className="hidden md:flex items-center space-x-6">
+          <div className="hidden md:flex items-center gap-5">
             {isAuthenticated ? (
               <>
-                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" className="hover:text-cyan-400 transition text-sm font-medium">Blog</a>
-                <Link href="/explore" className="hover:text-cyan-400 transition text-sm font-medium">Explore Vault</Link>
+                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" className="text-sm text-gray-400 hover:text-white transition-colors">Blog</a>
+                <Link href="/explore" className="text-sm text-gray-400 hover:text-white transition-colors">Explore Vault</Link>
                 {user?.role === 'faculty' ? (
-                  <Link href="/dashboard?tab=department" className="hover:text-cyan-400 transition text-sm font-medium">Department Projects</Link>
+                  <Link href="/dashboard?tab=department" className="text-sm text-gray-400 hover:text-white transition-colors">Department Projects</Link>
                 ) : (
-                  <Link href="/add-to-vault" className="hover:text-cyan-400 transition text-sm font-medium">Add to Vault</Link>
+                  <Link href="/add-to-vault" className="text-sm text-gray-400 hover:text-white transition-colors">Add to Vault</Link>
                 )}
                 {isSuperAdmin && (
-                  <Link href="/admin" className="flex items-center gap-1.5 text-amber-300 hover:text-amber-200 transition text-sm font-medium">
+                  <Link href="/admin" className="flex items-center gap-1.5 text-amber-400 hover:text-amber-300 transition-colors text-sm">
                     <ShieldCheck size={14} aria-hidden="true" />Admin Panel
                   </Link>
                 )}
                 <Link
                   href="/dashboard"
                   title="My Dashboard"
-                  className="flex items-center space-x-2 bg-slate-800/60 hover:bg-slate-700/60 border border-slate-700 rounded-full pl-1 pr-3 py-1 transition"
+                  className="flex items-center gap-2 rounded-full pl-1 pr-3 py-1 transition-colors hover:bg-white/5"
+                  style={{ border: '1px solid var(--border)' }}
                 >
-                  <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-cyan-400 to-blue-500 flex items-center justify-center text-xs font-bold text-white" aria-hidden="true">
+                  <div className="w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center text-xs font-semibold text-white" aria-hidden="true">
                     {initials}
                   </div>
                   <span className="text-sm font-medium max-w-[100px] truncate">{isSuperAdmin ? 'Admin' : (displayName.split(' ')[0] || 'Me')}</span>
@@ -106,13 +110,13 @@ export function Navbar() {
               </>
             ) : (
               <>
-                <a href="/explore" onClick={handleGuestNavClick} className="hover:text-cyan-400 transition text-sm font-medium">Explore Vault</a>
-                <a href="/add-to-vault" onClick={handleGuestNavClick} className="hover:text-cyan-400 transition text-sm font-medium">Add to Vault</a>
-                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" className="hover:text-cyan-400 transition text-sm font-medium">Blog</a>
-                <button onClick={() => setShowContact(true)} className="hover:text-cyan-400 transition text-sm font-medium">Contact Us</button>
+                <a href="/explore" onClick={handleGuestNavClick} className="text-sm text-gray-400 hover:text-white transition-colors">Explore Vault</a>
+                <a href="/add-to-vault" onClick={handleGuestNavClick} className="text-sm text-gray-400 hover:text-white transition-colors">Add to Vault</a>
+                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" className="text-sm text-gray-400 hover:text-white transition-colors">Blog</a>
+                <button onClick={() => setShowContact(true)} className="text-sm text-gray-400 hover:text-white transition-colors">Contact Us</button>
                 <button
                   onClick={() => setShowLogin(true)}
-                  className="bg-cyan-500/20 text-cyan-300 px-5 py-2 rounded-lg hover:bg-cyan-500/40 transition font-medium text-sm"
+                  className="text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 px-4 py-1.5 rounded-md transition-colors"
                 >
                   Login
                 </button>
@@ -122,54 +126,54 @@ export function Navbar() {
 
           {/* Mobile hamburger */}
           <button
-            className="md:hidden p-2 rounded-lg hover:bg-white/5 transition"
+            className="md:hidden p-2 rounded-md hover:bg-white/5 transition-colors"
             onClick={() => setMobileOpen((o) => !o)}
             aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileOpen}
           >
-            {mobileOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+            {mobileOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
           </button>
         </div>
 
         {/* Mobile menu */}
         {mobileOpen && (
-          <div className="md:hidden mt-3 border-t border-slate-700/50 pt-4 pb-2 space-y-1">
+          <div className="md:hidden mt-3 pt-4 pb-2 space-y-0.5" style={{ borderTop: '1px solid var(--border)' }}>
             {isAuthenticated ? (
               <>
-                <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="flex items-center space-x-3 px-3 py-2 mb-2 rounded-lg hover:bg-white/5 transition">
-                  <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-cyan-400 to-blue-500 flex items-center justify-center text-sm font-bold text-white flex-shrink-0" aria-hidden="true">{initials}</div>
+                <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="flex items-center gap-3 px-3 py-2.5 mb-1 rounded-lg hover:bg-white/5 transition-colors">
+                  <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-sm font-semibold text-white flex-shrink-0" aria-hidden="true">{initials}</div>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">{isSuperAdmin ? 'Admin' : displayName}</p>
-                    {!isSuperAdmin && <p className="text-xs text-gray-400 truncate">{user?.email}</p>}
+                    <p className="text-sm font-medium truncate">{isSuperAdmin ? 'Admin' : displayName}</p>
+                    {!isSuperAdmin && <p className="text-xs text-gray-500 truncate">{user?.email}</p>}
                   </div>
                 </Link>
-                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm"><Rss size={15} className="text-cyan-400" aria-hidden="true" /><span>Blog</span></a>
-                <Link href="/explore" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm"><BookOpen size={15} className="text-cyan-400" aria-hidden="true" /><span>Explore Vault</span></Link>
+                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><Rss size={14} className="text-gray-500" aria-hidden="true" /><span>Blog</span></a>
+                <Link href="/explore" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><BookOpen size={14} className="text-gray-500" aria-hidden="true" /><span>Explore Vault</span></Link>
                 {user?.role === 'faculty' ? (
-                  <Link href="/dashboard?tab=department" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm"><BarChart3 size={15} className="text-indigo-400" aria-hidden="true" /><span>Department Projects</span></Link>
+                  <Link href="/dashboard?tab=department" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><BarChart3 size={14} className="text-gray-500" aria-hidden="true" /><span>Department Projects</span></Link>
                 ) : (
-                  <Link href="/add-to-vault" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm"><FolderOpen size={15} className="text-blue-400" aria-hidden="true" /><span>Add to Vault</span></Link>
+                  <Link href="/add-to-vault" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><FolderOpen size={14} className="text-gray-500" aria-hidden="true" /><span>Add to Vault</span></Link>
                 )}
                 {isSuperAdmin && (
-                  <Link href="/admin" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-amber-500/10 transition text-sm text-amber-300"><ShieldCheck size={15} className="text-amber-400" aria-hidden="true" /><span>Admin Panel</span></Link>
+                  <Link href="/admin" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-amber-500/10 transition-colors text-sm text-amber-400"><ShieldCheck size={14} aria-hidden="true" /><span>Admin Panel</span></Link>
                 )}
-                <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm"><User size={15} className="text-cyan-400" aria-hidden="true" /><span>My Dashboard</span></Link>
+                <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><User size={14} className="text-gray-500" aria-hidden="true" /><span>My Dashboard</span></Link>
                 {user?.role !== 'faculty' && (
-                  <Link href="/dashboard?tab=handovers" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm"><FolderOpen size={15} className="text-blue-400" aria-hidden="true" /><span>Handed Over Projects</span></Link>
+                  <Link href="/dashboard?tab=handovers" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><FolderOpen size={14} className="text-gray-500" aria-hidden="true" /><span>Handed Over Projects</span></Link>
                 )}
-                <Link href="/dashboard?tab=saved" onClick={() => setMobileOpen(false)} className="flex items-center space-x-2 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm"><Bookmark size={15} className="text-purple-400" aria-hidden="true" /><span>Saved Projects</span></Link>
-                <div className="pt-2 border-t border-slate-700/50">
-                  <button onClick={handleLogout} className="flex items-center space-x-2 w-full px-3 py-2.5 rounded-lg text-red-400 hover:bg-red-500/10 transition text-sm"><LogOut size={15} aria-hidden="true" /><span>Logout</span></button>
+                <Link href="/dashboard?tab=saved" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><Bookmark size={14} className="text-gray-500" aria-hidden="true" /><span>Saved Projects</span></Link>
+                <div className="pt-2 mt-1" style={{ borderTop: '1px solid var(--border)' }}>
+                  <button onClick={handleLogout} className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors text-sm"><LogOut size={14} aria-hidden="true" /><span>Logout</span></button>
                 </div>
               </>
             ) : (
               <>
-                <a href="/explore" onClick={handleGuestNavClick} className="block px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">Explore Vault</a>
-                <a href="/add-to-vault" onClick={handleGuestNavClick} className="block px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">Add to Vault</a>
-                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" onClick={() => setMobileOpen(false)} className="block px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">Blog</a>
-                <button onClick={() => { setMobileOpen(false); setShowContact(true); }} className="block w-full text-left px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-sm">Contact Us</button>
-                <div className="pt-2 border-t border-slate-700/50">
-                  <button onClick={() => { setMobileOpen(false); setShowLogin(true); }} className="w-full bg-cyan-500/20 text-cyan-300 px-5 py-2.5 rounded-lg hover:bg-cyan-500/40 transition font-medium text-sm">Login</button>
+                <a href="/explore" onClick={handleGuestNavClick} className="block px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300">Explore Vault</a>
+                <a href="/add-to-vault" onClick={handleGuestNavClick} className="block px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300">Add to Vault</a>
+                <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" onClick={() => setMobileOpen(false)} className="block px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300">Blog</a>
+                <button onClick={() => { setMobileOpen(false); setShowContact(true); }} className="block w-full text-left px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300">Contact Us</button>
+                <div className="pt-2 mt-1" style={{ borderTop: '1px solid var(--border)' }}>
+                  <button onClick={() => { setMobileOpen(false); setShowLogin(true); }} className="w-full bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-md transition-colors font-medium text-sm">Login</button>
                 </div>
               </>
             )}
