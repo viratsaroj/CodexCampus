@@ -33,7 +33,7 @@ export function Footer() {
             </a>
           </div>
 
-          <nav aria-label="Footer navigation" className="flex items-center gap-3 text-xs text-gray-500">
+          <nav aria-label="Footer navigation" className="flex flex-wrap items-center justify-center gap-3 text-xs text-gray-500">
             <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors font-medium">Blog</a>
             <span aria-hidden="true">·</span>
             <button type="button" onClick={() => setShowContact(true)} className="hover:text-white transition-colors font-medium">Contact Us</button>
@@ -41,6 +41,10 @@ export function Footer() {
             <a href="/about" className="hover:text-white transition-colors font-medium">About</a>
             <span aria-hidden="true">·</span>
             <a href="/faq" className="hover:text-white transition-colors font-medium">FAQ</a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms" className="hover:text-white transition-colors font-medium">Terms</a>
+            <span aria-hidden="true">·</span>
+            <a href="/privacy-policy" className="hover:text-white transition-colors font-medium">Privacy</a>
             <span aria-hidden="true">·</span>
             <a href="mailto:codexcampushq@gmail.com" className="inline-flex items-center gap-1 hover:text-white transition-colors">
               <Mail size={11} aria-hidden="true" /> codexcampushq@gmail.com

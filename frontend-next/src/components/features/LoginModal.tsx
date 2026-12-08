@@ -13,6 +13,13 @@ import type { User } from '@/types';
 
 const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
 
+const PERSONAL_EMAIL_DOMAINS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'icloud.com', 'live.com', 'protonmail.com', 'rediffmail.com'];
+
+const isPersonalEmail = (email: string): boolean => {
+  const domain = email.toLowerCase().split('@')[1];
+  return !!domain && PERSONAL_EMAIL_DOMAINS.includes(domain);
+};
+
 type Step = 'choose' | 'student' | 'faculty';
 type Mode = 'login' | 'signup' | 'forgot';
 type FacReqWarning = 'none' | 'already_issued' | 'pending_dept' | 'pending_email';
@@ -384,6 +391,11 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
                 {error && <p role="alert" className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Use your college or institutional email address</p>
                 <input type="email" placeholder="your@college.edu" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+                {isPersonalEmail(email) && (
+                  <div className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2.5 text-xs text-blue-300 leading-relaxed">
+                    You&apos;re signing up with a personal email. Your account won&apos;t have a verification tick — use your college email to get a blue ✓ badge.
+                  </div>
+                )}
                 {showRequestForm && (
                   <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-4 space-y-3">
                     {reqSuccess ? (
@@ -429,6 +441,12 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
                       <input type="number" placeholder="Grad Year" value={gradYear} onChange={(e) => setGradYear(e.target.value)} className={inputClass} />
                       <input type="tel" placeholder="Mobile (+91...)" value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
                     </div>
+                    <p className="text-xs text-gray-500 leading-relaxed">
+                      By signing up you agree to our{' '}
+                      <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline">Terms &amp; Conditions</a>
+                      {' '}and{' '}
+                      <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline">Privacy Policy</a>.
+                    </p>
                     <button onClick={handleRegister} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 font-semibold hover:opacity-90 transition disabled:opacity-50">{loading ? 'Creating Account...' : 'Verify & Create Account'}</button>
                     <ModeSwitcher mode={mode} accentColor="cyan" onSwitch={switchMode} />
                   </>
@@ -515,6 +533,12 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
                         </div>
                         <input type="text" placeholder="College Name" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} className={inputClass} />
                         <input type="tel" placeholder="Mobile (e.g. +919876543210)" value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
+                        <p className="text-xs text-gray-500 leading-relaxed">
+                          By signing up you agree to our{' '}
+                          <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">Terms &amp; Conditions</a>
+                          {' '}and{' '}
+                          <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">Privacy Policy</a>.
+                        </p>
                         <button onClick={handleRegister} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">{loading ? 'Creating Account...' : 'Verify & Create Account'}</button>
                         <ModeSwitcher mode={mode} accentColor="blue" onSwitch={switchMode} />
                       </>

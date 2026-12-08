@@ -7,6 +7,7 @@ import './globals.css';
 import { Providers } from './providers';
 import { Navbar } from '@/components/layouts/Navbar';
 import { Footer } from '@/components/layouts/Footer';
+import { CookieConsent } from '@/components/features/CookieConsent';
 import { organizationSchema, webSiteSchema } from '@/lib/schemas';
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://codexcampus.vercel.app';
@@ -103,6 +104,7 @@ export default function RootLayout({
             {children}
           </main>
           <Footer />
+          <CookieConsent />
         </Providers>
       </body>
     </html>
