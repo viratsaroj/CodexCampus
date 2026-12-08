@@ -1,39 +1,35 @@
 'use client';
 // ================================================================
 // ExploreVaultFull — Next.js port of ExploreVault
-// This is a re-export bridge. The full component logic is preserved
-// from the Vite version with the following import changes:
-//   - useNavigate (react-router) → useRouter (next/navigation)
-//   - localStorage.user reads → useAuthStore
-//   - import paths: '../utils/api' → '@/lib/api'
-//   - import paths: '../utils/departments' → '@/lib/departments'
-//
-// NOTE: During initial migration, this component wraps the
-// existing ExploreVault logic. The full port is progressive.
 // ================================================================
 
-import { useState, useEffect, useRef } from 'react';
-import Link from 'next/link';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X,
-  ChevronDown, ChevronUp, Users, Wrench, CheckCircle2, Bell, Eye, type LucideIcon,
+  Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X, ChevronDown,
 } from 'lucide-react';
 import { api, getValidToken, BASE_URL } from '@/lib/api';
 import { DEPARTMENT_VALUES } from '@/lib/departments';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { Project } from '@/types';
 
+// Popular tech stacks to show in the filter — full dynamic list removed per requirements
+const POPULAR_TECHS = [
+  'React', 'Next.js', 'Node.js', 'Python', 'Django', 'Flask',
+  'MongoDB', 'PostgreSQL', 'MySQL', 'Flutter', 'Java', 'C++',
+  'TypeScript', 'Express', 'Firebase', 'TensorFlow',
+];
+
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 const CURRENT_YEAR = new Date().getFullYear();
 const GRAD_YEAR_OPTIONS = Array.from({ length: 4 }, (_, i) => CURRENT_YEAR + 1 + i);
 
 const statusColors: Record<string, string> = {
-  'Handover Ready': 'bg-emerald-500/20 text-emerald-300',
+  'Handover Ready':   'bg-emerald-500/20 text-emerald-300',
   'Need Maintainers': 'bg-yellow-500/20 text-yellow-300',
-  'Active FYP': 'bg-blue-500/20 text-blue-300',
-  'Active': 'bg-blue-500/20 text-blue-300',
+  'Active FYP':       'bg-blue-500/20 text-blue-300',
+  'Active':           'bg-blue-500/20 text-blue-300',
 };
 
 const STATUS_LABELS: Record<string, string> = { 'Need Maintainers': 'Need Improvement' };
@@ -55,18 +51,7 @@ function applyClientFilters(raw: Project[], selectedTech: string[], selectedStat
 export function ExploreVaultClient() {
   const router = useRouter();
   const qc = useQueryClient();
-  const { user, isAuthenticated } = useAuthStore();
-
-  const { data: techListData } = useQuery<{ techs: string[] }>({
-    queryKey: ['tech-list'],
-    queryFn: () => api.get<{ techs: string[] }>('/api/projects/tech-list'),
-    staleTime: 5 * 60_000,
-  });
-  const TECH_OPTIONS = techListData?.techs ?? [];
-
-  const userRole = user?.role ?? '';
-  const isSuperAdmin = userRole === 'superadmin';
-  const collegeName = user?.college_name ?? '';
+  const { isAuthenticated } = useAuthStore();
 
   const [search, setSearch] = useState('');
   const [selectedTech, setSelectedTech] = useState<string[]>([]);
@@ -74,8 +59,8 @@ export function ExploreVaultClient() {
   const [selectedDept, setSelectedDept] = useState('');
   const [selectedYear, setSelectedYear] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
+  const [techExpanded, setTechExpanded] = useState(false);
 
-  // Redirect to login if not authenticated (belt-and-suspenders beyond middleware)
   useEffect(() => {
     if (typeof window !== 'undefined' && !isAuthenticated && !getValidToken()) {
       window.dispatchEvent(new CustomEvent('open-login-modal'));
@@ -121,38 +106,75 @@ export function ExploreVaultClient() {
 
   if (!isAuthenticated) return null;
 
-  return (
-    <div className="max-w-6xl mx-auto">
-      <div className="flex flex-col md:flex-row gap-6">
-        {/* Sidebar filters — desktop */}
-        <aside className="hidden md:block w-64 flex-shrink-0">
-          <div className="glass rounded-xl p-4 sticky top-4">
-            <h2 className="text-sm font-bold text-cyan-400 mb-4 uppercase tracking-wider">Filters</h2>
+  // ── Visible techs in sidebar — show first 8, rest behind "Show more" ─────────
+  const visibleTechs = techExpanded ? POPULAR_TECHS : POPULAR_TECHS.slice(0, 8);
 
-            {/* Tech stack */}
+  // ── Filter count badge ────────────────────────────────────────────────────────
+  const filterCount = selectedTech.length + selectedStatus.length + (selectedDept ? 1 : 0) + (selectedYear ? 1 : 0);
+
+  return (
+    <div className="max-w-6xl mx-auto px-0 sm:px-0">
+      <div className="flex flex-col lg:flex-row gap-4 lg:gap-6">
+
+        {/* ── Sidebar filters — desktop lg+ ──────────────────────────────────── */}
+        <aside className="hidden lg:block w-56 xl:w-64 flex-shrink-0">
+          <div className="glass rounded-xl p-4 sticky top-4">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xs font-bold text-cyan-400 uppercase tracking-wider">Filters</h2>
+              {hasFilters && (
+                <button
+                  onClick={clearFilters}
+                  className="text-xs text-gray-500 hover:text-red-400 transition py-1 px-2 rounded"
+                  aria-label="Clear all filters"
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
+
+            {/* Tech Stack */}
             <div className="border-b border-slate-700/40 pb-3 mb-3">
-              <p className="text-xs font-semibold text-cyan-400 mb-2">Tech Stack</p>
-              <div className="space-y-1">
-                {TECH_OPTIONS.length === 0 ? (
-                  <p className="text-xs text-gray-500">Loading…</p>
-                ) : (
-                  TECH_OPTIONS.map((t) => (
-                    <label key={t} className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer hover:text-white transition">
-                      <input type="checkbox" checked={selectedTech.includes(t)} onChange={() => toggleTech(t)} className="accent-cyan-500" />
-                      {t}
-                    </label>
-                  ))
-                )}
+              <p className="text-xs font-semibold text-cyan-400 mb-2">Popular Tech Stacks</p>
+              <div className="space-y-0.5">
+                {visibleTechs.map((t) => (
+                  <label
+                    key={t}
+                    className="flex items-center gap-2.5 text-sm text-gray-300 cursor-pointer hover:text-white transition rounded-lg px-1 py-1.5 hover:bg-slate-800/50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedTech.includes(t)}
+                      onChange={() => toggleTech(t)}
+                      className="accent-cyan-500 w-3.5 h-3.5 flex-shrink-0"
+                    />
+                    <span className="truncate">{t}</span>
+                  </label>
+                ))}
               </div>
+              <button
+                onClick={() => setTechExpanded((v) => !v)}
+                className="mt-2 flex items-center gap-1 text-xs text-gray-500 hover:text-cyan-400 transition py-1"
+              >
+                <ChevronDown size={12} className={`transition-transform ${techExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+                {techExpanded ? 'Show less' : `+${POPULAR_TECHS.length - 8} more`}
+              </button>
             </div>
 
             {/* Status */}
             <div className="border-b border-slate-700/40 pb-3 mb-3">
               <p className="text-xs font-semibold text-emerald-400 mb-2">Status</p>
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {STATUS_OPTIONS.map((s) => (
-                  <label key={s} className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer hover:text-white transition">
-                    <input type="checkbox" checked={selectedStatus.includes(s)} onChange={() => toggleStatus(s)} className="accent-emerald-500" />
+                  <label
+                    key={s}
+                    className="flex items-center gap-2.5 text-sm text-gray-300 cursor-pointer hover:text-white transition rounded-lg px-1 py-1.5 hover:bg-slate-800/50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedStatus.includes(s)}
+                      onChange={() => toggleStatus(s)}
+                      className="accent-emerald-500 w-3.5 h-3.5 flex-shrink-0"
+                    />
                     {statusLabel(s)}
                   </label>
                 ))}
@@ -162,13 +184,15 @@ export function ExploreVaultClient() {
             {/* Department */}
             <div className="border-b border-slate-700/40 pb-3 mb-3">
               <p className="text-xs font-semibold text-blue-400 mb-2">Department</p>
-              <div className="space-y-1">
-                <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer hover:text-white transition">
-                  <input type="radio" name="dept" checked={selectedDept === ''} onChange={() => setSelectedDept('')} className="accent-blue-500" /> All
+              <div className="space-y-0.5">
+                <label className="flex items-center gap-2.5 text-sm text-gray-300 cursor-pointer hover:text-white transition rounded-lg px-1 py-1.5 hover:bg-slate-800/50">
+                  <input type="radio" name="dept" checked={selectedDept === ''} onChange={() => setSelectedDept('')} className="accent-blue-500 w-3.5 h-3.5 flex-shrink-0" />
+                  All
                 </label>
                 {DEPARTMENT_VALUES.map((d) => (
-                  <label key={d} className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer hover:text-white transition">
-                    <input type="radio" name="dept" checked={selectedDept === d} onChange={() => setSelectedDept(d)} className="accent-blue-500" /> {d}
+                  <label key={d} className="flex items-center gap-2.5 text-sm text-gray-300 cursor-pointer hover:text-white transition rounded-lg px-1 py-1.5 hover:bg-slate-800/50">
+                    <input type="radio" name="dept" checked={selectedDept === d} onChange={() => setSelectedDept(d)} className="accent-blue-500 w-3.5 h-3.5 flex-shrink-0" />
+                    <span className="truncate">{d}</span>
                   </label>
                 ))}
               </div>
@@ -177,155 +201,342 @@ export function ExploreVaultClient() {
             {/* Grad Year */}
             <div>
               <p className="text-xs font-semibold text-purple-400 mb-2">Grad Year</p>
-              <div className="space-y-1">
-                <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer hover:text-white transition">
-                  <input type="radio" name="year" checked={selectedYear === ''} onChange={() => setSelectedYear('')} className="accent-purple-500" /> All
+              <div className="space-y-0.5">
+                <label className="flex items-center gap-2.5 text-sm text-gray-300 cursor-pointer hover:text-white transition rounded-lg px-1 py-1.5 hover:bg-slate-800/50">
+                  <input type="radio" name="year" checked={selectedYear === ''} onChange={() => setSelectedYear('')} className="accent-purple-500 w-3.5 h-3.5 flex-shrink-0" />
+                  All
                 </label>
                 {GRAD_YEAR_OPTIONS.map((y) => (
-                  <label key={y} className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer hover:text-white transition">
-                    <input type="radio" name="year" checked={selectedYear === String(y)} onChange={() => setSelectedYear(String(y))} className="accent-purple-500" /> {y}
+                  <label key={y} className="flex items-center gap-2.5 text-sm text-gray-300 cursor-pointer hover:text-white transition rounded-lg px-1 py-1.5 hover:bg-slate-800/50">
+                    <input type="radio" name="year" checked={selectedYear === String(y)} onChange={() => setSelectedYear(String(y))} className="accent-purple-500 w-3.5 h-3.5 flex-shrink-0" />
+                    {y}
                   </label>
                 ))}
               </div>
             </div>
-
-            {hasFilters && (
-              <button onClick={clearFilters} className="mt-4 w-full py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-medium transition">
-                Clear All Filters
-              </button>
-            )}
           </div>
         </aside>
 
-        {/* Main content */}
+        {/* ── Main content ───────────────────────────────────────────────────── */}
         <div className="flex-1 min-w-0">
-          {/* Search bar */}
-          <div className="relative mb-4">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true" />
-            <input
-              type="search"
-              placeholder="Search projects..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-slate-800/60 border border-slate-700 rounded-lg py-3 pl-10 pr-4 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition"
-              aria-label="Search projects"
-            />
+
+          {/* Search + mobile filter row */}
+          <div className="flex gap-2 mb-4">
+            <div className="relative flex-1">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" aria-hidden="true" />
+              <input
+                type="search"
+                placeholder="Search projects…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full bg-slate-800/60 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition text-sm"
+                aria-label="Search projects"
+              />
+            </div>
+
+            {/* Mobile filter button — hidden on lg */}
+            <button
+              className="lg:hidden inline-flex items-center gap-2 px-4 py-3 glass rounded-xl text-sm text-gray-300 hover:text-white transition relative flex-shrink-0 min-w-[88px] justify-center"
+              onClick={() => setFilterOpen((v) => !v)}
+              aria-expanded={filterOpen}
+              aria-controls="mobile-filters"
+            >
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              Filters
+              {filterCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 bg-cyan-500 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center leading-none">
+                  {filterCount}
+                </span>
+              )}
+            </button>
           </div>
 
-          {/* Mobile filter toggle */}
-          <button
-            className="md:hidden mb-4 flex items-center gap-2 px-4 py-2 glass rounded-lg text-sm text-gray-300 hover:text-white transition"
-            onClick={() => setFilterOpen((v) => !v)}
-            aria-expanded={filterOpen}
-            aria-controls="mobile-filters"
-          >
-            <SlidersHorizontal size={15} aria-hidden="true" />
-            Filters
-            {hasFilters && <span className="bg-cyan-500 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">{selectedTech.length + selectedStatus.length + (selectedDept ? 1 : 0) + (selectedYear ? 1 : 0)}</span>}
-          </button>
+          {/* Active filter chips */}
+          {hasFilters && (
+            <div className="flex flex-wrap gap-2 mb-4" aria-label="Active filters">
+              {selectedTech.map((t) => (
+                <button
+                  key={t}
+                  onClick={() => toggleTech(t)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cyan-500/20 text-cyan-300 text-xs font-medium border border-cyan-500/30 hover:bg-cyan-500/30 transition"
+                  aria-label={`Remove ${t} filter`}
+                >
+                  {t} <X size={11} aria-hidden="true" />
+                </button>
+              ))}
+              {selectedStatus.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => toggleStatus(s)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-medium border border-emerald-500/30 hover:bg-emerald-500/30 transition"
+                  aria-label={`Remove ${statusLabel(s)} filter`}
+                >
+                  {statusLabel(s)} <X size={11} aria-hidden="true" />
+                </button>
+              ))}
+              {selectedDept && (
+                <button
+                  onClick={() => setSelectedDept('')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-500/20 text-blue-300 text-xs font-medium border border-blue-500/30 hover:bg-blue-500/30 transition"
+                  aria-label={`Remove ${selectedDept} department filter`}
+                >
+                  {selectedDept} <X size={11} aria-hidden="true" />
+                </button>
+              )}
+              {selectedYear && (
+                <button
+                  onClick={() => setSelectedYear('')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-500/20 text-purple-300 text-xs font-medium border border-purple-500/30 hover:bg-purple-500/30 transition"
+                  aria-label={`Remove ${selectedYear} year filter`}
+                >
+                  {selectedYear} <X size={11} aria-hidden="true" />
+                </button>
+              )}
+              <button
+                onClick={clearFilters}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-700 text-gray-400 text-xs hover:text-red-400 hover:bg-slate-600 transition"
+              >
+                Clear all
+              </button>
+            </div>
+          )}
 
           {/* Mobile filter drawer */}
           {filterOpen && (
-            <div id="mobile-filters" className="md:hidden glass rounded-xl p-4 mb-4 space-y-3">
+            <div
+              id="mobile-filters"
+              className="lg:hidden glass rounded-xl p-4 mb-4 space-y-4"
+              role="region"
+              aria-label="Filters panel"
+            >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-cyan-400">Filters</h3>
-                <button onClick={() => setFilterOpen(false)} aria-label="Close filters"><X size={16} className="text-gray-400" /></button>
+                <button
+                  onClick={() => setFilterOpen(false)}
+                  className="p-2 rounded-lg hover:bg-slate-700 transition"
+                  aria-label="Close filters"
+                >
+                  <X size={16} className="text-gray-400" />
+                </button>
               </div>
-              <p className="text-xs text-gray-500">Tech Stack</p>
-              <div className="flex flex-wrap gap-2">
-                {TECH_OPTIONS.map((t) => (
-                  <button key={t} onClick={() => toggleTech(t)} className={`px-3 py-1 rounded-full text-xs font-medium transition ${selectedTech.includes(t) ? 'bg-cyan-500/30 text-cyan-300 border border-cyan-500/50' : 'bg-slate-800 text-gray-400 border border-slate-700'}`}>
-                    {t}
-                  </button>
-                ))}
+
+              {/* Tech — chips */}
+              <div>
+                <p className="text-xs font-semibold text-cyan-400 mb-2">Popular Tech Stacks</p>
+                <div className="flex flex-wrap gap-2">
+                  {POPULAR_TECHS.map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => toggleTech(t)}
+                      className={`px-3 py-2 rounded-full text-xs font-medium transition min-w-[52px] ${
+                        selectedTech.includes(t)
+                          ? 'bg-cyan-500/30 text-cyan-300 border border-cyan-500/50'
+                          : 'bg-slate-800 text-gray-400 border border-slate-700 hover:border-slate-500 hover:text-gray-300'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
               </div>
-              {hasFilters && <button onClick={() => { clearFilters(); setFilterOpen(false); }} className="text-xs text-red-400 hover:underline">Clear filters</button>}
+
+              {/* Status — chips */}
+              <div>
+                <p className="text-xs font-semibold text-emerald-400 mb-2">Status</p>
+                <div className="flex flex-wrap gap-2">
+                  {STATUS_OPTIONS.map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => toggleStatus(s)}
+                      className={`px-3 py-2 rounded-full text-xs font-medium transition ${
+                        selectedStatus.includes(s)
+                          ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/50'
+                          : 'bg-slate-800 text-gray-400 border border-slate-700 hover:border-slate-500 hover:text-gray-300'
+                      }`}
+                    >
+                      {statusLabel(s)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Dept + Year selects */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-blue-400 block mb-1.5">Department</label>
+                  <select
+                    value={selectedDept}
+                    onChange={(e) => setSelectedDept(e.target.value)}
+                    className="w-full bg-slate-800/80 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 transition"
+                  >
+                    <option value="">All</option>
+                    {DEPARTMENT_VALUES.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-purple-400 block mb-1.5">Grad Year</label>
+                  <select
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(e.target.value)}
+                    className="w-full bg-slate-800/80 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 transition"
+                  >
+                    <option value="">All</option>
+                    {GRAD_YEAR_OPTIONS.map((y) => <option key={y} value={String(y)}>{y}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              {hasFilters && (
+                <button
+                  onClick={() => { clearFilters(); setFilterOpen(false); }}
+                  className="w-full py-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium transition"
+                >
+                  Clear All Filters
+                </button>
+              )}
             </div>
           )}
 
           {/* Results */}
           {isLoading ? (
-            <div className="space-y-4">
-              {[...Array(3)].map((_, i) => <div key={i} className="h-40 bg-slate-800 rounded-xl animate-pulse" />)}
+            <div className="space-y-3">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="h-44 bg-slate-800/60 rounded-xl animate-pulse" />
+              ))}
             </div>
           ) : fetchError ? (
-            <div className="glass rounded-2xl p-8 text-center text-red-400">Failed to load projects. Please try again.</div>
+            <div className="glass rounded-2xl p-8 text-center text-red-400">
+              Failed to load projects. Please try again.
+            </div>
           ) : projects.length === 0 ? (
             <div className="glass rounded-2xl p-12 text-center space-y-4">
-              <p className="text-white font-semibold text-lg">{hasFilters ? 'No projects match your filters' : 'The vault is empty'}</p>
-              <p className="text-gray-500 text-sm">{hasFilters ? 'Try broadening your search.' : 'Be the first to add your project.'}</p>
-              {hasFilters && <button onClick={clearFilters} className="px-5 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm transition">Clear Filters</button>}
+              <p className="text-white font-semibold text-lg">
+                {hasFilters ? 'No projects match your filters' : 'The vault is empty'}
+              </p>
+              <p className="text-gray-500 text-sm">
+                {hasFilters ? 'Try broadening your search.' : 'Be the first to add your project.'}
+              </p>
+              {hasFilters && (
+                <button
+                  onClick={clearFilters}
+                  className="px-5 py-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm transition"
+                >
+                  Clear Filters
+                </button>
+              )}
             </div>
           ) : (
-            <div className="grid gap-4" aria-label="Project list">
+            <div className="space-y-3" aria-label="Project list">
               {projects.map((p) => {
                 const isSaved = savedIds.has(p.id);
                 return (
-                  <article key={p.id} className="card-lift glass rounded-xl p-5 hover:border-cyan-500/40 transition group">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex-1 min-w-0">
-                        <h3 className="text-lg font-bold text-white group-hover:text-cyan-400 transition truncate">{p.title}</h3>
-                        <p className="text-xs text-gray-500 mt-0.5">
-                          {p.author_name}
-                          {p.college_name ? ` · ${p.college_name}` : ''}
-                          {p.author_branch ? ` · ${p.author_branch}` : ''}
-                          {p.author_grad_year ? ` · ${p.author_grad_year}` : ''}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => bookmarkMutation.mutate({ id: p.id, isSaved })}
-                        aria-label={isSaved ? 'Remove bookmark' : 'Bookmark project'}
-                        className={`flex-shrink-0 p-2 rounded-lg transition ${isSaved ? 'text-purple-400 bg-purple-500/10' : 'text-gray-500 hover:text-purple-400 hover:bg-purple-500/10'}`}
-                      >
-                        {isSaved ? <BookmarkCheck size={18} aria-hidden="true" /> : <Bookmark size={18} aria-hidden="true" />}
-                      </button>
-                    </div>
+                  // ── Entire card is a click target (Fitt's Law) ──────────────
+                  <article
+                    key={p.id}
+                    className="glass rounded-xl hover:border-cyan-500/40 transition-all group cursor-pointer relative"
+                    onClick={() => router.push(`/project/${p.id}`)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); router.push(`/project/${p.id}`); } }}
+                    aria-label={`View project: ${p.title}`}
+                  >
+                    <div className="p-4 sm:p-5">
+                      {/* Header row */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-cyan-400 transition truncate leading-snug">
+                            {p.title}
+                          </h3>
+                          <p className="text-xs text-gray-500 mt-0.5 truncate">
+                            {p.author_name}
+                            {p.college_name ? ` · ${p.college_name}` : ''}
+                            {p.author_branch ? ` · ${p.author_branch}` : ''}
+                            {p.author_grad_year ? ` · ${p.author_grad_year}` : ''}
+                          </p>
+                        </div>
 
-                    {p.description && <p className="text-gray-400 text-sm mt-3 leading-relaxed line-clamp-2">{p.description}</p>}
-
-                    {/* Tech stacks */}
-                    {p.tech_stacks && p.tech_stacks.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 mt-3" aria-label="Tech stacks">
-                        {p.tech_stacks.slice(0, 6).map((t) => (
-                          <span key={t} className="text-xs bg-slate-700/60 text-gray-300 px-2 py-0.5 rounded-full">{t}</span>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-3 mt-4">
-                      {p.status && (
-                        <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${statusColors[p.status] ?? 'bg-slate-700 text-gray-300'}`}>
-                          {statusLabel(p.status)}
-                        </span>
-                      )}
-                      {p.live_link && (
-                        <a href={p.live_link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-cyan-400 hover:underline">
-                          <ExternalLink size={12} aria-hidden="true" />Live Demo
-                        </a>
-                      )}
-                      {p.doc_url && (
+                        {/* Bookmark — isolated click target so card click doesn't fire */}
                         <button
-                          onClick={async () => {
-                            const token = localStorage.getItem('token');
-                            const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
-                              headers: { Authorization: `Bearer ${token}` },
-                            });
-                            const { url } = (await res.json()) as { url: string };
-                            if (url) window.open(url, '_blank');
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            bookmarkMutation.mutate({ id: p.id, isSaved });
                           }}
-                          className="flex items-center gap-1 text-xs text-blue-400 hover:underline"
-                          aria-label="View project document"
+                          aria-label={isSaved ? 'Remove bookmark' : 'Bookmark project'}
+                          className={`flex-shrink-0 p-2.5 rounded-xl transition ${
+                            isSaved
+                              ? 'text-purple-400 bg-purple-500/10 hover:bg-purple-500/20'
+                              : 'text-gray-500 hover:text-purple-400 hover:bg-purple-500/10'
+                          }`}
                         >
-                          📄 View Report
+                          {isSaved
+                            ? <BookmarkCheck size={18} aria-hidden="true" />
+                            : <Bookmark size={18} aria-hidden="true" />}
                         </button>
+                      </div>
+
+                      {/* Description */}
+                      {p.description && (
+                        <p className="text-gray-400 text-sm mt-2.5 leading-relaxed line-clamp-2">
+                          {p.description}
+                        </p>
                       )}
-                      <Link
-                        href={`/project/${p.id}`}
-                        className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition ml-auto"
-                        aria-label={`View details for ${p.title}`}
-                      >
-                        <Eye size={12} aria-hidden="true" /> View Details
-                      </Link>
+
+                      {/* Tech stacks */}
+                      {p.tech_stacks && p.tech_stacks.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mt-3" aria-label="Tech stacks">
+                          {p.tech_stacks.slice(0, 5).map((t) => (
+                            <span key={t} className="text-xs bg-slate-700/60 text-gray-300 px-2.5 py-0.5 rounded-full">
+                              {t}
+                            </span>
+                          ))}
+                          {p.tech_stacks.length > 5 && (
+                            <span className="text-xs bg-slate-700/40 text-gray-500 px-2.5 py-0.5 rounded-full">
+                              +{p.tech_stacks.length - 5}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Footer row — status + links */}
+                      <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-slate-700/30">
+                        {p.status && (
+                          <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${statusColors[p.status] ?? 'bg-slate-700 text-gray-300'}`}>
+                            {statusLabel(p.status)}
+                          </span>
+                        )}
+
+                        {/* Live demo — stop propagation so card click doesn't fire */}
+                        {p.live_link && (
+                          <a
+                            href={p.live_link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 text-xs text-cyan-400 hover:underline py-1"
+                          >
+                            <ExternalLink size={11} aria-hidden="true" /> Live Demo
+                          </a>
+                        )}
+
+                        {/* View report — stop propagation */}
+                        {p.doc_url && (
+                          <button
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              const token = localStorage.getItem('token');
+                              const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, {
+                                headers: { Authorization: `Bearer ${token}` },
+                              });
+                              const { url } = (await res.json()) as { url: string };
+                              if (url) window.open(url, '_blank');
+                            }}
+                            className="inline-flex items-center gap-1 text-xs text-blue-400 hover:underline py-1"
+                            aria-label="View project document"
+                          >
+                            📄 View Report
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </article>
                 );
