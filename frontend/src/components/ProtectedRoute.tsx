@@ -3,15 +3,18 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { getValidToken } from '../utils/api';
 
 const ProtectedRoute = () => {
-  const token = getValidToken();
+  // getValidToken() clears any expired legacy tokens as a side-effect.
+  // For new sessions (HttpOnly cookie), token is null but user is in localStorage.
+  getValidToken();
+  const isLoggedIn = !!localStorage.getItem('user');
 
   useEffect(() => {
-    if (!token) {
+    if (!isLoggedIn) {
       window.dispatchEvent(new CustomEvent('open-login-modal'));
     }
-  }, [token]);
+  }, [isLoggedIn]);
 
-  if (!token) {
+  if (!isLoggedIn) {
     return <Navigate to="/" replace />;
   }
 

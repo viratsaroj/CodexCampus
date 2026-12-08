@@ -43,7 +43,7 @@ function App() {
         <div className="fixed bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-500/20 rounded-full blur-[120px] pointer-events-none z-0"></div>
 
         <Navbar />
-        <main className="container mx-auto px-4 py-8 flex-1 z-10 relative">
+        <main className="container mx-auto px-4 py-8 pb-24 md:pb-8 flex-1 z-10 relative">
           <Routes>
             <Route path="/" element={<Home />} />
 
@@ -68,7 +68,7 @@ function App() {
           type="button"
           onClick={() => setShowBugReport(true)}
           title="Report a bug or issue"
-          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 hover:border-red-500/50 text-gray-400 hover:text-red-400 px-3 py-2 rounded-full shadow-lg transition-all duration-200 text-xs font-medium backdrop-blur-sm"
+          className="fixed bottom-20 md:bottom-6 right-6 z-40 flex items-center gap-2 bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 hover:border-red-500/50 text-gray-400 hover:text-red-400 px-3 py-2 rounded-full shadow-lg transition-all duration-200 text-xs font-medium backdrop-blur-sm"
         >
           <Bug size={14} />
           <span className="hidden sm:inline">Report a Bug</span>

@@ -507,21 +507,6 @@ const ExploreVault = () => {
         )}
       </div>
 
-      {/* Tech Stack */}
-      <FilterSection
-        title="Tech Stack" color="text-cyan-400"
-        expanded={techExpanded} onToggle={() => setTechExpanded((v) => !v)}
-      >
-        <div className="space-y-1.5">
-          {TECH_OPTIONS.map((t) => (
-            <label key={t} className="flex items-center space-x-2 cursor-pointer text-sm text-gray-300 hover:text-white transition">
-              <input type="checkbox" checked={selectedTech.includes(t)} onChange={() => toggleTech(t)} className="accent-cyan-400 w-3.5 h-3.5" />
-              <span>{t}</span>
-            </label>
-          ))}
-        </div>
-      </FilterSection>
-
       {/* Status */}
       <FilterSection
         title="Project Status" color="text-purple-400"
@@ -651,12 +636,6 @@ const ExploreVault = () => {
       {/* Active filter chips (mobile) */}
       {activeFilterCount > 0 && (
         <div className="md:hidden flex flex-wrap gap-2 px-1">
-          {selectedTech.map((t) => (
-            <span key={t} onClick={() => toggleTech(t)}
-              className="flex items-center gap-1 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs cursor-pointer hover:bg-cyan-500/25">
-              {t} <X size={10} />
-            </span>
-          ))}
           {selectedStatus.map((s) => (
             <span key={s} onClick={() => toggleStatus(s)}
               className="flex items-center gap-1 px-3 py-1 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-300 text-xs cursor-pointer hover:bg-purple-500/25">
@@ -908,9 +887,6 @@ const ExploreVault = () => {
                       </button>
                     )}
 
-                    <p className="mt-3 text-xs text-gray-600 group-hover:text-gray-500 transition">
-                      Click to view full details →
-                    </p>
                   </div>
                 );
               })}
