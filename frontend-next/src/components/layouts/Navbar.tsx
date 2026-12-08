@@ -5,15 +5,16 @@
 // ================================================================
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Menu, X, BookOpen, LogOut, FolderOpen, Bookmark,
-  User, BarChart3, ShieldCheck, Rss,
+  User, BarChart3, Rss,
 } from 'lucide-react';
 import { LoginModal } from '@/components/features/LoginModal';
 import { ContactModal } from '@/components/features/ContactModal';
 import { useAuthStore } from '@/store/useAuthStore';
+import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
 import { api } from '@/lib/api';
 
 export function Navbar() {
@@ -57,18 +58,26 @@ export function Navbar() {
   };
 
   const isSuperAdmin = user?.role === 'superadmin';
-  const displayName = isSuperAdmin ? 'Admin' : (user?.fullName ?? user?.full_name ?? '');
+  const displayName = isSuperAdmin ? 'Admin' : (user?.full_name ?? '');
   const initials = isSuperAdmin
     ? 'A'
     : displayName
       ? displayName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
       : '?';
 
+  const pathname = usePathname();
+
+  /** Returns active-link classes when the href matches the current path */
+  const navLinkClass = (href: string) => {
+    const isActive = pathname === href || (href !== '/' && pathname.startsWith(href));
+    return `text-sm transition-colors ${isActive ? 'text-white font-medium' : 'text-gray-400 hover:text-white'}`;
+  };
+
   return (
     <>
       <nav
-        className="border-b px-4 sm:px-6 py-3 mb-8"
-        style={{ background: 'var(--background)', borderColor: 'var(--border)' }}
+        className="sticky top-0 z-50 border-b px-4 sm:px-6 py-3 mb-8 backdrop-blur-sm"
+        style={{ background: 'rgba(11,15,26,0.85)', borderColor: 'var(--border)' }}
         role="navigation"
         aria-label="Main navigation"
       >
@@ -85,16 +94,11 @@ export function Navbar() {
             {isAuthenticated ? (
               <>
                 <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" className="text-sm text-gray-400 hover:text-white transition-colors">Blog</a>
-                <Link href="/explore" className="text-sm text-gray-400 hover:text-white transition-colors">Explore Vault</Link>
+                <Link href="/explore" className={navLinkClass('/explore')} aria-current={pathname === '/explore' ? 'page' : undefined}>Explore Vault</Link>
                 {user?.role === 'faculty' ? (
-                  <Link href="/dashboard?tab=department" className="text-sm text-gray-400 hover:text-white transition-colors">Department Projects</Link>
+                  <Link href="/dashboard?tab=department" className={navLinkClass('/dashboard')} aria-current={pathname === '/dashboard' ? 'page' : undefined}>Department Projects</Link>
                 ) : (
-                  <Link href="/add-to-vault" className="text-sm text-gray-400 hover:text-white transition-colors">Add to Vault</Link>
-                )}
-                {isSuperAdmin && (
-                  <Link href="/admin" className="flex items-center gap-1.5 text-amber-400 hover:text-amber-300 transition-colors text-sm">
-                    <ShieldCheck size={14} aria-hidden="true" />Admin Panel
-                  </Link>
+                  <Link href="/add-to-vault" className={navLinkClass('/add-to-vault')} aria-current={pathname === '/add-to-vault' ? 'page' : undefined}>Add to Vault</Link>
                 )}
                 <Link
                   href="/dashboard"
@@ -106,6 +110,9 @@ export function Navbar() {
                     {initials}
                   </div>
                   <span className="text-sm font-medium max-w-[100px] truncate">{isSuperAdmin ? 'Admin' : (displayName.split(' ')[0] || 'Me')}</span>
+                  {!isSuperAdmin && user?.is_verified && user.verification_type && (
+                    <VerifiedBadge type={user.verification_type} size={13} />
+                  )}
                 </Link>
               </>
             ) : (
@@ -153,9 +160,6 @@ export function Navbar() {
                   <Link href="/dashboard?tab=department" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><BarChart3 size={14} className="text-gray-500" aria-hidden="true" /><span>Department Projects</span></Link>
                 ) : (
                   <Link href="/add-to-vault" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><FolderOpen size={14} className="text-gray-500" aria-hidden="true" /><span>Add to Vault</span></Link>
-                )}
-                {isSuperAdmin && (
-                  <Link href="/admin" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-amber-500/10 transition-colors text-sm text-amber-400"><ShieldCheck size={14} aria-hidden="true" /><span>Admin Panel</span></Link>
                 )}
                 <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><User size={14} className="text-gray-500" aria-hidden="true" /><span>My Dashboard</span></Link>
                 {user?.role !== 'faculty' && (

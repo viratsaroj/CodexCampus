@@ -35,6 +35,29 @@ const features = [
   { title: 'Faculty Dashboard', desc: 'Faculty view department projects, run evaluations, and monitor student activity.' },
 ];
 
+const whatWeOffer = [
+  {
+    title: 'Showcase',
+    desc: 'Give your projects a permanent, searchable home. Every submission includes tech stack, status, documentation, and a live demo link so your work speaks for itself.',
+    color: '#3b82f6',
+  },
+  {
+    title: 'Discover',
+    desc: 'Explore thousands of real campus projects filtered by technology, department, graduation year, and status. Find inspiration, reuse components, or learn how peers solved the same problems.',
+    color: '#06b6d4',
+  },
+  {
+    title: 'Evaluate',
+    desc: 'Faculty can create rubrics, assign them to groups, and run structured evaluations — all from one dashboard. No spreadsheets, no email chains.',
+    color: '#6366f1',
+  },
+  {
+    title: 'Connect',
+    desc: 'Projects need people. Find teammates for hackathons, recruit maintainers for handover-ready projects, or invite collaborators across departments.',
+    color: '#10b981',
+  },
+];
+
 export default function AboutPage() {
   return (
     <>
@@ -94,9 +117,43 @@ export default function AboutPage() {
           </div>
         </section>
 
-        {/* Mission */}
+        {/* Platform Story */}
         <section>
-          <h2 className="text-2xl font-bold mb-4 text-white">Our Mission</h2>
+          <h2 className="text-2xl font-bold mb-4 text-white">Our Story</h2>
+          <div className="space-y-4 text-gray-300 leading-relaxed">
+            <p>
+              CodexCampus was built to give every student a place to showcase their work — not just
+              the students who already have polished portfolios and LinkedIn connections. We noticed
+              that brilliant projects were disappearing at graduation: a final-year IoT system left
+              on a USB drive, a machine-learning model that never got documented, a web app that worked
+              brilliantly but whose code no one could find six months later. We built the platform we
+              wished had existed when we were students.
+            </p>
+            <p>
+              Today, CodexCampus is a living knowledge base that spans departments and batch years.
+              A second-year student can search the vault for a Django project their senior built two
+              years ago, fork the approach, and submit something genuinely better. A faculty mentor
+              can track every group in the department, run structured evaluations without a single
+              spreadsheet, and preserve institutional knowledge that would otherwise walk out the door
+              at convocation. We are not just a portfolio tool — we are campus memory.
+            </p>
+          </div>
+        </section>
+
+        {/* Mission Statement */}
+        <section>
+          <div className="glass rounded-2xl p-6 border-l-4 border-cyan-400">
+            <p className="text-xs font-medium tracking-widest text-cyan-400 uppercase mb-2">Mission</p>
+            <p className="text-xl font-bold text-white leading-snug">
+              Preserve campus knowledge, one project at a time — so no student&apos;s work ever
+              disappears at graduation.
+            </p>
+          </div>
+        </section>
+
+        {/* Mission (original long form) */}
+        <section>
+          <h2 className="text-2xl font-bold mb-4 text-white">Why We Exist</h2>
           <p className="text-gray-300 leading-relaxed text-lg">
             Every college project has a story. Too many of them disappear the moment a student
             graduates — lost to old hard drives, forgotten GitHub repos, or unread Google Docs.
@@ -119,7 +176,24 @@ export default function AboutPage() {
           </div>
         </section>
 
-        {/* Features */}
+        {/* What We Offer — 4 feature cards */}
+        <section>
+          <h2 className="text-2xl font-bold mb-6 text-white">What We Offer</h2>
+          <div className="grid md:grid-cols-2 gap-4">
+            {whatWeOffer.map((item) => (
+              <div
+                key={item.title}
+                className="card-lift glass rounded-xl p-5"
+                style={{ borderLeft: `3px solid ${item.color}` }}
+              >
+                <h3 className="text-base font-semibold text-white mb-2">{item.title}</h3>
+                <p className="text-gray-400 text-sm leading-relaxed">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Features (original) */}
         <section>
           <h2 className="text-2xl font-bold mb-6 text-white">What CodexCampus Does</h2>
           <div className="grid md:grid-cols-2 gap-4">

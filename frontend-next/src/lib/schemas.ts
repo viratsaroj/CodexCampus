@@ -184,5 +184,45 @@ export const faqPageSchema = {
         text: 'If your college domain is not recognised, click "Request Access" on the sign-up screen, fill in your college name and domain, and submit. The CodexCampus admin will review and approve within 24–48 hours. You will receive a confirmation email once approved.',
       },
     },
+    {
+      '@type': 'Question',
+      name: 'How do group projects work?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'Group projects on CodexCampus support a maximum of 4 members. Only students in their 3rd or 4th year can form or join a group. A faculty mentor can be assigned to manage up to 3 groups at a time (the Faculty Stack). Group members are listed on the project card and all share credit for the submission.',
+      },
+    },
+    {
+      '@type': 'Question',
+      name: 'How do I get a verification tick?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'There are two types of verification ticks on CodexCampus. A blue tick is awarded to students who register with a verified institutional email address (.edu, .edu.in, or .ac.in domain). A gold tick is awarded to faculty members who sign up using a valid department faculty code issued by their institution.',
+      },
+    },
+    {
+      '@type': 'Question',
+      name: 'How does the rubric system work?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'Faculty members can create custom evaluation rubrics with weighted criteria (e.g. Code Quality 30%, Documentation 20%, Innovation 25%, Presentation 25%). A rubric is then assigned to one or more student groups. Faculty score each criterion and the platform calculates the final grade automatically. Students can view their scores from their dashboard once the faculty publishes the result.',
+      },
+    },
+    {
+      '@type': 'Question',
+      name: 'What is the Faculty Stack?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'The Faculty Stack is a faculty member\'s personal dashboard view showing all the student groups they are actively mentoring. A faculty member can manage a maximum of 3 groups at a time, all of which must be 3rd or 4th year students. From the Faculty Stack, faculty can view submissions, assign rubrics, run evaluations, and track group progress.',
+      },
+    },
+    {
+      '@type': 'Question',
+      name: 'Can I use Gmail to register?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'Yes, you can register on CodexCampus using a Gmail or any personal email address. However, accounts registered with personal email addresses will not receive a verification tick. Only accounts linked to a recognised institutional email domain (.edu, .edu.in, .ac.in) qualify for the blue verification tick.',
+      },
+    },
   ],
 };

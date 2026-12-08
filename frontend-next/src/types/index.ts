@@ -6,7 +6,6 @@ export type UserRole = 'student' | 'faculty' | 'superadmin';
 
 export interface User {
   id: number;
-  fullName?: string;
   full_name?: string;
   email: string;
   role: UserRole;
@@ -16,6 +15,14 @@ export interface User {
   grad_year?: number;
   mobile?: string;
   profile_photo?: string;
+  is_verified?: boolean;
+  verification_type?: 'blue' | 'gold' | null;
+  qualifications?: string;
+  specialisations?: string;
+  faculty_bio?: string;
+  office_hours?: string;
+  linkedin_url?: string;
+  departments?: string[];
 }
 
 export type PostType =

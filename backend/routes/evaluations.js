@@ -61,6 +61,21 @@ router.post('/groups', requireAuth, async (req, res) => {
     const { college_name, branch } = faculty[0];
     if (!branch) return res.status(400).json({ error: 'Faculty profile is missing department/branch' });
 
+    // ── Year-aware group cap check ────────────────────────────────────────
+    // 3rd/4th year groups (grad_year >= current year + 1 i.e. they are in yr 3+):
+    // The cap is based on grad_year value >= 3 as a relative year indicator.
+    // Per plan: grad_year >= 3 means 3rd/4th year context.
+    if (gradYear >= 3) {
+      const { rows: capRows } = await db.query(
+        `SELECT COUNT(*) FROM evaluation_groups
+          WHERE faculty_id = $1 AND deleted_at IS NULL AND grad_year >= 3`,
+        [req.user.userId]
+      );
+      if (parseInt(capRows[0].count, 10) >= 3) {
+        return res.status(429).json({ error: 'Max 3 active groups for 3rd/4th year reached' });
+      }
+    }
+
     const normalizedBranch = normalizeDept(branch);
 
     // Generate a unique code — retry up to 5 times on collision
@@ -248,6 +263,126 @@ router.post('/groups/validate', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Validate group code error:', err);
     res.status(500).json({ valid: false, error: 'Validation failed' });
+  }
+});
+
+// ── GET /api/evaluations/groups/stack ────────────────────────────────────────
+// Faculty: full slot view — all active groups with their projects and members.
+router.get('/groups/stack', requireAuth, async (req, res) => {
+  if (req.user.role !== 'faculty' && req.user.role !== 'superadmin') {
+    return res.status(403).json({ error: 'Only faculty can view group stack' });
+  }
+
+  try {
+    // 1. Fetch all active groups for this faculty
+    const { rows: groups } = await db.query(
+      `SELECT id, name, code, grad_year
+         FROM evaluation_groups
+        WHERE faculty_id = $1 AND deleted_at IS NULL
+        ORDER BY created_at DESC`,
+      [req.user.userId]
+    );
+
+    // Count slots used for 3rd/4th year (grad_year >= 3)
+    const slotsUsed = groups.filter(g => g.grad_year >= 3).length;
+
+    // 2. For each group, fetch projects and their members
+    const enrichedGroups = await Promise.all(
+      groups.map(async (group) => {
+        const { rows: projects } = await db.query(
+          `SELECT id, title FROM projects WHERE evaluation_group_id = $1`,
+          [group.id]
+        );
+
+        const enrichedProjects = await Promise.all(
+          projects.map(async (project) => {
+            const { rows: members } = await db.query(
+              `SELECT gpe.email, u.full_name, (gpe.user_id IS NOT NULL) AS is_registered
+                 FROM group_project_emails gpe
+                 LEFT JOIN users u ON u.id = gpe.user_id
+                WHERE gpe.project_id = $1`,
+              [project.id]
+            );
+            return {
+              id:      project.id,
+              title:   project.title,
+              members,
+            };
+          })
+        );
+
+        return {
+          id:            group.id,
+          name:          group.name,
+          code:          group.code,
+          grad_year:     group.grad_year,
+          project_count: enrichedProjects.length,
+          projects:      enrichedProjects,
+        };
+      })
+    );
+
+    res.json({
+      slots_total: 3,
+      slots_used:  slotsUsed,
+      groups:      enrichedGroups,
+    });
+  } catch (err) {
+    console.error('Get groups stack error:', err);
+    res.status(500).json({ error: 'Failed to fetch group stack' });
+  }
+});
+
+// ── GET /api/evaluations/groups/available ─────────────────────────────────────
+// Student: find active groups filtered by year + faculty college_name.
+// Query param: year (number)
+router.get('/groups/available', requireAuth, async (req, res) => {
+  const year = parseInt(req.query.year, 10);
+  if (isNaN(year)) {
+    return res.status(400).json({ error: 'year query parameter is required and must be a number' });
+  }
+
+  // Get student's college_name from JWT or DB
+  let studentCollege = req.user.college_name;
+  if (!studentCollege) {
+    try {
+      const { rows: meRows } = await db.query(
+        'SELECT college_name FROM users WHERE id = $1',
+        [req.user.userId]
+      );
+      studentCollege = meRows.length ? meRows[0].college_name : null;
+    } catch (err) {
+      console.error('groups/available college lookup error:', err);
+      return res.status(500).json({ error: 'Failed to fetch available groups' });
+    }
+  }
+
+  if (!studentCollege) {
+    return res.status(400).json({ error: 'Your profile is missing college information' });
+  }
+
+  try {
+    const { rows } = await db.query(
+      `SELECT eg.id, eg.name, eg.code, eg.grad_year,
+              u.full_name        AS faculty_name,
+              u.is_verified      AS faculty_verified,
+              u.verification_type AS faculty_verification_type,
+              COUNT(DISTINCT p.id)::int AS project_count
+         FROM evaluation_groups eg
+         JOIN users u ON u.id = eg.faculty_id
+         LEFT JOIN projects p ON p.evaluation_group_id = eg.id
+        WHERE eg.deleted_at IS NULL
+          AND eg.grad_year = $1
+          AND u.college_name = $2
+        GROUP BY eg.id, u.full_name, u.is_verified, u.verification_type
+        ORDER BY eg.created_at DESC`,
+      [year, studentCollege]
+    );
+
+    res.json({ groups: rows });
+  } catch (err) {
+    console.error('Get available groups error:', err);
+    res.status(500).json({ error: 'Failed to fetch available groups' });
   }
 });
 

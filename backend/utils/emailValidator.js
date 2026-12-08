@@ -53,4 +53,12 @@ const classifyEmail = (email) => {
   return 'unknown';
 };
 
-module.exports = { classifyEmail };
+// Returns true if the email domain is a known personal email provider
+const isPersonalDomain = (email) => {
+  if (typeof email !== 'string') return false;
+  const domain = email.toLowerCase().trim().split('@')[1];
+  if (!domain) return false;
+  return PERSONAL_DOMAINS.has(domain);
+};
+
+module.exports = { classifyEmail, isPersonalDomain };

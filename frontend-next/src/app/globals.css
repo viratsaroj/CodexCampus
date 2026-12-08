@@ -12,6 +12,7 @@
   --foreground: #e8eaf0;
   --muted:      #6b7280;
   --accent:     #3b82f6;   /* blue-500 */
+  --gradient-primary: linear-gradient(135deg, #3b82f6, #06b6d4);
 }
 
 @theme inline {
@@ -49,4 +50,71 @@ body {
 .hero-grid {
   background-image: radial-gradient(circle, rgba(255,255,255,0.04) 1px, transparent 1px);
   background-size: 28px 28px;
+}
+
+/* ── ST-10: Animation Keyframes ────────────────────── */
+
+/* Count-up: simple fade-in to signal live data */
+@keyframes countUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0);   }
+}
+
+.count-up {
+  animation: countUp 0.6s ease both;
+}
+
+/* Word-swap headline fade */
+@keyframes wordFade {
+  0%   { opacity: 0; transform: translateY(8px);  }
+  10%  { opacity: 1; transform: translateY(0);    }
+  90%  { opacity: 1; transform: translateY(0);    }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+
+.word-fade {
+  opacity: 0;
+  animation: wordFade linear infinite both;
+}
+
+/* Horizontal marquee */
+@keyframes marquee {
+  from { transform: translateX(0);    }
+  to   { transform: translateX(-50%); }
+}
+
+.marquee-track {
+  animation: marquee 30s linear infinite;
+}
+
+/* Card hover lift */
+.card-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* Button press feedback */
+.btn-press:active {
+  transform: scale(0.97);
+}
+
+/* Shimmer loading skeleton */
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to   { background-position:  200% 0; }
+}
+
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--surface) 25%,
+    rgba(255, 255, 255, 0.05) 50%,
+    var(--surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease infinite;
 }

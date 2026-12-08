@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { DEPARTMENTS } from '@/lib/departments';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_GROUP_MEMBERS = 4;
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 
 interface FormState {
@@ -31,6 +32,7 @@ export function AddToVaultClient() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [profileBanner, setProfileBanner] = useState(false);
 
   if (!isAuthenticated && !getValidToken()) {
     if (typeof window !== 'undefined') {
@@ -86,11 +88,15 @@ export function AddToVaultClient() {
         });
       }
 
-      if ((data as { error?: string }).error) throw new Error((data as { error: string }).error);
       setSuccess(true);
       setTimeout(() => router.push('/dashboard?tab=handovers'), 1500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to submit project');
+      const msg = err instanceof Error ? err.message : 'Failed to submit project';
+      if (msg === 'PROFILE_INCOMPLETE') {
+        setProfileBanner(true);
+      } else {
+        setError(msg);
+      }
     } finally { setLoading(false); }
   };
 
@@ -114,6 +120,16 @@ export function AddToVaultClient() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+        {profileBanner && (
+          <div className="flex items-start gap-3 rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-3 text-sm text-yellow-300">
+            <span className="mt-0.5 flex-shrink-0">⚠</span>
+            <span className="flex-1">Your profile is incomplete. Please complete your profile to submit group projects.</span>
+            <div className="flex items-center gap-3 flex-shrink-0">
+              <a href="/dashboard?tab=profile" className="underline font-semibold hover:text-yellow-200 transition whitespace-nowrap">Complete Profile →</a>
+              <button type="button" onClick={() => setProfileBanner(false)} className="text-yellow-500 hover:text-yellow-300 transition text-lg leading-none" aria-label="Dismiss">×</button>
+            </div>
+          </div>
+        )}
         {error && <p role="alert" className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-lg p-3">{error}</p>}
 
         {/* Basic Info */}
@@ -172,12 +188,44 @@ export function AddToVaultClient() {
             <input id="isGroup" type="checkbox" checked={form.isGroupProject} onChange={(e) => setForm((f) => ({ ...f, isGroupProject: e.target.checked }))} className="accent-purple-500 w-4 h-4" />
             <label htmlFor="isGroup" className="text-sm text-gray-300">This is a group project</label>
           </div>
-          {form.isGroupProject && (
-            <div>
-              <label htmlFor="teamEmails" className="block text-sm text-gray-400 mb-1">Team Member Emails (comma-separated)</label>
-              <input id="teamEmails" type="text" placeholder="teammate1@college.edu, teammate2@college.edu" value={form.teamEmails} onChange={set('teamEmails')} className={inputClass} />
-            </div>
-          )}
+          {form.isGroupProject && (() => {
+            const gradYear = user?.grad_year ?? 0;
+            if (gradYear >= 3) {
+              const additionalEmails = form.teamEmails.split(',').map((e) => e.trim()).filter(Boolean);
+              const totalMembers = additionalEmails.length + 1; // +1 for lead
+              const isFull = additionalEmails.length >= MAX_GROUP_MEMBERS - 1;
+              const countColor = isFull ? 'text-amber-400' : 'text-emerald-400';
+              return (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="teamEmails" className="block text-sm text-gray-400">Team Member Emails (comma-separated)</label>
+                    <span className={`text-xs font-semibold ${countColor}`}>{totalMembers}/{MAX_GROUP_MEMBERS} members</span>
+                  </div>
+                  <input
+                    id="teamEmails"
+                    type="text"
+                    placeholder="teammate1@college.edu, teammate2@college.edu"
+                    value={form.teamEmails}
+                    onChange={set('teamEmails')}
+                    disabled={isFull}
+                    className={`${inputClass} ${isFull ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  />
+                  {isFull && (
+                    <p className="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+                      Group is full — maximum {MAX_GROUP_MEMBERS} members reached.
+                    </p>
+                  )}
+                </div>
+              );
+            }
+            // 2nd year: original form, no changes
+            return (
+              <div>
+                <label htmlFor="teamEmails" className="block text-sm text-gray-400 mb-1">Team Member Emails (comma-separated)</label>
+                <input id="teamEmails" type="text" placeholder="teammate1@college.edu, teammate2@college.edu" value={form.teamEmails} onChange={set('teamEmails')} className={inputClass} />
+              </div>
+            );
+          })()}
         </section>
 
         {/* Document Upload */}
@@ -191,6 +239,9 @@ export function AddToVaultClient() {
           </div>
         </section>
 
+        {user && (user.grad_year === null || user.grad_year === undefined || Number(user.grad_year) < 3) && (
+          <p className="text-xs text-gray-500 text-center">💡 Complete your profile for better visibility in the faculty directory.</p>
+        )}
         <button
           type="submit"
           disabled={loading}

@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db');
 const { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification, sendFacultyCodeIssuedEmail, sendContactEmail } = require('../utils/email');
-const { classifyEmail } = require('../utils/emailValidator');
+const { classifyEmail, isPersonalDomain } = require('../utils/emailValidator');
 const { normalizeDept } = require('../utils/deptNormalizer');
 const { normalizeCollege } = require('../utils/collegeNormalizer');
 
@@ -32,13 +32,12 @@ router.post('/send-otp', async (req, res) => {
   if (!isSuperAdminEmail) {
     const classification = classifyEmail(email);
 
-    if (classification === 'personal') {
-      return res.status(400).json({
-        error: 'Personal email addresses (Gmail, Yahoo, etc.) are not allowed. Please use your college email.',
-      });
-    }
+    // Personal email — allowed for registration; skip institution domain check entirely.
+    // The only consequence is no verification tick on the resulting profile.
+    // Faculty using a personal email must still supply a departmentCode (checked below).
+    const isPersonal = isPersonalDomain(email);
 
-    if (classification === 'disposable') {
+    if (!isPersonal && classification === 'disposable') {
       return res.status(400).json({
         error: 'Temporary or disposable email addresses are not allowed. Please use your college email.',
       });
@@ -46,7 +45,8 @@ router.post('/send-otp', async (req, res) => {
 
     // Unknown domain — only students need the institution lookup check.
     // Faculty bring their own domain when they first register, so skip this for them.
-    if (!departmentCode && classification === 'unknown') {
+    // Personal email domains also skip this check entirely.
+    if (!isPersonal && !departmentCode && classification === 'unknown') {
       const domain = email.toLowerCase().split('@')[1];
       try {
         const { rows } = await db.query(
@@ -68,6 +68,7 @@ router.post('/send-otp', async (req, res) => {
       }
     }
     // 'institutional' — auto-approved, falls through
+    // personal email — falls through without domain check
   }
 
   // Faculty — verify department code exists
@@ -169,21 +170,29 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ error: 'User with this email already exists' });
     }
 
+    const PERSONAL_DOMAINS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'icloud.com'];
     const role = departmentCode ? 'faculty' : 'student';
     const domain = email.toLowerCase().split('@')[1];
+    const isPersonalEmail = PERSONAL_DOMAINS.includes(domain);
+    const emailType = isPersonalEmail ? 'personal' : 'institutional';
 
     // ── Canonical college name ─────────────────────────────────────────────
-    // Look up the institutions table by domain so both students and faculty
-    // always store the same canonical college name regardless of what they typed.
-    // 1. Try to resolve via institutions table (domain match — most authoritative)
-    // 2. Fall back to alias map normalizer (fixes case/shortform duplicates)
-    // 3. Last resort: raw user input trimmed
+    // Look up the institutions table by exact domain match only.
+    // The old ILIKE fallback ('%domain%') could match a partial substring of an
+    // unrelated domain and assign the wrong college — that is never acceptable.
+    // If no exact match is found we continue with the user-supplied name so that
+    // faculty registrations (new domains) are not blocked.
     let canonicalCollegeName = collegeName ? normalizeCollege(collegeName) : null;
     const { rows: instRows } = await db.query(
-      `SELECT name FROM institutions WHERE domain_regex = $1 OR domain_regex ILIKE $2 LIMIT 1`,
-      [domain, `%${domain}%`]
+      `SELECT name FROM institutions WHERE domain_regex = $1 LIMIT 1`,
+      [domain]
     );
-    if (instRows.length > 0) canonicalCollegeName = instRows[0].name;
+    if (instRows.length > 0) {
+      canonicalCollegeName = instRows[0].name;
+    } else if (role === 'student' && !departmentCode) {
+      // Students must belong to a registered institution.
+      return res.status(400).json({ error: 'DOMAIN_NOT_REGISTERED' });
+    }
 
     // ── Canonical branch / department ─────────────────────────────────────
     // For faculty: derive the department from the faculty_requests row that
@@ -203,13 +212,29 @@ router.post('/register', async (req, res) => {
 
     const { rows: newUser } = await db.query(
       `INSERT INTO users
-       (full_name, email, password_hash, mobile, college_name, course, branch, grad_year, role, department_code)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       (full_name, email, password_hash, mobile, college_name, course, branch, grad_year, role, department_code, email_type)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
        RETURNING id, full_name, email, mobile, role, college_name, branch, course, grad_year`,
-      [fullName, email, passwordHash, mobile, canonicalCollegeName, course, canonicalBranch, gradYear, role, departmentCode || null]
+      [fullName, email, passwordHash, mobile, canonicalCollegeName, course, canonicalBranch, gradYear, role, departmentCode || null, emailType]
     );
 
     const newUserId = newUser[0].id;
+
+    // ── Set is_verified and verification_type based on role + email domain ───
+    let isVerified = false;
+    let verificationType = null;
+    if (role === 'faculty' && departmentCode) {
+      isVerified = true;
+      verificationType = 'gold';
+    } else if (role === 'student' && !isPersonalEmail) {
+      isVerified = true;
+      verificationType = 'blue';
+    }
+    // Student with personal email: is_verified=false, verification_type=NULL (defaults)
+    await db.query(
+      'UPDATE users SET is_verified = $1, verification_type = $2 WHERE id = $3',
+      [isVerified, verificationType, newUserId]
+    );
 
     // ── Backfill group project membership for previously unregistered team members ──
     // When a student was listed as a team member before they registered, their email
@@ -307,7 +332,14 @@ router.post('/login', async (req, res) => {
     }
 
     const token = jwt.sign(
-      { userId: user.id, role: user.role },
+      {
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+        college_name: user.college_name ?? null,
+        branch: user.branch ?? null,
+        grad_year: user.grad_year ?? null,
+      },
       process.env.JWT_SECRET,
       { expiresIn: '7d' }
     );
@@ -566,6 +598,7 @@ router.get('/issue-faculty-code', async (req, res) => {
       collegeName: request.college_name,
       department: request.department,
       code,
+      domain: request.domain,
     });
 
     return res.send(renderPage(

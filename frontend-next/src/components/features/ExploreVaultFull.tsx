@@ -13,18 +13,18 @@
 // ================================================================
 
 import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Search, Bookmark, BookmarkCheck, ExternalLink, SlidersHorizontal, X,
-  ChevronDown, ChevronUp, Users, Wrench, CheckCircle2, Bell, type LucideIcon,
+  ChevronDown, ChevronUp, Users, Wrench, CheckCircle2, Bell, Eye, type LucideIcon,
 } from 'lucide-react';
 import { api, getValidToken, BASE_URL } from '@/lib/api';
 import { DEPARTMENT_VALUES } from '@/lib/departments';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { Project } from '@/types';
 
-const TECH_OPTIONS = ['React', 'Python', 'Node.js', 'MongoDB', 'PostgreSQL', 'Django', 'Flutter', 'Java', 'C++'];
 const STATUS_OPTIONS = ['Handover Ready', 'Need Maintainers', 'Active FYP'];
 const CURRENT_YEAR = new Date().getFullYear();
 const GRAD_YEAR_OPTIONS = Array.from({ length: 4 }, (_, i) => CURRENT_YEAR + 1 + i);
@@ -56,6 +56,13 @@ export function ExploreVaultClient() {
   const router = useRouter();
   const qc = useQueryClient();
   const { user, isAuthenticated } = useAuthStore();
+
+  const { data: techListData } = useQuery<{ techs: string[] }>({
+    queryKey: ['tech-list'],
+    queryFn: () => api.get<{ techs: string[] }>('/api/projects/tech-list'),
+    staleTime: 5 * 60_000,
+  });
+  const TECH_OPTIONS = techListData?.techs ?? [];
 
   const userRole = user?.role ?? '';
   const isSuperAdmin = userRole === 'superadmin';
@@ -93,12 +100,12 @@ export function ExploreVaultClient() {
   const rawProjects = data?.projects ?? [];
   const projects = applyClientFilters(rawProjects, selectedTech, selectedStatus);
 
-  const { data: savedData } = useQuery<{ saved: { project_id: number }[] }>({
+  const { data: savedData } = useQuery<{ projects: { project_id: number }[] }>({
     queryKey: ['saved'],
     queryFn: () => api.get('/api/users/saved'),
     enabled: isAuthenticated,
   });
-  const savedIds = new Set((savedData?.saved ?? []).map((s) => s.project_id));
+  const savedIds = new Set((savedData?.projects ?? []).map((s) => s.project_id));
 
   const bookmarkMutation = useMutation({
     mutationFn: ({ id, isSaved }: { id: number; isSaved: boolean }) =>
@@ -126,12 +133,16 @@ export function ExploreVaultClient() {
             <div className="border-b border-slate-700/40 pb-3 mb-3">
               <p className="text-xs font-semibold text-cyan-400 mb-2">Tech Stack</p>
               <div className="space-y-1">
-                {TECH_OPTIONS.map((t) => (
-                  <label key={t} className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer hover:text-white transition">
-                    <input type="checkbox" checked={selectedTech.includes(t)} onChange={() => toggleTech(t)} className="accent-cyan-500" />
-                    {t}
-                  </label>
-                ))}
+                {TECH_OPTIONS.length === 0 ? (
+                  <p className="text-xs text-gray-500">Loading…</p>
+                ) : (
+                  TECH_OPTIONS.map((t) => (
+                    <label key={t} className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer hover:text-white transition">
+                      <input type="checkbox" checked={selectedTech.includes(t)} onChange={() => toggleTech(t)} className="accent-cyan-500" />
+                      {t}
+                    </label>
+                  ))
+                )}
               </div>
             </div>
 
@@ -250,7 +261,7 @@ export function ExploreVaultClient() {
               {projects.map((p) => {
                 const isSaved = savedIds.has(p.id);
                 return (
-                  <article key={p.id} className="glass rounded-xl p-5 hover:border-cyan-500/40 transition group">
+                  <article key={p.id} className="card-lift glass rounded-xl p-5 hover:border-cyan-500/40 transition group">
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex-1 min-w-0">
                         <h3 className="text-lg font-bold text-white group-hover:text-cyan-400 transition truncate">{p.title}</h3>
@@ -308,6 +319,13 @@ export function ExploreVaultClient() {
                           📄 View Report
                         </button>
                       )}
+                      <Link
+                        href={`/project/${p.id}`}
+                        className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition ml-auto"
+                        aria-label={`View details for ${p.title}`}
+                      >
+                        <Eye size={12} aria-hidden="true" /> View Details
+                      </Link>
                     </div>
                   </article>
                 );

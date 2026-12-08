@@ -3,16 +3,21 @@
 // CodexCampus — React Query + Auth hydration provider
 // ================================================================
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/store/useAuthStore';
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { staleTime: 60_000, retry: 1 },
-  },
-});
-
 export function Providers({ children }: { children: React.ReactNode }) {
+  // Create a new QueryClient per component instance so that server-side renders
+  // never share cached data between concurrent requests (SSR data leakage fix).
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { staleTime: 60_000, retry: 1 },
+        },
+      })
+  );
+
   const hydrate = useAuthStore((s) => s.hydrate);
   const hydrated = useRef(false);
 

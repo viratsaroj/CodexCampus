@@ -155,6 +155,7 @@ router.get('/users', requireAuth, requireSuperAdmin, async (req, res) => {
     const dataQuery  = `
       SELECT u.id, u.full_name, u.email, u.role, u.college_name, u.branch,
              u.course, u.grad_year, u.mobile, u.created_at,
+             u.is_verified, u.verification_type,
              COUNT(p.id) AS project_count
       FROM users u
       LEFT JOIN projects p ON p.lead_author_id = u.id
@@ -178,6 +179,54 @@ router.get('/users', requireAuth, requireSuperAdmin, async (req, res) => {
   } catch (err) {
     console.error('Admin users error:', err);
     res.status(500).json({ error: 'Failed to fetch users' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PUT /api/admin/users/:id/verify — grant or revoke a verification tick
+// ─────────────────────────────────────────────────────────────────────────────
+router.put('/users/:id/verify', requireAuth, requireSuperAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { is_verified, verification_type } = req.body;
+  if (typeof is_verified !== 'boolean') {
+    return res.status(400).json({ error: 'is_verified must be boolean' });
+  }
+  if (verification_type !== null && !['blue', 'gold'].includes(verification_type)) {
+    return res.status(400).json({ error: "verification_type must be 'blue', 'gold', or null" });
+  }
+  try {
+    await db.query(
+      'UPDATE users SET is_verified = $1, verification_type = $2 WHERE id = $3',
+      [is_verified, verification_type, id]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Admin verify error:', err);
+    res.status(500).json({ error: 'Failed to update verification' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/admin/verifications — list all verified users with optional type filter
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/verifications', requireAuth, requireSuperAdmin, async (req, res) => {
+  const { page = 1, limit = 50, type } = req.query;
+  const offset = (page - 1) * limit;
+  let query = `SELECT id, full_name, email, role, college_name, is_verified, verification_type, created_at
+               FROM users WHERE is_verified = true`;
+  const params = [];
+  if (type === 'blue' || type === 'gold') {
+    params.push(type);
+    query += ` AND verification_type = $${params.length}`;
+  }
+  query += ` ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+  params.push(limit, offset);
+  try {
+    const result = await db.query(query, params);
+    res.json({ users: result.rows, page: Number(page), limit: Number(limit) });
+  } catch (err) {
+    console.error('Admin verifications error:', err);
+    res.status(500).json({ error: 'Failed to fetch verifications' });
   }
 });
 

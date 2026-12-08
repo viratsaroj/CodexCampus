@@ -1,11 +1,25 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const { createClient } = require('@supabase/supabase-js');
+const { randomUUID } = require('crypto');
+const sharp = require('sharp');
 const db = require('../db');
 const { requireAuth } = require('../middleware/authMiddleware');
+const upload = require('../middleware/upload');
+const { compressFile } = require('../middleware/upload');
 const { classifyEmail } = require('../utils/emailValidator');
 const { normalizeDept } = require('../utils/deptNormalizer');
 
 const router = express.Router();
+
+// Supabase storage client (avatars bucket)
+const _supabaseUrl = process.env.SUPABASE_URL;
+const _supabaseKey = process.env.SUPABASE_SERVICE_KEY;
+const supabase = (_supabaseUrl && _supabaseKey)
+  ? createClient(_supabaseUrl, _supabaseKey)
+  : null;
+
+const AVATARS_BUCKET = 'avatars';
 
 // Mobile validation (same rule as register)
 const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
@@ -14,7 +28,7 @@ const MOBILE_REGEX = /^(\+\d{1,3})?[6-9]\d{9}$/;
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const { rows } = await db.query(
-      'SELECT id, full_name, email, mobile, college_name, course, branch, grad_year, role, department_code, profile_photo FROM users WHERE id = $1',
+      'SELECT id, full_name, email, mobile, college_name, course, branch, grad_year, role, department_code, profile_photo, qualifications, specialisations, faculty_bio, office_hours, linkedin_url, is_verified, verification_type FROM users WHERE id = $1',
       [req.user.userId]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
@@ -74,6 +88,21 @@ router.get('/me', requireAuth, async (req, res) => {
       } catch (backfillErr) {
         // Non-fatal — return the profile without branch rather than erroring
         console.warn('Branch backfill warning:', backfillErr.message);
+      }
+    }
+
+    // For faculty, attach departments array from faculty_departments table
+    if (user.role === 'faculty') {
+      try {
+        const { rows: deptRows } = await db.query(
+          'SELECT department, college_name FROM faculty_departments WHERE faculty_id = $1 ORDER BY id',
+          [user.id]
+        );
+        user.departments = deptRows.map(r => r.department);
+      } catch (deptErr) {
+        // Non-fatal — if table doesn't exist yet, return empty array
+        user.departments = [];
+        console.warn('faculty_departments fetch warning:', deptErr.message);
       }
     }
 
@@ -139,10 +168,57 @@ router.delete('/saved/:projectId', requireAuth, async (req, res) => {
   }
 });
 
-// PUT /api/users/me — update mobile or email (OTP-verified before calling this)
-// Body: { field: 'mobile'|'email', value, otp }
+// PUT /api/users/me — update mobile/email (OTP-verified) or faculty profile fields
+// Body (OTP path):     { field: 'mobile'|'email', value, otp }
+// Body (faculty path): { qualifications?, specialisations?, faculty_bio?, office_hours?, linkedin_url?, departments? }
 router.put('/me', requireAuth, async (req, res) => {
-  const { field, value, otp } = req.body;
+  const { field, value, otp,
+    qualifications, specialisations, faculty_bio, office_hours, linkedin_url, departments } = req.body;
+
+  // ── Faculty profile-fields update (no OTP required) ─────────────────────
+  if (!field && req.user.role === 'faculty') {
+    const facultyFields = { qualifications, specialisations, faculty_bio, office_hours, linkedin_url };
+    const setCols = [];
+    const vals = [];
+
+    for (const [col, val] of Object.entries(facultyFields)) {
+      if (val !== undefined) {
+        vals.push(val === '' ? null : val);
+        setCols.push(`${col} = $${vals.length}`);
+      }
+    }
+
+    try {
+      if (setCols.length > 0) {
+        vals.push(req.user.userId);
+        await db.query(
+          `UPDATE users SET ${setCols.join(', ')} WHERE id = $${vals.length}`,
+          vals
+        );
+      }
+
+      // Departments upsert: delete all then re-insert
+      if (Array.isArray(departments)) {
+        await db.query('DELETE FROM faculty_departments WHERE faculty_id = $1', [req.user.userId]);
+        for (const dept of departments) {
+          if (dept && dept.trim()) {
+            // Fetch college_name from users for the new rows
+            await db.query(
+              `INSERT INTO faculty_departments (faculty_id, department, college_name)
+               SELECT $1, $2, college_name FROM users WHERE id = $1
+               ON CONFLICT DO NOTHING`,
+              [req.user.userId, dept.trim()]
+            );
+          }
+        }
+      }
+
+      return res.status(200).json({ message: 'Faculty profile updated successfully' });
+    } catch (err) {
+      console.error('Faculty profile update error:', err);
+      return res.status(500).json({ error: 'Failed to update faculty profile' });
+    }
+  }
 
   if (!field || !value || !otp) {
     return res.status(400).json({ error: 'field, value and otp are required' });
@@ -230,6 +306,127 @@ router.get('/stats', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Stats error:', err);
     res.status(500).json({ error: 'Failed to fetch stats' });
+  }
+});
+
+// GET /api/users/faculty/department — list faculty in the same department as the requesting user
+// Accessible by both students and faculty (requires login).
+// Uses JWT college_name + branch to scope results.
+router.get('/faculty/department', requireAuth, async (req, res) => {
+  const { college_name, branch } = req.user;
+
+  if (!college_name || !branch) {
+    // Fall back to DB lookup if JWT is missing these fields
+    try {
+      const { rows: meRows } = await db.query(
+        'SELECT college_name, branch FROM users WHERE id = $1',
+        [req.user.userId]
+      );
+      if (!meRows.length) return res.status(404).json({ error: 'User not found' });
+      req.user.college_name = meRows[0].college_name;
+      req.user.branch = meRows[0].branch;
+    } catch (err) {
+      console.error('Faculty dept lookup error:', err);
+      return res.status(500).json({ error: 'Failed to fetch department faculty' });
+    }
+  }
+
+  const collegeName = req.user.college_name;
+  const deptBranch  = req.user.branch;
+
+  if (!collegeName || !deptBranch) {
+    return res.status(400).json({ error: 'Your profile is missing college or department information' });
+  }
+
+  try {
+    // Find faculty whose college_name matches and whose department matches —
+    // either via faculty_departments rows (new) or users.branch (backward compat)
+    const { rows: facultyRows } = await db.query(
+      `SELECT DISTINCT ON (u.id)
+              u.id, u.full_name, u.email, u.branch,
+              u.qualifications, u.specialisations, u.faculty_bio,
+              u.office_hours, u.linkedin_url,
+              u.is_verified, u.verification_type
+         FROM users u
+         LEFT JOIN faculty_departments fd ON fd.faculty_id = u.id
+        WHERE u.role = 'faculty'
+          AND (
+                (fd.college_name = $1 AND fd.department ILIKE $2)
+             OR (u.college_name  = $1 AND u.branch      ILIKE $2)
+              )
+        ORDER BY u.id`,
+      [collegeName, deptBranch]
+    );
+
+    // For each faculty, also fetch their departments array
+    const facultyWithDepts = await Promise.all(
+      facultyRows.map(async (f) => {
+        const { rows: deptRows } = await db.query(
+          'SELECT department FROM faculty_departments WHERE faculty_id = $1 ORDER BY id',
+          [f.id]
+        );
+        return {
+          ...f,
+          departments: deptRows.map(r => r.department),
+        };
+      })
+    );
+
+    res.status(200).json({ faculty: facultyWithDepts });
+  } catch (err) {
+    console.error('Faculty dept lookup error:', err);
+    res.status(500).json({ error: 'Failed to fetch department faculty' });
+  }
+});
+
+// PUT /api/users/me/photo — upload / replace profile photo
+// Accepts multipart/form-data with field "photo" (image/*).
+// compressFile converts to WebP 1200px; this route further resizes to 400px for the avatar.
+router.put('/me/photo', requireAuth, upload.single('photo'), compressFile, async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No photo file provided' });
+
+  try {
+    // Further resize to max 400px for avatar use (compressFile already gave us WebP at 1200px)
+    const avatarBuffer = await sharp(req.file.buffer)
+      .resize({ width: 400, withoutEnlargement: true })
+      .webp({ quality: 85 })
+      .toBuffer();
+
+    const userId = req.user.userId;
+    const filename = `${userId}_avatar.webp`;
+
+    if (!supabase) {
+      console.warn('Supabase not configured — skipping avatar upload');
+      return res.status(500).json({ error: 'Storage not configured' });
+    }
+
+    // Upsert to avatars bucket (overwrite existing avatar for same user)
+    const { error: uploadError } = await supabase.storage
+      .from(AVATARS_BUCKET)
+      .upload(filename, avatarBuffer, {
+        contentType: 'image/webp',
+        upsert: true,
+      });
+
+    if (uploadError) {
+      console.error('Avatar upload error:', uploadError);
+      return res.status(500).json({ error: 'Failed to upload photo' });
+    }
+
+    // Build a public URL for the avatar
+    const { data: urlData } = supabase.storage
+      .from(AVATARS_BUCKET)
+      .getPublicUrl(filename);
+
+    const photoUrl = urlData?.publicUrl ?? null;
+
+    // Persist the URL in users table
+    await db.query('UPDATE users SET profile_photo = $1 WHERE id = $2', [photoUrl, userId]);
+
+    res.status(200).json({ profile_photo: photoUrl });
+  } catch (err) {
+    console.error('Photo upload error:', err);
+    res.status(500).json({ error: 'Failed to process photo' });
   }
 });
 

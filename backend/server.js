@@ -10,6 +10,9 @@ if (!process.env.JWT_SECRET) {
   console.error('FATAL: JWT_SECRET environment variable is not set. Refusing to start.');
   process.exit(1);
 }
+if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
+  console.warn('[CodexCampus] WARNING: SUPABASE_URL or SUPABASE_SERVICE_KEY missing — file uploads will fail');
+}
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -116,6 +119,25 @@ app.get('/api/ping', async (req, res) => {
   }
 });
 
+// Public stats — no auth required, used by homepage
+app.get('/api/stats', async (req, res) => {
+  try {
+    const [proj, students, colleges] = await Promise.all([
+      db.query("SELECT COUNT(*) FROM projects WHERE post_type = 'project'"),
+      db.query("SELECT COUNT(*) FROM users WHERE role = 'student'"),
+      db.query("SELECT COUNT(DISTINCT college_name) FROM users WHERE college_name IS NOT NULL AND college_name != ''"),
+    ]);
+    res.status(200).json({
+      total_projects: parseInt(proj.rows[0].count, 10),
+      total_students: parseInt(students.rows[0].count, 10),
+      total_colleges: parseInt(colleges.rows[0].count, 10),
+    });
+  } catch (err) {
+    console.error('Stats error:', err);
+    res.status(500).json({ error: 'Failed to fetch stats' });
+  }
+});
+
 // Routes
 const authRoutes       = require('./routes/auth');
 const projectRoutes    = require('./routes/projects');
@@ -188,6 +210,115 @@ const startAutomation = () => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// One-time startup migration: faculty profile columns, faculty_departments,
+// and group/member-limit triggers (migrate_v13).
+// Runs once per deploy (guarded by a DB flag so it never fires twice).
+// ─────────────────────────────────────────────────────────────────────────────
+const runMigrateV13Once = async () => {
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS _migrations (
+        key    VARCHAR(100) PRIMARY KEY,
+        ran_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    const { rows } = await db.query(
+      "SELECT 1 FROM _migrations WHERE key = 'migrate_v13'"
+    );
+    if (rows.length > 0) {
+      console.log('[startup] migrate_v13 already applied — skipping');
+      return;
+    }
+
+    // ── 1. New columns on users ──────────────────────────────────────────────
+    await db.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS qualifications    TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS specialisations   TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS faculty_bio       TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS office_hours      TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS linkedin_url      VARCHAR(300);
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS email_type        VARCHAR(20)  DEFAULT 'institutional';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS is_verified       BOOLEAN      DEFAULT false;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_type VARCHAR(10);
+    `);
+
+    // ── 2. faculty_departments table ─────────────────────────────────────────
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS faculty_departments (
+        faculty_id   INTEGER       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        department   VARCHAR(200)  NOT NULL,
+        college_name VARCHAR(200)  NOT NULL,
+        PRIMARY KEY (faculty_id, department, college_name)
+      )
+    `);
+
+    // ── 3. Trigger: max 3 active groups per faculty for 3rd/4th year ─────────
+    await db.query(`
+      CREATE OR REPLACE FUNCTION check_faculty_group_limit()
+      RETURNS trigger AS $$
+      BEGIN
+        IF NEW.grad_year >= 3 THEN
+          IF (
+            SELECT COUNT(*)
+            FROM   evaluation_groups
+            WHERE  faculty_id = NEW.faculty_id
+              AND  deleted_at IS NULL
+              AND  grad_year  >= 3
+          ) >= 3 THEN
+            RAISE EXCEPTION 'Faculty can handle maximum 3 active groups for 3rd/4th year';
+          END IF;
+        END IF;
+        RETURN NEW;
+      END;
+      $$ LANGUAGE plpgsql
+    `);
+    await db.query(`DROP TRIGGER IF EXISTS faculty_group_limit_trigger ON evaluation_groups`);
+    await db.query(`
+      CREATE TRIGGER faculty_group_limit_trigger
+      BEFORE INSERT ON evaluation_groups
+      FOR EACH ROW EXECUTE FUNCTION check_faculty_group_limit()
+    `);
+
+    // ── 4. Trigger: max 4 members per group for 3rd/4th year projects ─────────
+    await db.query(`
+      CREATE OR REPLACE FUNCTION check_group_size_limit()
+      RETURNS trigger AS $$
+      DECLARE v_year INT;
+      BEGIN
+        SELECT COALESCE(u.grad_year, 0) INTO v_year
+        FROM   projects p
+        LEFT   JOIN users u ON u.id = p.lead_author_id
+        WHERE  p.id = NEW.project_id;
+        IF v_year >= 3 THEN
+          IF (
+            SELECT COUNT(*)
+            FROM   group_project_emails
+            WHERE  project_id = NEW.project_id
+          ) >= 4 THEN
+            RAISE EXCEPTION 'Group cannot have more than 4 members';
+          END IF;
+        END IF;
+        RETURN NEW;
+      END;
+      $$ LANGUAGE plpgsql
+    `);
+    await db.query(`DROP TRIGGER IF EXISTS group_size_limit_trigger ON group_project_emails`);
+    await db.query(`
+      CREATE TRIGGER group_size_limit_trigger
+      BEFORE INSERT ON group_project_emails
+      FOR EACH ROW EXECUTE FUNCTION check_group_size_limit()
+    `);
+
+    await db.query("INSERT INTO _migrations (key) VALUES ('migrate_v13')");
+    console.log('[startup] migrate_v13 applied — faculty columns, faculty_departments, and triggers created');
+  } catch (err) {
+    // Non-fatal — log and continue so the server still starts
+    console.error('[startup] migrate_v13 error (non-fatal):', err.message);
+  }
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 // One-time startup migration: deduplicate & normalise tech_stacks table.
 // Runs once per deploy (guarded by a DB flag so it never fires twice).
 // ─────────────────────────────────────────────────────────────────────────────
@@ -255,6 +386,7 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
     startAutomation();
+    runMigrateV13Once();
     runTechStackCleanupOnce();
   });
 }

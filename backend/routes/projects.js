@@ -5,6 +5,7 @@ const { randomUUID } = require('crypto');
 const db = require('../db');
 const { requireAuth } = require('../middleware/authMiddleware');
 const upload = require('../middleware/upload');
+const { compressFile } = require('../middleware/upload');
 const { normalizeTech } = require('../utils/techNormalizer');
 const { normalizeDept } = require('../utils/deptNormalizer');
 const { sendContributionRequestEmail, sendMaintainRequestEmail } = require('../utils/email');
@@ -45,13 +46,28 @@ const MIME_TO_EXT = {
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. Explore Vault  GET /api/projects/
 // ─────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Tech-list  GET /api/projects/tech-list  (public — no auth required)
+// Returns distinct tech stack names for filter UI.
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/tech-list', async (req, res) => {
+  try {
+    const { rows } = await db.query(
+      'SELECT DISTINCT name FROM tech_stacks WHERE name IS NOT NULL AND name != \'\' ORDER BY name ASC'
+    );
+    res.status(200).json({ techs: rows.map((r) => r.name) });
+  } catch (err) {
+    console.error('Tech-list error:', err);
+    res.status(500).json({ error: 'Failed to fetch tech list' });
+  }
+});
+
 router.get('/', requireAuth, async (req, res) => {
   const { search, tech, status, college, department, gradYear } = req.query;
 
   try {
-    // Get requesting user's college so we can filter 'selected' HQ posts
-    const { rows: selfRows } = await db.query('SELECT college_name FROM users WHERE id = $1', [req.user.userId]);
-    const userCollege = selfRows[0]?.college_name || null;
+    // college_name is embedded in the JWT — no extra DB round-trip needed.
+    const userCollege = req.user.college_name || null;
 
     const userRole = req.user.role; // from JWT — 'student' | 'faculty' | 'superadmin'
 
@@ -514,6 +530,59 @@ router.get('/:id', requireAuth, async (req, res) => {
 
     const project = { ...rows[0] };
 
+    // ── Group members ─────────────────────────────────────────────────────────
+    if (project.is_group_project) {
+      let members = [];
+      try {
+        const { rows: gpeRows } = await db.query(
+          `SELECT gpe.email, gpe.user_id, u.full_name, u.is_verified, u.verification_type
+           FROM group_project_emails gpe
+           LEFT JOIN users u ON u.id = gpe.user_id
+           WHERE gpe.project_id = $1`,
+          [projectId]
+        );
+        if (gpeRows.length > 0) {
+          members = gpeRows;
+        } else {
+          // Fallback: project_members (older projects)
+          const { rows: pmRows } = await db.query(
+            `SELECT u.email, pm.user_id, u.full_name, u.is_verified, u.verification_type
+             FROM project_members pm
+             JOIN users u ON u.id = pm.user_id
+             WHERE pm.project_id = $1`,
+            [projectId]
+          );
+          members = pmRows;
+        }
+      } catch (memberErr) {
+        console.warn('Member fetch error (non-fatal):', memberErr.message);
+      }
+      project.group_members = members;
+    } else {
+      project.group_members = [];
+    }
+
+    // ── Marks (from group-assigned faculty or any faculty for this project) ───
+    if (project.evaluation_group_id && project.group_faculty_id) {
+      try {
+        const { rows: markRows } = await db.query(
+          `SELECT pm.marks, pm.max_marks, pm.remarks, u.full_name AS faculty_name
+           FROM project_marks pm
+           JOIN users u ON u.id = pm.faculty_id
+           WHERE pm.project_id = $1 AND pm.faculty_id = $2`,
+          [projectId, project.group_faculty_id]
+        );
+        if (markRows.length > 0) {
+          project.marks = markRows[0].marks;
+          project.max_marks = markRows[0].max_marks;
+          project.faculty_remarks = markRows[0].remarks;
+          project.marks_faculty_name = markRows[0].faculty_name;
+        }
+      } catch (markErr) {
+        console.warn('Marks fetch error (non-fatal):', markErr.message);
+      }
+    }
+
     // ── College visibility guard ──────────────────────────────────────────────
     // Student projects (post_type = 'project') are only visible to users from
     // the same college. Superadmin bypasses this. HQ/admin post types (hq_post,
@@ -621,7 +690,7 @@ const STUDENT_POST_TYPES = new Set(['project']);
 // Valid post types only superadmin can create
 const ADMIN_POST_TYPES   = new Set(['hq_post', 'announcement', 'notice', 'problem_statement', 'hackathon']);
 
-router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
+router.post('/', requireAuth, upload.single('docFile'), compressFile, async (req, res) => {
   const {
     title, description, coreProblem, whatWorks, knownBugs,
     status, liveLink, isGroupProject, teamEmails, techStacks,
@@ -696,6 +765,33 @@ router.post('/', requireAuth, upload.single('docFile'), async (req, res) => {
                       (hqPost && (isProblemStmt === 'true' || isProblemStmt === true));
   const audience   = isAdminPost && ['both', 'students', 'faculty'].includes(hqAudience) ? hqAudience : 'both';
   const leadAuthorId = req.user.userId;
+
+  // ── Year-aware group size + profile completeness check ───────────────────
+  // Only applies to 3rd/4th year students submitting a group project.
+  if (isGroup && !isAdminPost) {
+    // Fetch grad_year, college_name, branch for the submitting user
+    const { rows: authorRows } = await db.query(
+      'SELECT grad_year, college_name, branch FROM users WHERE id = $1',
+      [leadAuthorId]
+    );
+    if (authorRows.length > 0) {
+      const authorGradYear = Number(authorRows[0].grad_year);
+      if (authorGradYear >= 3) {
+        // Max 4 total members (lead + 3 team emails)
+        if (teamEmailsArr.length > 3) {
+          return res.status(400).json({ error: 'Group cannot have more than 4 members' });
+        }
+        // Profile completeness: college_name and branch must be filled
+        const { college_name: authorCollege, branch: authorBranch } = authorRows[0];
+        if (!authorCollege || !authorBranch || authorCollege.trim() === '' || authorBranch.trim() === '') {
+          return res.status(422).json({
+            error: 'PROFILE_INCOMPLETE',
+            message: 'Please complete your profile before submitting a group project',
+          });
+        }
+      }
+    }
+  }
 
   // Resolve optional evaluation group code → group id
   // The code must belong to an active group whose branch AND grad_year exactly

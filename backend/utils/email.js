@@ -164,7 +164,8 @@ const sendFacultyCodeRequestNotification = async ({ facultyName, facultyEmail, c
 };
 
 // ── Email faculty their issued department code ────────────────────────────────
-const sendFacultyCodeIssuedEmail = async ({ facultyEmail, facultyName, collegeName, department, code }) => {
+const sendFacultyCodeIssuedEmail = async ({ facultyEmail, facultyName, collegeName, department, code, domain }) => {
+  const emailDomain = domain || facultyEmail.split('@')[1];
   try {
     const { data, error } = await resend.emails.send({
       from: FROM,
@@ -196,7 +197,7 @@ const sendFacultyCodeIssuedEmail = async ({ facultyEmail, facultyName, collegeNa
           </a>
 
           <p style="color:#475569;font-size:12px;margin:20px 0 0">
-            Students from <strong style="color:#94a3b8">@${domain || facultyEmail.split('@')[1]}</strong> will also be able to
+            Students from <strong style="color:#94a3b8">@${emailDomain}</strong> will also be able to
             join CodexCampus once you've registered your department.
           </p>
         </div>
