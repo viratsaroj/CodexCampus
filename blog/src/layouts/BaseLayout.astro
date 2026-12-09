@@ -83,7 +83,7 @@ const fullTitle = `${title} | CodexCampus Blog`;
           <a href="/" class="text-cyan-400 font-medium">Blog</a>
           <a href="https://codexcampus.com/explore" class="text-slate-400 hover:text-white transition">Explore Vault</a>
           <!-- Auth button — swapped client-side once we know if the user is logged in -->
-          <a id="nav-auth-btn" href="https://codexcampus.com/login" class="bg-cyan-500/20 text-cyan-300 px-4 py-1.5 rounded-lg hover:bg-cyan-500/40 transition font-medium">
+          <a id="nav-auth-btn" href="https://codexcampus.com/?login=1" class="bg-cyan-500/20 text-cyan-300 px-4 py-1.5 rounded-lg hover:bg-cyan-500/40 transition font-medium">
             Login
           </a>
         </div>
@@ -135,7 +135,7 @@ const fullTitle = `${title} | CodexCampus Blog`;
         })
         .catch(function () {
           // Not logged in — ensure href points to login page
-          btn.href = 'https://codexcampus.com/login';
+          btn.href = 'https://codexcampus.com/?login=1';
           return false;
         });
 
@@ -147,7 +147,7 @@ const fullTitle = `${title} | CodexCampus Blog`;
         authPromise.then(function (loggedIn) {
           window.location.href = loggedIn
             ? 'https://codexcampus.com/dashboard'
-            : 'https://codexcampus.com/login';
+            : 'https://codexcampus.com/?login=1';
         });
       });
     })();

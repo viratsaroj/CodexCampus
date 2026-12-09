@@ -1,4 +1,5 @@
-import { useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Search, Lock, Users, type LucideIcon } from 'lucide-react';
 import { getValidToken } from '../utils/api';
 
@@ -54,7 +55,17 @@ const colorMap: Record<Card['color'], { title: string; icon: string; glow: strin
 
 const Home = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const token = getValidToken();
+
+  // Open the login modal automatically when redirected here with ?login=1
+  // (e.g. from the blog navbar when the user is not authenticated)
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('login') === '1') {
+      window.dispatchEvent(new CustomEvent('open-login-modal'));
+    }
+  }, [location.search]);
   const role = (() => {
     try {
       const raw = localStorage.getItem('user');
