@@ -2,11 +2,14 @@
 // CodexCampus — Project Detail Page  /project/[id]
 // Server Component: fetches project on the server, generates metadata,
 // hands off interactive parts to ProjectDetailClient.
+// Falls back to ProjectDetailClientFetch when the server-side fetch
+// fails auth (user logged in via localStorage Bearer token only).
 // ================================================================
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { ProjectDetailClient } from '@/components/features/ProjectDetailClient';
+import { ProjectDetailClientFetch } from '@/components/features/ProjectDetailClientFetch';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000';
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://codexcampus.vercel.app';
@@ -15,7 +18,7 @@ interface Props {
   params: Promise<{ id: string }>;
 }
 
-/** Returns the project, `null` for a true 404, or `'unauthorized'` for 401/403. */
+/** Returns the project, `null` for a true 404/error, or `'unauthorized'` for 401/403. */
 async function fetchProject(id: string, cookieHeader: string): Promise<ProjectDetail | null | 'unauthorized'> {
   try {
     const res = await fetch(`${API_URL}/api/projects/${id}`, {
@@ -105,8 +108,16 @@ export default async function ProjectDetailPage({ params }: Props) {
   const cookieHeader = cookieStore.toString();
   const project = await fetchProject(id, cookieHeader);
 
-  if (project === 'unauthorized') redirect(`/?auth=1&next=/project/${id}`);
-  if (!project) notFound();
+  // 404 — genuinely missing project.
+  if (project === null) notFound();
+
+  // 401/403 — the server-side request lacked auth (user may be logged in via
+  // localStorage token which isn't available server-side). Render a client
+  // component that will re-fetch with the localStorage Bearer token instead of
+  // hard-redirecting to the homepage.
+  if (project === 'unauthorized') {
+    return <ProjectDetailClientFetch id={id} />;
+  }
 
   return <ProjectDetailClient project={project} />;
 }

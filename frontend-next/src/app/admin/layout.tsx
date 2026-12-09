@@ -1,29 +1,47 @@
 'use client';
 // ================================================================
 // CodexCampus — Admin Layout
-// Full-height dark sidebar layout. No link back to public site.
+// Full-page layout with header banner + horizontal tab nav.
 // Role gate: if not superadmin, redirect to /dashboard.
 // ================================================================
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
+import Link from 'next/link';
 import { useAuthStore } from '@/store/useAuthStore';
-import { AdminSidebar } from '@/components/features/admin/AdminSidebar';
-import { Menu, X } from 'lucide-react';
+import {
+  BarChart3,
+  Building2,
+  Users,
+  FolderOpen,
+  Inbox,
+  Flag,
+  BadgeCheck,
+  Lock,
+  ShieldCheck,
+} from 'lucide-react';
+
+const NAV_TABS = [
+  { label: 'Overview',      icon: BarChart3,   href: '/admin/overview'       },
+  { label: 'Colleges',      icon: Building2,   href: '/admin/colleges'       },
+  { label: 'Users',         icon: Users,       href: '/admin/users'          },
+  { label: 'Projects',      icon: FolderOpen,  href: '/admin/projects'       },
+  { label: 'Requests',      icon: Inbox,       href: '/admin/requests'       },
+  { label: 'Reports',       icon: Flag,        href: '/admin/reports'        },
+  { label: 'Verifications', icon: BadgeCheck,  href: '/admin/verifications'  },
+  { label: 'IdeaVault',     icon: Lock,        href: '/admin/export'         },
+];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, hydrate } = useAuthStore();
   const router = useRouter();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const pathname = usePathname();
   const [checked, setChecked] = useState(false);
 
-  // Hydrate on mount, then mark as checked in a separate effect so the
-  // redirect effect runs after hydration is complete.
   useEffect(() => {
     hydrate();
   }, [hydrate]);
 
   useEffect(() => {
-    // Wait one tick after hydrate() has updated the store
     const id = setTimeout(() => setChecked(true), 0);
     return () => clearTimeout(id);
   }, []);
@@ -42,51 +60,67 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (!checked || !isAuthenticated || user?.role !== 'superadmin') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#0b0f1a]">
-        <div className="w-8 h-8 rounded-full border-2 border-blue-500 border-t-transparent animate-spin" />
+        <div className="w-8 h-8 rounded-full border-2 border-purple-500 border-t-transparent animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex bg-[#0b0f1a]">
-      {/* Mobile overlay */}
-      {sidebarOpen && (
+    <div className="min-h-screen bg-[#0b0f1a]">
+      <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+
+        {/* ── HQ Hero banner ── */}
         <div
-          className="fixed inset-0 z-20 bg-black/60 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      )}
+          className="rounded-2xl p-8 relative overflow-hidden"
+          style={{ background: 'linear-gradient(135deg, #3b1278 0%, #6b21a8 55%, #7c3aed 100%)' }}
+        >
+          <div
+            className="absolute right-6 top-1/2 -translate-y-1/2 w-44 h-44 rounded-full opacity-20"
+            style={{ background: 'radial-gradient(circle, #a855f7, transparent 70%)' }}
+            aria-hidden="true"
+          />
+          <div className="flex items-center gap-2 mb-1">
+            <ShieldCheck size={14} className="text-purple-200" aria-hidden="true" />
+            <p className="text-xs font-semibold text-purple-200 uppercase tracking-widest">
+              Project Admin
+            </p>
+          </div>
+          <h1 className="text-3xl font-extrabold text-white leading-tight">CodexCampusHQ Panel</h1>
+          <p className="text-purple-200 mt-1 text-sm">
+            Full Platform Access: manage colleges, users, reports &amp; requests
+          </p>
+        </div>
 
-      {/* Sidebar — always visible on lg+, slide-in on mobile */}
-      <aside
-        className={`
-          fixed inset-y-0 left-0 z-30 w-56 flex-shrink-0
-          transform transition-transform duration-200
-          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-          lg:relative lg:translate-x-0 lg:flex lg:flex-col
-        `}
-      >
-        <AdminSidebar onNavClick={() => setSidebarOpen(false)} />
-      </aside>
+        {/* ── Horizontal tab bar ── */}
+        <nav
+          className="bg-[#121929] border border-white/[0.07] rounded-xl px-2 py-1.5 flex items-center gap-1 overflow-x-auto"
+          aria-label="Admin navigation"
+          role="tablist"
+        >
+          {NAV_TABS.map(({ label, icon: Icon, href }) => {
+            const active = pathname === href || pathname.startsWith(href + '/');
+            return (
+              <Link
+                key={href}
+                href={href}
+                role="tab"
+                aria-current={active ? 'page' : undefined}
+                className={`
+                  flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition
+                  ${active
+                    ? 'bg-white/10 text-white'
+                    : 'text-gray-400 hover:text-white hover:bg-white/[0.05]'}
+                `}
+              >
+                <Icon size={14} aria-hidden="true" />
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
 
-      {/* Main area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Mobile top bar */}
-        <header className="lg:hidden flex items-center gap-3 px-4 py-3 bg-[#121929] border-b border-white/[0.07]">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="text-gray-400 hover:text-white transition"
-            aria-label="Open navigation"
-          >
-            {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-          <span className="text-sm font-semibold text-white">CodexCampus Admin</span>
-        </header>
-
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          {children}
-        </main>
+        {/* ── Page content ── */}
+        <main>{children}</main>
       </div>
     </div>
   );

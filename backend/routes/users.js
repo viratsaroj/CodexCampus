@@ -379,6 +379,98 @@ router.get('/faculty/department', requireAuth, async (req, res) => {
   }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/users/faculty/department/stats
+// Department-level project & student stats for the faculty dashboard.
+// Scoped to the requesting user's college_name + branch.
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/faculty/department/stats', requireAuth, async (req, res) => {
+  let { college_name, branch } = req.user;
+
+  // If JWT is missing these fields, re-fetch from DB
+  if (!college_name || !branch) {
+    try {
+      const { rows: meRows } = await db.query(
+        'SELECT college_name, branch FROM users WHERE id = $1',
+        [req.user.userId]
+      );
+      if (!meRows.length) return res.status(404).json({ error: 'User not found' });
+      college_name = meRows[0].college_name;
+      branch = meRows[0].branch;
+    } catch (err) {
+      console.error('Dept stats lookup error:', err);
+      return res.status(500).json({ error: 'Failed to fetch department stats' });
+    }
+  }
+
+  if (!college_name || !branch) {
+    return res.status(400).json({ error: 'Your profile is missing college or department information' });
+  }
+
+  try {
+    // Count students in this college+branch
+    const { rows: studentRows } = await db.query(
+      `SELECT COUNT(*) AS students_registered
+       FROM users
+       WHERE role = 'student' AND college_name = $1 AND branch ILIKE $2`,
+      [college_name, branch]
+    );
+
+    // Count total projects from students in this college+branch
+    const { rows: projectRows } = await db.query(
+      `SELECT COUNT(*) AS total_projects
+       FROM projects p
+       JOIN users u ON u.id = p.lead_author_id
+       WHERE u.college_name = $1 AND u.branch ILIKE $2`,
+      [college_name, branch]
+    );
+
+    // Count projects by status
+    const { rows: statusRows } = await db.query(
+      `SELECT p.status, COUNT(*) AS count
+       FROM projects p
+       JOIN users u ON u.id = p.lead_author_id
+       WHERE u.college_name = $1 AND u.branch ILIKE $2
+         AND p.status IS NOT NULL
+       GROUP BY p.status`,
+      [college_name, branch]
+    );
+
+    const statusMap = Object.fromEntries(statusRows.map(r => [r.status, parseInt(r.count)]));
+
+    // Top technologies used in this dept (from tech_stacks JSON column)
+    const { rows: techRows } = await db.query(
+      `SELECT tech, COUNT(*) AS count
+       FROM projects p
+       JOIN users u ON u.id = p.lead_author_id,
+            jsonb_array_elements_text(
+              CASE jsonb_typeof(p.tech_stacks::jsonb)
+                WHEN 'array' THEN p.tech_stacks::jsonb
+                ELSE '[]'::jsonb
+              END
+            ) AS tech
+       WHERE u.college_name = $1 AND u.branch ILIKE $2
+         AND p.tech_stacks IS NOT NULL AND p.tech_stacks != 'null'
+       GROUP BY tech
+       ORDER BY count DESC
+       LIMIT 10`,
+      [college_name, branch]
+    );
+
+    res.status(200).json({
+      students_registered: parseInt(studentRows[0].students_registered) || 0,
+      total_projects: parseInt(projectRows[0].total_projects) || 0,
+      handover_ready: statusMap['Handover Ready'] || 0,
+      need_improvement: statusMap['Need Maintainers'] || 0,
+      active_fyps: statusMap['Active FYP'] || 0,
+      top_technologies: techRows.map(r => ({ tech: r.tech, count: parseInt(r.count) })),
+    });
+  } catch (err) {
+    console.error('Dept stats error:', err);
+    res.status(500).json({ error: 'Failed to fetch department stats' });
+  }
+});
+
 // PUT /api/users/me/photo — upload / replace profile photo
 // Accepts multipart/form-data with field "photo" (image/*).
 // compressFile converts to WebP 1200px; this route further resizes to 400px for the avatar.
