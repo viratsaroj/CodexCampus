@@ -25,9 +25,13 @@ app.set('trust proxy', 1);
 app.use(helmet());
 
 // CORS — restrict to frontend origin in production
+// Always include the blog subdomain so it can call /api/users/me to check auth state.
 const allowedOrigins = process.env.FRONTEND_URL
-  ? [process.env.FRONTEND_URL.trim().replace(/\/$/, '')]
-  : ['http://localhost:5173', 'http://localhost:3000'];
+  ? [
+      process.env.FRONTEND_URL.trim().replace(/\/$/, ''),
+      'https://blog.codexcampus.com',
+    ]
+  : ['http://localhost:5173', 'http://localhost:3000', 'http://localhost:4321'];
 
 app.use(cors({
   origin: (origin, callback) => {
