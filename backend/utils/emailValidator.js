@@ -9,15 +9,44 @@ const PERSONAL_DOMAINS = new Set([
 
 // Tier 0B — Disposable / temporary email providers — always blocked
 const DISPOSABLE_DOMAINS = new Set([
+  // Guerrilla Mail family
   'guerrillamail.com', 'guerrillamail.net', 'guerrillamail.org',
-  'tempmail.com', 'temp-mail.org', 'temp-mail.io', 'throwam.com',
-  '10minutemail.com', '10minutemail.net', 'mailinator.com',
-  'yopmail.com', 'sharklasers.com', 'trashmail.com', 'trashmail.net',
-  'maildrop.cc', 'dispostable.com', 'fakeinbox.com', 'tempr.email',
-  'getnada.com', 'spamgourmet.com', 'mytemp.email', 'tmpmail.net',
-  'throwaway.email', 'spamherelots.com', 'mailnull.com', 'spamspot.com',
-  'discard.email', 'mailnesia.com', 'mintemail.com', 'mt2015.com',
-  'spam4.me', 'jetable.fr.nf', 'nomail.xl.cx', 'spamfree24.org',
+  'guerrillamail.de', 'guerrillamail.biz', 'guerrillamail.info',
+  'grr.la', 'spam4.me', 'sharklasers.com', 'guerrillamailblock.com',
+  // Temp-mail family
+  'tempmail.com', 'temp-mail.org', 'temp-mail.io', 'tempmail.net',
+  'tempinbox.com', 'tempr.email', 'tempsky.com', 'tempail.com',
+  'mytemp.email', 'tmpmail.net', 'tmp-mail.org',
+  // 10 Minute Mail family
+  '10minutemail.com', '10minutemail.net', '10minutemail.org',
+  '10minutemail.de', '10minemail.com',
+  // Mailinator family
+  'mailinator.com', 'tradermail.info', 'suremail.info', 'coieo.com',
+  'mailinator2.com', 'notmailinator.com', 'binkmail.com',
+  // Yopmail family
+  'yopmail.com', 'cool.fr.nf', 'jetable.fr.nf', 'nospam.ze.tc',
+  'nomail.xl.cx', 'mega.zik.dj', 'speed.1s.fr', 'courriel.fr.nf',
+  'moncourrier.fr.nf', 'monemail.fr.nf', 'monmail.fr.nf',
+  // Trash mail family
+  'trashmail.com', 'trashmail.net', 'trashmail.me', 'trashmail.at',
+  'trashmail.io', 'trashmail.org',
+  // Throw-away / discard
+  'throwaway.email', 'throwam.com', 'discardmail.com', 'discardmail.de',
+  'spamgourmet.com', 'spamgourmet.net', 'spamgourmet.org',
+  'discard.email', 'spamherelots.com',
+  // Mail drop / fake / null
+  'maildrop.cc', 'mailnull.com', 'mailnesia.com', 'fakeinbox.com',
+  'dispostable.com', 'mintemail.com', 'mt2015.com', 'spamspot.com',
+  'spamfree24.org', 'getnada.com',
+  // Misc popular burner services
+  'burnermail.io', 'burnthespam.info', 'filzmail.com', 'weg-werf-email.de',
+  'wegwerfmail.de', 'wegwerfmail.net', 'wegwerfmail.org',
+  'emailondeck.com', 'mohmal.com', 'owlpic.com', 'rfcdrive.com',
+  'spamwc.de', 'emlpro.com', 'harakirimail.com', 'inboxbear.com',
+  'boun.cr', 'trashmail.fr', 'spamkill.info', 'safetymail.info',
+  'mailexpire.com', 'mailscrap.com', 'nwldx.com', 'zetmail.com',
+  'mailtemp.info', 'spambox.us', 'tempinbox.net', 'spambox.info',
+  'disposablemail.com', 'disposable.email',
 ]);
 
 // Tier 1 — Known institutional TLD suffixes — auto-approved
@@ -61,4 +90,12 @@ const isPersonalDomain = (email) => {
   return PERSONAL_DOMAINS.has(domain);
 };
 
-module.exports = { classifyEmail, isPersonalDomain };
+// Returns true if the email domain is a known disposable/temporary provider
+const isDisposableDomain = (email) => {
+  if (typeof email !== 'string') return false;
+  const domain = email.toLowerCase().trim().split('@')[1];
+  if (!domain) return false;
+  return DISPOSABLE_DOMAINS.has(domain);
+};
+
+module.exports = { classifyEmail, isPersonalDomain, isDisposableDomain };

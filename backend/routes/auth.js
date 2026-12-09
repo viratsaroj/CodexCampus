@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db');
 const { sendOTP, sendCollegeRequestNotification, sendCollegeApprovedNotification, sendFacultyCodeRequestNotification, sendFacultyCodeIssuedEmail, sendContactEmail } = require('../utils/email');
-const { classifyEmail, isPersonalDomain } = require('../utils/emailValidator');
+const { classifyEmail, isPersonalDomain, isDisposableDomain } = require('../utils/emailValidator');
 const { normalizeDept } = require('../utils/deptNormalizer');
 const { normalizeCollege } = require('../utils/collegeNormalizer');
 
@@ -325,6 +325,11 @@ router.post('/login', async (req, res) => {
   const normalizedEmail = typeof email === 'string' ? email.toLowerCase().trim() : '';
   if (!normalizedEmail) {
     return res.status(400).json({ error: 'Email and password are required' });
+  }
+
+  // Block disposable/temp emails from logging in at all
+  if (isDisposableDomain(normalizedEmail)) {
+    return res.status(400).json({ error: 'Temporary or disposable email addresses are not allowed.' });
   }
 
   try {
