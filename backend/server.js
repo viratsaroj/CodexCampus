@@ -456,13 +456,23 @@ const runMigrateOtpColumnOnce = async () => {
 
 // Start Server
 if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
-    startAutomation();
-    runMigrateOtpColumnOnce();
+  // Run critical migrations BEFORE accepting any traffic so the DB schema is
+  // correct from the very first request (avoids VARCHAR(10) errors on cold start).
+  runMigrateOtpColumnOnce().then(() => {
     runMigrateV13Once();
     runMigrateV14Once();
     runTechStackCleanupOnce();
+    app.listen(PORT, () => {
+      console.log(`Server is running on port ${PORT}`);
+      startAutomation();
+    });
+  }).catch((err) => {
+    console.error('[startup] Critical migration failed:', err.message);
+    // Start anyway — non-fatal, server should still work for other routes
+    app.listen(PORT, () => {
+      console.log(`Server is running on port ${PORT}`);
+      startAutomation();
+    });
   });
 }
 
