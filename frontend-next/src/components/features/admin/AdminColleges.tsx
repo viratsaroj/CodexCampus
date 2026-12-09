@@ -10,7 +10,7 @@ import { api } from '@/lib/api';
 
 interface College {
   id: number;
-  name: string;
+  college_name: string;
   student_count: number;
   faculty_count: number;
   project_count: number;
@@ -63,7 +63,7 @@ function TH({
 // -----------------------------------------------------------------------------------
 
 export function AdminColleges() {
-  const [sortKey, setSortKey] = useState<SortKey>('name');
+  const [sortKey, setSortKey] = useState<SortKey>('college_name');
   const [sortAsc, setSortAsc] = useState(true);
 
   const { data, isLoading, isError } = useQuery<{ colleges: College[] }>({
@@ -103,7 +103,7 @@ export function AdminColleges() {
           <table className="w-full text-sm">
             <thead className="bg-[#121929]">
               <tr className="border-b border-white/[0.07]">
-                <TH label="College Name" col="name" sortKey={sortKey} sortAsc={sortAsc} onSort={handleSort} />
+                <TH label="College Name" col="college_name" sortKey={sortKey} sortAsc={sortAsc} onSort={handleSort} />
                 <TH label="Students" col="student_count" sortKey={sortKey} sortAsc={sortAsc} onSort={handleSort} />
                 <TH label="Faculty" col="faculty_count" sortKey={sortKey} sortAsc={sortAsc} onSort={handleSort} />
                 <TH label="Projects" col="project_count" sortKey={sortKey} sortAsc={sortAsc} onSort={handleSort} />
@@ -133,7 +133,7 @@ export function AdminColleges() {
                       key={c.id}
                       className={`border-b border-white/[0.04] hover:bg-white/[0.03] transition ${idx % 2 === 0 ? '' : 'bg-white/[0.015]'}`}
                     >
-                      <td className="px-4 py-3 text-white font-medium">{c.name}</td>
+                      <td className="px-4 py-3 text-white font-medium">{c.college_name}</td>
                       <td className="px-4 py-3 text-gray-300 tabular-nums">{c.student_count}</td>
                       <td className="px-4 py-3 text-gray-300 tabular-nums">{c.faculty_count}</td>
                       <td className="px-4 py-3 text-gray-300 tabular-nums">{c.project_count}</td>

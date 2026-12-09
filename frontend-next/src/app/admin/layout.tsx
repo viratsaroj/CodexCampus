@@ -28,7 +28,7 @@ const NAV_TABS = [
   { label: 'Requests',      icon: Inbox,       href: '/admin/requests'       },
   { label: 'Reports',       icon: Flag,        href: '/admin/reports'        },
   { label: 'Verifications', icon: BadgeCheck,  href: '/admin/verifications'  },
-  { label: 'IdeaVault',     icon: Lock,        href: '/admin/export'         },
+  { label: 'IdeaVault',     icon: Lock,        href: '/admin/ideas'          },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

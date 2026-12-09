@@ -7,13 +7,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Flag } from 'lucide-react';
 import { api } from '@/lib/api';
 
-type ReportStatus = 'open' | 'reviewed' | 'dismissed' | 'actioned';
+type ReportStatus = 'open' | 'under_review' | 'resolved' | 'dismissed';
 
 interface AdminReport {
   id: number;
-  type: string;
+  target_type: string;
   reporter_name: string;
-  subject: string;
+  target_name: string | null;
   created_at: string;
   status: ReportStatus;
 }
@@ -23,13 +23,13 @@ interface ReportsResponse {
 }
 
 const STATUS_COLORS: Record<ReportStatus, string> = {
-  open:      'bg-yellow-500/20 text-yellow-300',
-  reviewed:  'bg-blue-500/20 text-blue-300',
-  dismissed: 'bg-gray-500/20 text-gray-400',
-  actioned:  'bg-emerald-500/20 text-emerald-300',
+  open:         'bg-yellow-500/20 text-yellow-300',
+  under_review: 'bg-blue-500/20 text-blue-300',
+  dismissed:    'bg-gray-500/20 text-gray-400',
+  resolved:     'bg-emerald-500/20 text-emerald-300',
 };
 
-const STATUS_OPTIONS: ReportStatus[] = ['open', 'reviewed', 'dismissed', 'actioned'];
+const STATUS_OPTIONS: ReportStatus[] = ['open', 'under_review', 'resolved', 'dismissed'];
 
 export function AdminReports() {
   const qc = useQueryClient();
@@ -41,7 +41,7 @@ export function AdminReports() {
 
   const updateStatusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: ReportStatus }) =>
-      api.put(`/api/admin/reports/${id}`, { status }),
+      api.put(`/api/admin/reports/${id}/status`, { status }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'reports'] }),
   });
 
@@ -98,9 +98,9 @@ export function AdminReports() {
                       key={r.id}
                       className={`border-b border-white/[0.04] hover:bg-white/[0.03] transition ${idx % 2 === 0 ? '' : 'bg-white/[0.015]'}`}
                     >
-                      <td className="px-4 py-3 text-gray-300 capitalize">{r.type}</td>
+                      <td className="px-4 py-3 text-gray-300 capitalize">{r.target_type}</td>
                       <td className="px-4 py-3 text-gray-400 text-xs">{r.reporter_name}</td>
-                      <td className="px-4 py-3 text-white text-xs max-w-[200px] truncate">{r.subject}</td>
+                      <td className="px-4 py-3 text-white text-xs max-w-[200px] truncate">{r.target_name ?? '—'}</td>
                       <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">
                         {new Date(r.created_at).toLocaleDateString()}
                       </td>

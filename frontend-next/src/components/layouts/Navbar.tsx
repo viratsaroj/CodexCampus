@@ -112,7 +112,7 @@ export function Navbar() {
                 <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" className="text-sm text-gray-400 hover:text-white transition-colors">Blog</a>
                 <Link href="/explore" className={navLinkClass('/explore')} aria-current={pathname === '/explore' ? 'page' : undefined}>Explore Vault</Link>
                 {user?.role === 'faculty' ? (
-                  <Link href="/dashboard?tab=department" className={navLinkClass('/dashboard')} aria-current={pathname === '/dashboard' ? 'page' : undefined}>Department Projects</Link>
+                  <Link href="/department" className={navLinkClass('/department')} aria-current={pathname === '/department' ? 'page' : undefined}>Department Projects</Link>
                 ) : (
                   <Link href="/add-to-vault" className={navLinkClass('/add-to-vault')} aria-current={pathname === '/add-to-vault' ? 'page' : undefined}>Add to Vault</Link>
                 )}
@@ -181,7 +181,7 @@ export function Navbar() {
                 <a href="https://blog.codexcampus.com" target="_blank" rel="noopener noreferrer" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><Rss size={14} className="text-gray-500" aria-hidden="true" /><span>Blog</span></a>
                 <Link href="/explore" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><BookOpen size={14} className="text-gray-500" aria-hidden="true" /><span>Explore Vault</span></Link>
                 {user?.role === 'faculty' ? (
-                  <Link href="/dashboard?tab=department" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><BarChart3 size={14} className="text-gray-500" aria-hidden="true" /><span>Department Projects</span></Link>
+                  <Link href="/department" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><BarChart3 size={14} className="text-gray-500" aria-hidden="true" /><span>Department Projects</span></Link>
                 ) : (
                   <Link href="/add-to-vault" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-sm text-gray-300"><FolderOpen size={14} className="text-gray-500" aria-hidden="true" /><span>Add to Vault</span></Link>
                 )}

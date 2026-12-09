@@ -114,7 +114,7 @@ export function HomeClient() {
       return;
     }
     if (user?.role === 'faculty' && cardTitle === 'Preserve') {
-      router.push('/dashboard?tab=department');
+      router.push('/department');
       return;
     }
     router.push(to);
