@@ -4,7 +4,7 @@
 // hands off interactive parts to ProjectDetailClient.
 // ================================================================
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { ProjectDetailClient } from '@/components/features/ProjectDetailClient';
 
@@ -15,7 +15,8 @@ interface Props {
   params: Promise<{ id: string }>;
 }
 
-async function fetchProject(id: string, cookieHeader: string) {
+/** Returns the project, `null` for a true 404, or `'unauthorized'` for 401/403. */
+async function fetchProject(id: string, cookieHeader: string): Promise<ProjectDetail | null | 'unauthorized'> {
   try {
     const res = await fetch(`${API_URL}/api/projects/${id}`, {
       headers: {
@@ -24,6 +25,7 @@ async function fetchProject(id: string, cookieHeader: string) {
       },
       cache: 'no-store',
     });
+    if (res.status === 401 || res.status === 403) return 'unauthorized';
     if (res.status === 404) return null;
     if (!res.ok) return null;
     const data = await res.json() as { project: ProjectDetail };
@@ -75,7 +77,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const cookieHeader = cookieStore.toString();
   const project = await fetchProject(id, cookieHeader);
 
-  if (!project) return { title: 'Project Not Found — CodexCampus' };
+  if (!project || project === 'unauthorized') return { title: 'Project Not Found — CodexCampus' };
 
   const title = `${project.title} — CodexCampus`;
   const description =
@@ -103,6 +105,7 @@ export default async function ProjectDetailPage({ params }: Props) {
   const cookieHeader = cookieStore.toString();
   const project = await fetchProject(id, cookieHeader);
 
+  if (project === 'unauthorized') redirect(`/?auth=1&next=/project/${id}`);
   if (!project) notFound();
 
   return <ProjectDetailClient project={project} />;

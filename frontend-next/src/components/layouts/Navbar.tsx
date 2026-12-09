@@ -33,20 +33,31 @@ export function Navbar() {
     return () => window.removeEventListener('open-login-modal', handler);
   }, []);
 
-  // Open login modal if ?auth=1 or ?session=expired is in the URL, then clean it up
+  // Open login modal if ?auth=1 or ?session=expired is in the URL, then clean it up.
+  // If ?next= is present, navigate there after a successful login.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     const needsLogin = (sp.get('auth') === '1' || sp.get('session') === 'expired') && !isAuthenticated;
     if (needsLogin) {
+      const next = sp.get('next') ?? '';
       setShowLogin(true);
-      // Remove the query param from the URL without a page reload
+      // Remove the query params from the URL without a page reload
       const clean = new URL(window.location.href);
       clean.searchParams.delete('auth');
       clean.searchParams.delete('session');
+      clean.searchParams.delete('next');
       window.history.replaceState({}, '', clean.toString());
+      // After login, navigate to the originally requested page
+      if (next) {
+        const redirectAfterLogin = () => {
+          router.push(next);
+          window.removeEventListener('user-logged-in', redirectAfterLogin);
+        };
+        window.addEventListener('user-logged-in', redirectAfterLogin);
+      }
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, router]);
 
   const handleLogout = async () => {
     try { await api.post('/api/auth/logout', {}); } catch { /* non-fatal */ }

@@ -185,13 +185,13 @@ export function ProjectDetailClient({ project: p }: { project: ProjectDetail }) 
   return (
     <div className="max-w-2xl mx-auto space-y-2 py-2">
 
-      {/* Breadcrumb */}
+      {/* Breadcrumb — Fitt's Law: larger tap target */}
       <nav aria-label="Breadcrumb" className="mb-4">
         <Link
           href="/explore"
-          className="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-cyan-400 transition"
+          className="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-cyan-400 transition py-2 pr-3 -ml-1 rounded-lg hover:bg-slate-800/50"
         >
-          <ArrowLeft size={14} aria-hidden="true" />
+          <ArrowLeft size={15} aria-hidden="true" />
           Back to Explore
         </Link>
       </nav>
@@ -344,16 +344,16 @@ export function ProjectDetailClient({ project: p }: { project: ProjectDetail }) 
           </Section>
         )}
 
-        {/* ── Action buttons ── */}
+        {/* ── Action buttons — Fitt's Law: min 44px tap targets ── */}
         <div className="border-t border-slate-700/50 pt-5 flex flex-wrap gap-3">
           {p.live_link && (
             <a
               href={p.live_link}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-medium transition"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-medium transition min-h-[44px]"
             >
-              <ExternalLink size={14} aria-hidden="true" /> View Live
+              <ExternalLink size={15} aria-hidden="true" /> View Live
             </a>
           )}
 
@@ -363,37 +363,37 @@ export function ProjectDetailClient({ project: p }: { project: ProjectDetail }) 
 
           <button
             onClick={handleCopyLink}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium transition ml-auto"
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium transition min-h-[44px]"
             aria-label="Copy link to clipboard"
           >
-            <Share2 size={14} aria-hidden="true" />
+            <Share2 size={15} aria-hidden="true" />
             {copied ? 'Copied!' : 'Copy Link'}
           </button>
         </div>
 
-        {/* ── Edit / Delete (lead author or superadmin) ── */}
+        {/* ── Edit / Delete (lead author or superadmin) — Fitt's Law ── */}
         {canEdit && (
-          <div className="border-t border-slate-700/50 pt-4 flex items-center gap-3">
+          <div className="border-t border-slate-700/50 pt-4 flex items-center gap-3 flex-wrap">
             <Link
               href={`/add-to-vault?edit=${p.id}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-300 hover:text-white text-xs font-medium transition"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-gray-300 hover:text-white text-sm font-medium transition min-h-[44px]"
             >
-              <Pencil size={12} aria-hidden="true" /> Edit
+              <Pencil size={14} aria-hidden="true" /> Edit
             </Link>
 
             {confirmDelete ? (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-red-400">Are you sure?</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm text-red-400">Are you sure?</span>
                 <button
                   onClick={handleDelete}
                   disabled={deleting}
-                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white text-xs font-medium transition"
+                  className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white text-sm font-medium transition min-h-[44px]"
                 >
                   {deleting ? 'Deleting…' : 'Yes, Delete'}
                 </button>
                 <button
                   onClick={() => setConfirmDelete(false)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-gray-300 text-xs font-medium transition"
+                  className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-gray-300 text-sm font-medium transition min-h-[44px]"
                 >
                   Cancel
                 </button>
@@ -401,12 +401,12 @@ export function ProjectDetailClient({ project: p }: { project: ProjectDetail }) 
             ) : (
               <button
                 onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-900/40 hover:bg-red-700/50 text-red-400 hover:text-red-300 text-xs font-medium transition"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-900/40 hover:bg-red-700/50 text-red-400 hover:text-red-300 text-sm font-medium transition min-h-[44px]"
               >
-                <Trash2 size={12} aria-hidden="true" /> Delete
+                <Trash2 size={14} aria-hidden="true" /> Delete
               </button>
             )}
-            {deleteError && <span className="text-xs text-red-400">{deleteError}</span>}
+            {deleteError && <span className="text-sm text-red-400">{deleteError}</span>}
           </div>
         )}
 
@@ -432,9 +432,9 @@ function DocButton({ projectId }: { projectId: number }) {
     <button
       type="button"
       onClick={handleClick}
-      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition"
+      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition min-h-[44px]"
     >
-      <FileDown size={14} aria-hidden="true" /> Download Document
+      <FileDown size={15} aria-hidden="true" /> Download Document
     </button>
   );
 }

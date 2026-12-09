@@ -196,7 +196,10 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
       try { data = JSON.parse(text) as typeof data; } catch { data = { error: text.startsWith('<') || text.length > 200 ? 'Server error — please try again' : (text || 'Request failed') }; }
       if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
       // Update Zustand store — no reload needed
-      if (data.token && data.user) setAuth(data.user, data.token);
+      if (data.token && data.user) {
+        setAuth(data.user, data.token);
+        window.dispatchEvent(new CustomEvent('user-logged-in'));
+      }
       handleClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
