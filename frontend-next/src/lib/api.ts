@@ -8,7 +8,11 @@
 export const BASE_URL: string =
   process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000';
 
-/** Returns stored JWT only if valid and unexpired. */
+/** Returns stored JWT only if valid and unexpired.
+ *  NOTE: The JWT is no longer stored in localStorage for new sessions —
+ *  it lives in the HttpOnly cc_token cookie.  This function is kept for
+ *  backwards compatibility with any legacy session that still has the token
+ *  in localStorage.  It returns null for all new sessions. */
 export function getValidToken(): string | null {
   if (typeof window === 'undefined') return null;
   const token = localStorage.getItem('token');
@@ -17,13 +21,11 @@ export function getValidToken(): string | null {
     const payload = JSON.parse(atob(token.split('.')[1])) as { exp?: number };
     if (payload.exp && payload.exp * 1000 < Date.now()) {
       localStorage.removeItem('token');
-      localStorage.removeItem('user');
       return null;
     }
     return token;
   } catch {
     localStorage.removeItem('token');
-    localStorage.removeItem('user');
     return null;
   }
 }

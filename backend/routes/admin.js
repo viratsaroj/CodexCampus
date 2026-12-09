@@ -770,12 +770,20 @@ router.put('/reports/:id/status', requireAuth, requireSuperAdmin, async (req, re
 // Auth token passed as query param ?token= because browser window.open()
 // cannot set Authorization headers.
 // ─────────────────────────────────────────────────────────────────────────────
-const jwt  = require('jsonwebtoken');
-const XLSX = require('xlsx');
+const jwt      = require('jsonwebtoken');
+const ExcelJS  = require('exceljs');
 
 router.get('/export', async (req, res) => {
-  // Validate token from query param (browser download cannot set headers)
-  const token = req.query.token;
+  // Accept token from Authorization header (Bearer) or HttpOnly cookie.
+  // We deliberately do NOT accept it as a query param — tokens in URLs appear
+  // in server logs, browser history, and Referer headers.
+  let token = null;
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.split(' ')[1];
+  } else if (req.cookies && req.cookies.cc_token) {
+    token = req.cookies.cc_token;
+  }
   if (!token) return res.status(401).json({ error: 'No token provided' });
   let decoded;
   try {
@@ -906,25 +914,42 @@ router.get('/export', async (req, res) => {
       `, params);
 
       if (format === 'xlsx') {
-        const sheetData = [
-          ['ID', 'Post Title', 'Post Type', 'Applicant Name', 'Email', 'Mobile',
-           'Year', 'College', 'LinkedIn', 'GitHub', 'Resume', 'Message', 'Status', 'Admin Note', 'Submitted At'],
-          ...rows.map(r => [
-            r.id, r.post_title, r.post_type,
-            r.applicant_name, r.applicant_email, r.applicant_mobile || '',
-            r.current_year || '', r.college_name || '',
-            r.linkedin_url || '', r.github_url || '', r.resume_link || '',
-            r.message || '', r.status, r.admin_note || '',
-            r.created_at ? r.created_at.toISOString() : '',
-          ]),
+        const wb = new ExcelJS.Workbook();
+        const ws = wb.addWorksheet('Applications');
+        ws.columns = [
+          { header: 'ID',             key: 'id',              width: 8  },
+          { header: 'Post Title',     key: 'post_title',      width: 30 },
+          { header: 'Post Type',      key: 'post_type',       width: 16 },
+          { header: 'Applicant Name', key: 'applicant_name',  width: 24 },
+          { header: 'Email',          key: 'applicant_email', width: 30 },
+          { header: 'Mobile',         key: 'applicant_mobile',width: 16 },
+          { header: 'Year',           key: 'current_year',    width: 8  },
+          { header: 'College',        key: 'college_name',    width: 28 },
+          { header: 'LinkedIn',       key: 'linkedin_url',    width: 30 },
+          { header: 'GitHub',         key: 'github_url',      width: 30 },
+          { header: 'Resume',         key: 'resume_link',     width: 30 },
+          { header: 'Message',        key: 'message',         width: 40 },
+          { header: 'Status',         key: 'status',          width: 14 },
+          { header: 'Admin Note',     key: 'admin_note',      width: 30 },
+          { header: 'Submitted At',   key: 'created_at',      width: 24 },
         ];
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheetData), 'Applications');
-        const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+        for (const r of rows) {
+          ws.addRow({
+            id: r.id, post_title: r.post_title, post_type: r.post_type,
+            applicant_name: r.applicant_name, applicant_email: r.applicant_email,
+            applicant_mobile: r.applicant_mobile || '',
+            current_year: r.current_year || '', college_name: r.college_name || '',
+            linkedin_url: r.linkedin_url || '', github_url: r.github_url || '',
+            resume_link: r.resume_link || '', message: r.message || '',
+            status: r.status, admin_note: r.admin_note || '',
+            created_at: r.created_at ? r.created_at.toISOString() : '',
+          });
+        }
         const xlsxFilename = `codexcampus-applications-${ts}.xlsx`;
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         res.setHeader('Content-Disposition', `attachment; filename="${xlsxFilename}"`);
-        return res.send(buffer);
+        await wb.xlsx.write(res);
+        return res.end();
       }
 
       csvContent += 'id,post_title,post_type,applicant_name,applicant_email,mobile,current_year,college_name,linkedin_url,github_url,resume_link,message,status,admin_note,submitted_at\n';

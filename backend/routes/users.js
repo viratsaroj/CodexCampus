@@ -243,13 +243,15 @@ router.put('/me', requireAuth, async (req, res) => {
     if (userRows.length === 0) return res.status(404).json({ error: 'User not found' });
 
     const currentEmail = userRows[0].email;
+    // Fetch by email+expiry, then bcrypt-compare the hash
     const { rows: otpRows } = await db.query(
-      'SELECT * FROM otps WHERE email = $1 AND otp = $2',
-      [currentEmail, otp]
+      'SELECT * FROM otps WHERE email = $1 AND expires_at > NOW()',
+      [currentEmail]
     );
     if (otpRows.length === 0) return res.status(400).json({ error: 'Invalid or expired OTP' });
-    if (new Date() > new Date(otpRows[0].expires_at)) {
-      return res.status(400).json({ error: 'OTP has expired' });
+    const otpMatch = await bcrypt.compare(otp, otpRows[0].otp);
+    if (!otpMatch) {
+      return res.status(400).json({ error: 'Invalid or expired OTP' });
     }
 
     // If email change — validate domain then ensure no duplicate
@@ -519,6 +521,51 @@ router.put('/me/photo', requireAuth, upload.single('photo'), compressFile, async
   } catch (err) {
     console.error('Photo upload error:', err);
     res.status(500).json({ error: 'Failed to process photo' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DELETE /api/users/me — GDPR Article 17 "Right to Erasure"
+// Permanently deletes the authenticated user's account and all their data.
+// Requires the user to confirm with their current password.
+// CASCADE deletes handle: project_members, saved_projects, tech_stacks (via
+// projects), otps, group_project_emails — all defined with ON DELETE CASCADE.
+// ─────────────────────────────────────────────────────────────────────────────
+router.delete('/me', requireAuth, async (req, res) => {
+  const { password } = req.body;
+  if (!password) {
+    return res.status(400).json({ error: 'Password is required to delete your account.' });
+  }
+
+  try {
+    // Fetch password hash for verification
+    const { rows } = await db.query(
+      'SELECT id, password_hash FROM users WHERE id = $1',
+      [req.user.userId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    const isMatch = await bcrypt.compare(password, rows[0].password_hash);
+    if (!isMatch) {
+      return res.status(403).json({ error: 'Incorrect password. Account not deleted.' });
+    }
+
+    // Hard delete — cascades to project_members, saved_projects, otps, etc.
+    await db.query('DELETE FROM users WHERE id = $1', [req.user.userId]);
+
+    // Clear the session cookie
+    res.clearCookie('cc_token', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+    });
+
+    res.status(200).json({ message: 'Your account has been permanently deleted.' });
+  } catch (err) {
+    console.error('Delete account error:', err.message);
+    res.status(500).json({ error: 'Failed to delete account. Please try again.' });
   }
 });
 

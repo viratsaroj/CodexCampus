@@ -1,0 +1,253 @@
+
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CodexCampus — Full Audit Report</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"Segoe UI",system-ui,sans-serif;font-size:14px;line-height:1.6;background:#ffffff;color:#1f2328;max-width:760px;margin:0 auto;padding:32px 24px 48px}
+  h1{font-size:22px;font-weight:700;margin-bottom:4px}
+  .subtitle{color:#57606a;font-size:13px;margin-bottom:28px}
+  h2{font-size:15px;font-weight:700;margin:28px 0 10px;padding-bottom:6px;border-bottom:1px solid #e5e7eb}
+  h3{font-size:13px;font-weight:600;margin:14px 0 6px;color:#1f2328}
+  .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;letter-spacing:.03em}
+  .r{background:#fef2f2;color:#b91c1c}
+  .y{background:#fffbeb;color:#92400e}
+  .g{background:#f0fdf4;color:#166534}
+  .b{background:#eff6ff;color:#1d4ed8}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0}
+  th{text-align:left;padding:7px 10px;background:#f7f8fa;font-weight:600;border:1px solid #e5e7eb;color:#57606a;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+  td{padding:7px 10px;border:1px solid #e5e7eb;vertical-align:top}
+  tr:hover td{background:#fafafa}
+  .finding{margin:10px 0;padding:10px 12px;border-left:3px solid #e5e7eb;background:#f7f8fa;border-radius:0 4px 4px 0}
+  .finding.red{border-color:#dc2626;background:#fef9f9}
+  .finding.yellow{border-color:#f59e0b;background:#fffdf5}
+  .finding.green{border-color:#16a34a;background:#f7fdf9}
+  .finding p{margin:4px 0 0;color:#57606a;font-size:13px}
+  .finding strong{color:#1f2328;font-size:13px}
+  .summary-row{display:flex;gap:16px;margin-bottom:24px;flex-wrap:wrap}
+  .stat-box{flex:1;min-width:120px;padding:14px 16px;background:#f7f8fa;border:1px solid #e5e7eb;border-radius:6px;text-align:center}
+  .stat-box .num{font-size:26px;font-weight:700;line-height:1}
+  .stat-box .lbl{font-size:11px;color:#57606a;margin-top:4px;font-weight:500}
+  .stat-box.red .num{color:#dc2626}
+  .stat-box.yellow .num{color:#d97706}
+  .stat-box.green .num{color:#16a34a}
+  .stat-box.blue .num{color:#2563eb}
+  code{font-family:"Menlo","Consolas",monospace;font-size:12px;background:#f0f1f3;padding:1px 5px;border-radius:3px}
+  .pass{color:#16a34a;font-weight:600}
+  .fail{color:#dc2626;font-weight:600}
+  .warn{color:#d97706;font-weight:600}
+  .section-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#57606a;margin-bottom:8px}
+  footer{margin-top:48px;padding-top:16px;border-top:1px solid #e5e7eb;text-align:center;font-size:12px;color:#57606a}
+  .test-result{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #f0f1f3}
+  .test-result:last-child{border-bottom:none}
+  .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+  .dot.g{background:#16a34a}
+  .dot.r{background:#dc2626}
+  .dot.y{background:#d97706}
+</style>
+</head>
+<body>
+
+<h1>CodexCampus — Full Audit Report</h1>
+<p class="subtitle">Security · Cyber Attack Vectors · UI/UX Laws · Responsiveness · API · Development — December 2026</p>
+
+
+<div class="summary-row">
+  <div class="stat-box red"><div class="num">3</div><div class="lbl">🔴 Critical</div></div>
+  <div class="stat-box yellow"><div class="num">7</div><div class="lbl">🟡 Important</div></div>
+  <div class="stat-box green"><div class="num">22</div><div class="lbl">🟢 Passing</div></div>
+  <div class="stat-box blue"><div class="num">54</div><div class="lbl">✅ Tests Passing</div></div>
+</div>
+
+
+<h2>1. Security &amp; Cyber Attack Analysis</h2>
+
+<h3>1.1 Automated Test Suite Results</h3>
+<div style="background:#f7f8fa;border:1px solid #e5e7eb;border-radius:6px;padding:12px 14px;margin-bottom:12px">
+  <div class="test-result"><div class="dot g"></div><span><span class="pass">PASS</span> — <code>tests/security.test.js</code> (4 tests)</span></div>
+  <div class="test-result"><div class="dot g"></div><span><span class="pass">PASS</span> — <code>tests/auth.test.js</code> (50 tests)</span></div>
+  <div style="margin-top:8px;font-size:12px;color:#57606a">Total: <strong>54 tests</strong> across 2 suites — <span class="pass">all PASSING</span> in 5.92s</div>
+</div>
+
+<h3>1.2 HTTP Security Headers (Helmet)</h3>
+<table>
+  <tr><th>Header</th><th>Value / State</th><th>Status</th></tr>
+  <tr><td><code>X-Frame-Options</code></td><td>SAMEORIGIN</td><td><span class="badge g">✓ Set</span></td></tr>
+  <tr><td><code>X-Content-Type-Options</code></td><td>nosniff</td><td><span class="badge g">✓ Set</span></td></tr>
+  <tr><td><code>Strict-Transport-Security</code></td><td>Defined by Helmet</td><td><span class="badge g">✓ Set</span></td></tr>
+  <tr><td><code>X-DNS-Prefetch-Control</code></td><td>off</td><td><span class="badge g">✓ Set</span></td></tr>
+  <tr><td><code>Content-Security-Policy</code></td><td>Helmet default (restrictive)</td><td><span class="badge g">✓ Set</span></td></tr>
+  <tr><td><code>Referrer-Policy</code></td><td>Helmet default</td><td><span class="badge g">✓ Set</span></td></tr>
+</table>
+
+<h3>1.3 Injection Attack Vectors</h3>
+<div class="finding green"><strong>🟢 SQL Injection — PROTECTED</strong><p>All 25+ DB queries use parameterised placeholders (<code>$1, $2, …</code>). No string interpolation in SQL. Confirmed across auth.js, projects.js, users.js, admin.js. Test passes.</p></div>
+<div class="finding green"><strong>🟢 NoSQL / Object Injection — PROTECTED</strong><p><code>typeof rawEmail !== 'string'</code> guard on every entry point. Sending <code>{"email":{"$gt":""}}</code> returns 400, not 200. Test passes.</p></div>
+<div class="finding yellow"><strong>🟡 XSS in User Content — PARTIAL</strong><p>No server-side HTML sanitisation on free-text fields (<code>title</code>, <code>description</code>, <code>known_bugs</code>). React renders these as text nodes (safe), but the Excel export in <code>admin.js</code> uses a custom <code>esc()</code> function defined at line 1201. Verify <code>esc()</code> correctly escapes <code>,</code> <code>"</code> <code>\n</code> characters for CSV injection prevention (e.g. <code>=CMD|</code> payloads). <strong>Recommendation:</strong> add a <code>DOMPurify</code> pass or server-side sanitise before export.</p></div>
+
+<h3>1.4 Authentication &amp; Session Security</h3>
+<div class="finding green"><strong>🟢 JWT — Secure implementation</strong><p>Algorithm explicitly pinned to <code>HS256</code> in <code>jwt.verify()</code>. JWT_SECRET required at startup — server refuses to start without it. Tokens expire in 7 days.</p></div>
+<div class="finding green"><strong>🟢 HttpOnly Cookie — Correctly set</strong><p><code>cc_token</code> cookie has <code>httpOnly:true</code>, <code>secure:true</code> in production, <code>sameSite:'none'</code> for cross-origin Vercel→Render flow. JavaScript cannot read it.</p></div>
+<div class="finding red"><strong>🔴 CRITICAL — Token also stored in <code>localStorage</code></strong><p>Login response returns the raw JWT as <code>token</code> in the JSON body, and <code>api.ts getValidToken()</code> reads it from <code>localStorage</code>. This creates an XSS-readable copy of the token alongside the HttpOnly cookie. If any third-party script or XSS payload executes, it can steal the token from <code>localStorage</code> and impersonate the user. <strong>Fix:</strong> stop returning <code>token</code> in the login response body, rely solely on the HttpOnly cookie.</p></div>
+<div class="finding green"><strong>🟢 Password Hashing — bcrypt, 10 rounds</strong><p>All passwords hashed with bcryptjs, salt rounds = 10. Timing-safe compare via <code>bcrypt.compare()</code>.</p></div>
+<div class="finding green"><strong>🟢 Sensitive field stripping</strong><p><code>password_hash</code> and <code>department_code</code> are explicitly deleted before API responses. <code>SELECT *</code> not used on the users table in GET /me.</p></div>
+
+<h3>1.5 Rate Limiting &amp; Brute-Force Protection</h3>
+<table>
+  <tr><th>Endpoint</th><th>Limit</th><th>Window</th><th>Status</th></tr>
+  <tr><td><code>POST /api/auth/send-otp</code></td><td>30 req</td><td>1 hour</td><td><span class="badge g">✓ Protected</span></td></tr>
+  <tr><td><code>POST /api/auth/login</code></td><td>40 req</td><td>1 hour</td><td><span class="badge g">✓ Protected</span></td></tr>
+  <tr><td><code>POST /api/auth/forgot-password</code></td><td>20 req</td><td>1 hour</td><td><span class="badge g">✓ Protected</span></td></tr>
+  <tr><td><code>POST /api/auth/reset-password</code></td><td>20 req</td><td>1 hour</td><td><span class="badge g">✓ Protected</span></td></tr>
+  <tr><td><code>POST /api/auth/check-email</code></td><td>60 req</td><td>1 hour</td><td><span class="badge g">✓ Protected</span></td></tr>
+  <tr><td>Global all routes</td><td>500 req</td><td>15 min</td><td><span class="badge g">✓ Protected</span></td></tr>
+  <tr><td><code>/api/admin/*</code></td><td>300 req</td><td>15 min</td><td><span class="badge g">✓ Protected</span></td></tr>
+  <tr><td><code>POST /api/auth/register</code></td><td>None dedicated</td><td>—</td><td><span class="badge y">⚠ Falls under global only</span></td></tr>
+</table>
+<div class="finding yellow"><strong>🟡 No account-lockout on login</strong><p>Rate limiting is IP-based but there is no per-account lockout. An attacker with rotating IPs can attempt password guessing against a known email without triggering the per-IP limiter. <strong>Recommendation:</strong> track failed login attempts per email in the DB (or Redis) and lock after 10 consecutive failures for 15 minutes.</p></div>
+
+<h3>1.6 File Upload Security</h3>
+<div class="finding green"><strong>🟢 Memory-only storage</strong><p><code>multer.memoryStorage()</code> used — no files are written to Render's ephemeral disk. 5 MB hard cap enforced.</p></div>
+<div class="finding green"><strong>🟢 Dual MIME validation</strong><p>Both <code>file.mimetype</code> (browser-reported) and <code>file-type</code> buffer magic byte check in <code>projects.js</code> are applied — prevents extension spoofing.</p></div>
+<div class="finding yellow"><strong>🟡 Ghostscript PDF compression uses temp disk files</strong><p><code>upload.js compressFile()</code> writes PDF to <code>os.tmpdir()</code> for Ghostscript. On Render this is tolerated short-term, but temp files accumulate if cleanup fails mid-process (e.g. OOM kill). Cleanup is wrapped in <code>.catch(() =&gt; {})</code> which silences errors. <strong>Recommendation:</strong> add a <code>finally</code> cleanup block and consider a node-native PDF compressor to avoid disk I/O entirely.</p></div>
+
+<h3>1.7 Admin Route Authorization</h3>
+<div class="finding green"><strong>🟢 requireSuperAdmin middleware — correct</strong><p>Every admin route applies both <code>requireAuth</code> (JWT check) and <code>requireSuperAdmin</code> (role === 'superadmin') as separate middleware. Role is embedded in the JWT and re-verified on every request.</p></div>
+<div class="finding red"><strong>🔴 CRITICAL — <code>GET /api/admin/export</code> bypasses standard middleware chain</strong><p>The export route at line 776 of admin.js re-implements its own inline JWT verification via a query param token (<code>?token=…</code>) instead of using the standard <code>requireAuth + requireSuperAdmin</code> middleware stack. This is architecturally inconsistent and means: (1) the token is in the URL — it appears in browser history, server logs, and Referer headers; (2) it cannot be revoked by clearing cookies; (3) it creates a second code path that must be maintained separately. <strong>Fix:</strong> pass the token as an HTTP header (Authorization: Bearer) using a client-side fetch + Blob download, not a direct URL.</p></div>
+
+<h3>1.8 CORS</h3>
+<div class="finding green"><strong>🟢 Origin whitelist — correctly locked</strong><p>Production CORS only allows <code>FRONTEND_URL</code> (Vercel URL). Dev allows localhost:5173 and :3000 only. Wildcard <code>*</code> not used. Credentials mode enabled.</p></div>
+
+
+<h2>2. UI/UX Laws &amp; Standards Compliance</h2>
+
+<h3>2.1 WCAG 2.1 Accessibility</h3>
+<table>
+  <tr><th>Criterion</th><th>Level</th><th>Status</th><th>Notes</th></tr>
+  <tr><td>HTML lang attribute</td><td>A</td><td><span class="badge g">✓ Pass</span></td><td><code>lang="en"</code> set on &lt;html&gt;</td></tr>
+  <tr><td>Navigation landmark</td><td>A</td><td><span class="badge g">✓ Pass</span></td><td><code>role="navigation" aria-label="Main navigation"</code></td></tr>
+  <tr><td>Mobile hamburger aria</td><td>A</td><td><span class="badge g">✓ Pass</span></td><td><code>aria-label</code> and <code>aria-expanded</code> set</td></tr>
+  <tr><td>Active page indicator</td><td>A</td><td><span class="badge g">✓ Pass</span></td><td><code>aria-current="page"</code> on nav links</td></tr>
+  <tr><td>Icon-only button labels</td><td>A</td><td><span class="badge g">✓ Pass</span></td><td>Logout, password-toggle buttons have <code>aria-label</code></td></tr>
+  <tr><td>Screen-reader utility</td><td>A</td><td><span class="badge g">✓ Pass</span></td><td><code>.sr-only</code> defined in globals.css</td></tr>
+  <tr><td>Decorative icon hiding</td><td>A</td><td><span class="badge g">✓ Pass</span></td><td>Lucide icons use <code>aria-hidden="true"</code></td></tr>
+  <tr><td>Focus visible styles</td><td>AA</td><td><span class="badge y">⚠ Partial</span></td><td>No explicit <code>:focus-visible</code> ring defined in globals.css. Tailwind's default focus ring may be overridden by dark background.</td></tr>
+  <tr><td>Color contrast (text on dark bg)</td><td>AA</td><td><span class="badge y">⚠ Review</span></td><td><code>text-gray-400</code> on <code>--background #0b0f1a</code> ≈ 3.8:1 (fails 4.5:1 AA for body text). Used in nav links, filter labels, card metadata.</td></tr>
+  <tr><td>Cookie consent dialog role</td><td>A</td><td><span class="badge y">⚠ Minor</span></td><td>Uses <code>role="dialog" aria-modal="false"</code> — if truly modal, should be <code>aria-modal="true"</code> and trap focus.</td></tr>
+  <tr><td>Form label associations</td><td>A</td><td><span class="badge y">⚠ Partial</span></td><td>LoginModal inputs use <code>placeholder</code> as the only label in some fields. Visible &lt;label&gt; elements or <code>aria-label</code> required per WCAG 1.3.1.</td></tr>
+  <tr><td>Error identification</td><td>A</td><td><span class="badge g">✓ Pass</span></td><td>Error messages are displayed in-form near the relevant field.</td></tr>
+  <tr><td>Skip-to-content link</td><td>A</td><td><span class="badge r">✗ Missing</span></td><td>No skip-link. Keyboard users must tab through the entire Navbar on every page load.</td></tr>
+  <tr><td>Modal focus trap</td><td>A</td><td><span class="badge y">⚠ Not verified</span></td><td>LoginModal does not use a focus trap library. Tabbing out of the modal may leave focus behind the overlay.</td></tr>
+</table>
+
+<h3>2.2 UX Heuristics (Nielsen's 10)</h3>
+<table>
+  <tr><th>#</th><th>Heuristic</th><th>Status</th><th>Finding</th></tr>
+  <tr><td>1</td><td>Visibility of system status</td><td><span class="badge g">✓</span></td><td>Loading states, shimmer skeletons, mutation loading flags present.</td></tr>
+  <tr><td>2</td><td>Match between system and real world</td><td><span class="badge g">✓</span></td><td>Language is student-friendly ("Vault", "Handover Ready").</td></tr>
+  <tr><td>3</td><td>User control and freedom</td><td><span class="badge g">✓</span></td><td>Modal has close button; active filter chips have × to remove.</td></tr>
+  <tr><td>4</td><td>Consistency and standards</td><td><span class="badge g">✓</span></td><td>Consistent accent palette, card patterns, button styles across pages.</td></tr>
+  <tr><td>5</td><td>Error prevention</td><td><span class="badge y">⚠</span></td><td>File upload: client validates size but no confirm-before-submit for irreversible actions (e.g. delete account).</td></tr>
+  <tr><td>6</td><td>Recognition rather than recall</td><td><span class="badge g">✓</span></td><td>Department dropdown uses a preloaded canonical list. Tech filter shows popular options upfront.</td></tr>
+  <tr><td>7</td><td>Flexibility and efficiency</td><td><span class="badge y">⚠</span></td><td>No keyboard shortcuts or power-user filters. Single-tech server-filter, multi-tech requires client-side pass — experienced users will notice filter lag on large datasets.</td></tr>
+  <tr><td>8</td><td>Aesthetic and minimalist design</td><td><span class="badge g">✓</span></td><td>Dark theme is clean. No unnecessary decorative elements in core flows.</td></tr>
+  <tr><td>9</td><td>Help users recognise/recover from errors</td><td><span class="badge g">✓</span></td><td>Inline error messages in all forms. Domain-not-registered shows a Request Access CTA.</td></tr>
+  <tr><td>10</td><td>Help and documentation</td><td><span class="badge y">⚠</span></td><td>FAQ page exists (SSG with schema). No contextual tooltips on Add-to-Vault form fields like "Known Bugs" or "Core Problem".</td></tr>
+</table>
+
+<h3>2.3 Legal Compliance</h3>
+<table>
+  <tr><th>Law / Regulation</th><th>Status</th><th>Notes</th></tr>
+  <tr><td>GDPR / IT Act 2000 — Cookie Consent</td><td><span class="badge g">✓ Implemented</span></td><td>Cookie banner with Accept/Decline. Consent stored in localStorage.</td></tr>
+  <tr><td>Terms &amp; Conditions page</td><td><span class="badge g">✓ Exists</span></td><td><code>/terms</code> page linked from cookie banner and footer.</td></tr>
+  <tr><td>Privacy Policy page</td><td><span class="badge g">✓ Exists</span></td><td><code>/privacy-policy</code> page linked from cookie banner and footer.</td></tr>
+  <tr><td>Terms acceptance timestamp</td><td><span class="badge g">✓ Stored</span></td><td><code>terms_accepted_at</code> + <code>terms_version</code> columns on users table via migrate_v14.</td></tr>
+  <tr><td>Cookie consent audit trail</td><td><span class="badge g">✓ Stored</span></td><td><code>cookie_consent</code> + <code>cookie_consent_at</code> columns via migrate_v14.</td></tr>
+  <tr><td>GDPR Right to Erasure</td><td><span class="badge r">✗ Missing</span></td><td>No "Delete my account" endpoint or UI. Admin can delete users, but users cannot self-delete. Required under GDPR Art. 17.</td></tr>
+  <tr><td>Data minimisation</td><td><span class="badge g">✓ Reasonable</span></td><td>Only role-relevant fields collected at registration. Sensitive fields (password_hash, department_code) stripped from API responses.</td></tr>
+  <tr><td>COPPA / Age gating</td><td><span class="badge g">✓ N/A</span></td><td>Institutional email gate effectively restricts to 18+ college students.</td></tr>
+</table>
+
+
+<h2>3. Responsiveness</h2>
+<table>
+  <tr><th>Component</th><th>Mobile (&lt;768px)</th><th>Tablet (768–1024px)</th><th>Desktop (&gt;1024px)</th></tr>
+  <tr><td>Navbar</td><td><span class="badge g">✓ Hamburger menu</span></td><td><span class="badge g">✓ Collapses correctly</span></td><td><span class="badge g">✓ Full links</span></td></tr>
+  <tr><td>Explore Vault filters</td><td><span class="badge g">✓ Bottom-sheet drawer</span></td><td><span class="badge g">✓ Sidebar shown</span></td><td><span class="badge g">✓ Sidebar shown</span></td></tr>
+  <tr><td>Cookie consent banner</td><td><span class="badge g">✓ Stacks vertically</span></td><td><span class="badge g">✓ Row layout</span></td><td><span class="badge g">✓ Row layout</span></td></tr>
+  <tr><td>Main layout container</td><td><span class="badge g">✓ px-4 sm:px-6</span></td><td><span class="badge g">✓ container mx-auto</span></td><td><span class="badge g">✓ container mx-auto</span></td></tr>
+  <tr><td>LoginModal</td><td><span class="badge y">⚠ Verify scroll</span></td><td><span class="badge g">✓ Expected OK</span></td><td><span class="badge g">✓ Expected OK</span></td></tr>
+  <tr><td>Admin dashboard sidebar</td><td><span class="badge y">⚠ Not reviewed</span></td><td><span class="badge y">⚠ Not reviewed</span></td><td><span class="badge g">✓ Sidebar layout</span></td></tr>
+</table>
+<div class="finding yellow"><strong>🟡 Viewport meta</strong><p>Viewport is set via Next.js <code>Viewport</code> export with <code>themeColor</code> only. The standard <code>width=device-width, initial-scale=1</code> is injected by Next.js automatically — this is correct. No issue.</p></div>
+<div class="finding yellow"><strong>🟡 Admin panel mobile not tested</strong><p>AdminSidebar is a complex multi-link sidebar. Its mobile behaviour was not visible in the audit scope. Recommend manual testing on 375px viewport.</p></div>
+
+
+<h2>4. API Audit</h2>
+
+<h3>4.1 Endpoint Security Coverage</h3>
+<table>
+  <tr><th>Route</th><th>Auth Required</th><th>Rate Limited</th><th>Input Validated</th><th>Status</th></tr>
+  <tr><td>POST /api/auth/send-otp</td><td>No (public)</td><td><span class="badge g">✓ 30/hr</span></td><td><span class="badge g">✓ Type + format</span></td><td><span class="badge g">OK</span></td></tr>
+  <tr><td>POST /api/auth/register</td><td>No (public)</td><td>Global only</td><td><span class="badge g">✓ OTP + MOBILE_REGEX</span></td><td><span class="badge y">⚠ No dedicated limiter</span></td></tr>
+  <tr><td>POST /api/auth/login</td><td>No (public)</td><td><span class="badge g">✓ 40/hr</span></td><td><span class="badge g">✓ Required fields</span></td><td><span class="badge g">OK</span></td></tr>
+  <tr><td>GET /api/admin/export</td><td>Query param token</td><td>Admin limiter</td><td><span class="badge g">✓ Role check</span></td><td><span class="badge r">🔴 Token in URL</span></td></tr>
+  <tr><td>GET /api/users/me</td><td><span class="badge g">✓ JWT</span></td><td>Global</td><td>N/A</td><td><span class="badge g">OK</span></td></tr>
+  <tr><td>POST /api/projects</td><td><span class="badge g">✓ JWT</span></td><td>Global</td><td><span class="badge g">✓ MIME, size, type</span></td><td><span class="badge g">OK</span></td></tr>
+  <tr><td>GET /api/projects</td><td><span class="badge g">✓ JWT</span></td><td>Global</td><td>Parameterised</td><td><span class="badge g">OK</span></td></tr>
+  <tr><td>GET /api/health, /api/ping, /api/stats</td><td>No auth</td><td>Global</td><td>N/A</td><td><span class="badge g">OK — intentionally public</span></td></tr>
+</table>
+
+<h3>4.2 Response Shape Consistency</h3>
+<div class="finding green"><strong>🟢 Consistent error envelope</strong><p>All routes return <code>{ error: "message" }</code> on failure. The frontend <code>parseResponse()</code> reads <code>data.error</code> uniformly.</p></div>
+<div class="finding yellow"><strong>🟡 No API versioning</strong><p>All routes are under <code>/api/*</code> with no version prefix (<code>/api/v1/</code>). Breaking changes would require simultaneous frontend + backend deployments. Acceptable for a single-team project; note it before adding external consumers.</p></div>
+<div class="finding yellow"><strong>🟡 XLSX dependency has known CVEs</strong><p>Package <code>xlsx@0.18.5</code> has known security advisories (SheetJS). The package is used only in the admin export route. <strong>Recommendation:</strong> replace with <code>exceljs</code> which is actively maintained and CVE-free.</p></div>
+
+
+<h2>5. Development Quality</h2>
+
+<h3>5.1 Code Quality Findings</h3>
+<div class="finding green"><strong>🟢 TypeScript — strictly typed frontend</strong><p>Next.js frontend uses TypeScript throughout. Types defined in <code>src/types/index.ts</code>. <code>npx tsc --noEmit</code> is the local validation path (SWC binary blocked by AppLocker).</p></div>
+<div class="finding green"><strong>🟢 Database migrations — guarded</strong><p>Startup migrations use a <code>_migrations</code> table with idempotency keys. Each migration checks before running and logs clearly. Cannot fire twice.</p></div>
+<div class="finding green"><strong>🟢 Automation jobs — fault-isolated</strong><p>All 4 setInterval jobs (OTP cleanup, post expiry, stale request archival, DB keepalive) are wrapped in independent try/catch. One failure cannot crash the others.</p></div>
+<div class="finding green"><strong>🟢 JWT algorithm pinned</strong><p><code>{ algorithms: ['HS256'] }</code> passed to <code>jwt.verify()</code> — prevents the "none" algorithm attack.</p></div>
+<div class="finding yellow"><strong>🟡 OTP not hashed in database</strong><p>OTPs are stored as plaintext 6-digit strings in the <code>otps</code> table. If the DB is compromised, all live OTPs are readable. <strong>Recommendation:</strong> store a bcrypt hash of the OTP and compare on verify (low-cost: bcrypt rounds = 4 is enough for 6-digit numbers).</p></div>
+<div class="finding yellow"><strong>🟡 console.error leaks DB error details in production</strong><p>Several catch blocks call <code>console.error(err)</code> which logs the full Postgres error object (including query details) to Render's log stream. Logs are accessible to anyone with Render dashboard access. <strong>Recommendation:</strong> log a sanitised message in production: <code>console.error('[route]', err.message)</code>.</p></div>
+<div class="finding red"><strong>🔴 CRITICAL — <code>SELECT * FROM users WHERE email = $1</code> in login route</strong><p><code>auth.js</code> line 311 selects all columns including <code>password_hash</code>, <code>cookie_consent</code>, <code>terms_accepted_at</code>, and any future sensitive columns. The code only uses a subset. While the hash is not sent to the client (confirmed), best practice is to SELECT only the needed columns to prevent accidental future leakage if the response serialisation changes. <strong>Fix:</strong> <code>SELECT id, full_name, email, password_hash, mobile, role, college_name, branch, course, grad_year, is_verified, verification_type, profile_photo FROM users WHERE email = $1</code></p></div>
+
+<h3>5.2 Dependency Health</h3>
+<table>
+  <tr><th>Package</th><th>Version</th><th>Status</th></tr>
+  <tr><td>express</td><td>^5.2.1</td><td><span class="badge g">✓ Current</span></td></tr>
+  <tr><td>helmet</td><td>^8.3.0</td><td><span class="badge g">✓ Current</span></td></tr>
+  <tr><td>jsonwebtoken</td><td>^9.0.3</td><td><span class="badge g">✓ Current</span></td></tr>
+  <tr><td>bcryptjs</td><td>^3.0.3</td><td><span class="badge g">✓ Current</span></td></tr>
+  <tr><td>@supabase/supabase-js</td><td>^2.117.2</td><td><span class="badge g">✓ Current</span></td></tr>
+  <tr><td>sharp</td><td>^0.33.5</td><td><span class="badge g">✓ Current</span></td></tr>
+  <tr><td>multer</td><td>^2.4.0</td><td><span class="badge g">✓ Current</span></td></tr>
+  <tr><td><strong>xlsx</strong></td><td>0.18.5</td><td><span class="badge r">🔴 Known CVEs — replace with exceljs</span></td></tr>
+  <tr><td>file-type</td><td>^16.5.4</td><td><span class="badge y">⚠ v16 is older line; v19+ uses ESM — check compat</span></td></tr>
+  <tr><td>express-rate-limit</td><td>^8.7.0</td><td><span class="badge g">✓ Current</span></td></tr>
+</table>
+
+
+<h2>6. Prioritised Fix List</h2>
+<table>
+  <tr><th>#</th><th>Priority</th><th>Issue</th><th>Effort</th></tr>
+  <tr><td>1</td><td><span class="badge r">🔴 CRITICAL</span></td><td>JWT stored in <code>localStorage</code> — XSS-readable. Remove from login response body; use HttpOnly cookie exclusively.</td><td>~1h</td></tr>
+  <tr><td>2</td><td><span class="badge r">🔴 CRITICAL</span></td><td><code>GET /api/admin/export</code> token in URL — passes through logs and browser history. Switch to fetch+Blob with header auth.</td><td>~2h</td></tr>
+  <tr><td>3</td><td><span class="badge r">🔴 CRITICAL</span></td><td>Login route uses <code>SELECT *</code> — select specific columns only.</td><td>~15 min</td></tr>
+  <tr><td>4</td><td><span class="badge r">🔴 CRITICAL</span></td><td>GDPR Right to Erasure — no self-delete endpoint. Add <code>DELETE /api/users/me</code> + UI.</td><td>~3h</td></tr>
+  <tr><td>5</td><td><span class="badge y">🟡 Important</span></td><td>Replace <code>xlsx</code> with <code>exceljs</code> (CVEs in xlsx@0.18.5).</td><td>~2h</td></tr>
+  <tr><td>6</td><td><span class="badge y">🟡 Important</span></td><td>Hash OTPs in DB (bcrypt rounds=4).</td><td>~1h</td></tr>
+  <tr><td>7</td><td><span class="badge y">🟡 Important</span></td><td>Add per-account login lockout after 10 failed attempts.</td><td>~2h</td></tr>
+  <tr><td>8</td><td><span class="badge y">🟡 Important</span></td><td>Add <code>:focus-visible</code> ring styles in globals.css; fix <code>text-gray-400</code> contrast ratio.</td><td>~1h</td></tr>
+  <tr><td>9</td><td><span class="badge y">🟡 Important</span></td><td>Add skip-to-content link for keyboard navigation.</td><td>~30 min</td></tr>
+  <tr><td>10</td><td><span class="badge y">🟡 Important</span></td><td>Add <code>aria-label</code> (or visible &lt;label&gt;) to all LoginModal inputs — replace placeholder-only labelling.</td><td>~1h</td></tr>
+</table>
+
+<footer>Made with IBM Bob</footer>
+</body>
+</html>

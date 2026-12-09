@@ -249,23 +249,29 @@ describe('POST /api/auth/register', () => {
     expect(res.body.error).toMatch(/invalid or expired otp/i);
   });
 
-  it('returns 400 when OTP has expired', async () => {
-    const expiredDate = new Date(Date.now() - 60 * 1000); // 1 minute ago
+  it('returns 400 when OTP is wrong (bcrypt mismatch)', async () => {
+    // The query now returns the row (expiry handled in SQL), but bcrypt.compare fails
+    // because the mock stores plaintext '999999' and the user sends '123456'
+    const bcrypt = require('bcryptjs');
+    const wrongHash = await bcrypt.hash('999999', 4);
+    const futureDate = new Date(Date.now() + 10 * 60 * 1000);
     mockDbSequence(
-      { rows: [] },                                         // saCheck
-      { rows: [{ otp: '123456', expires_at: expiredDate }] }, // OTP found but expired
+      { rows: [] },                                              // saCheck
+      { rows: [{ otp: wrongHash, expires_at: futureDate }] },   // OTP row — wrong code
     );
     const res = await request(app).post('/api/auth/register').send(validStudentBody);
     expect(res.statusCode).toBe(400);
-    expect(res.body.error).toMatch(/otp has expired/i);
+    expect(res.body.error).toMatch(/invalid or expired otp/i);
   });
 
   it('returns 400 when email is already registered', async () => {
+    const bcrypt = require('bcryptjs');
+    const otpHash = await bcrypt.hash('123456', 4);
     const futureDate = new Date(Date.now() + 10 * 60 * 1000);
     mockDbSequence(
-      { rows: [] },                                          // saCheck
-      { rows: [{ otp: '123456', expires_at: futureDate }] }, // valid OTP
-      { rows: [{ id: 42 }] },                                // duplicate user check — found
+      { rows: [] },                                              // saCheck
+      { rows: [{ otp: otpHash, expires_at: futureDate }] },     // valid OTP hash
+      { rows: [{ id: 42 }] },                                    // duplicate user check — found
     );
     const res = await request(app).post('/api/auth/register').send(validStudentBody);
     expect(res.statusCode).toBe(400);
@@ -273,6 +279,8 @@ describe('POST /api/auth/register', () => {
   });
 
   it('allows personal-email students to register (no blue tick)', async () => {
+    const bcrypt = require('bcryptjs');
+    const otpHash = await bcrypt.hash('123456', 4);
     const futureDate = new Date(Date.now() + 10 * 60 * 1000);
     const newUser = {
       id: 99, full_name: 'Bob', email: 'bob@gmail.com',
@@ -280,15 +288,14 @@ describe('POST /api/auth/register', () => {
       branch: null, course: null, grad_year: null,
     };
     mockDbSequence(
-      { rows: [] },                                          // saCheck
-      { rows: [{ otp: '123456', expires_at: futureDate }] }, // valid OTP
-      { rows: [] },                                          // no duplicate
-      { rows: [] },                                          // institution lookup by domain
-      // personal email → no DOMAIN_NOT_REGISTERED check
-      { rows: [newUser] },                                   // INSERT user
-      { rows: [], rowCount: 1 },                             // UPDATE is_verified
-      { rows: [], rowCount: 0 },                             // group_project_emails lookup
-      { rows: [], rowCount: 1 },                             // DELETE OTP
+      { rows: [] },                                             // saCheck
+      { rows: [{ otp: otpHash, expires_at: futureDate }] },    // valid OTP hash
+      { rows: [] },                                             // no duplicate
+      { rows: [] },                                             // institution lookup by domain
+      { rows: [newUser] },                                      // INSERT user
+      { rows: [], rowCount: 1 },                               // UPDATE is_verified
+      { rows: [], rowCount: 0 },                               // group_project_emails lookup
+      { rows: [], rowCount: 1 },                               // DELETE OTP
     );
     const res = await request(app).post('/api/auth/register').send({
       fullName: 'Bob',
@@ -297,11 +304,14 @@ describe('POST /api/auth/register', () => {
       otp: '123456',
     });
     expect(res.statusCode).toBe(201);
-    expect(res.body.token).toBeDefined();
+    // Token is now in the HttpOnly cookie, NOT the response body
+    expect(res.body.token).toBeUndefined();
     expect(res.body.user.email).toBe('bob@gmail.com');
   });
 
   it('registers a student with an institutional email (blue tick assigned)', async () => {
+    const bcrypt = require('bcryptjs');
+    const otpHash = await bcrypt.hash('123456', 4);
     const futureDate = new Date(Date.now() + 10 * 60 * 1000);
     const newUser = {
       id: 1, full_name: 'Alice', email: 'alice@rkgit.edu.in',
@@ -310,7 +320,7 @@ describe('POST /api/auth/register', () => {
     };
     mockDbSequence(
       { rows: [] },                                             // saCheck
-      { rows: [{ otp: '123456', expires_at: futureDate }] },   // valid OTP
+      { rows: [{ otp: otpHash, expires_at: futureDate }] },    // valid OTP hash
       { rows: [] },                                             // no duplicate
       { rows: [{ name: 'RKGIT' }] },                           // institution domain match
       { rows: [newUser] },                                      // INSERT user
@@ -321,20 +331,23 @@ describe('POST /api/auth/register', () => {
     const res = await request(app).post('/api/auth/register').send(validStudentBody);
     expect(res.statusCode).toBe(201);
     expect(res.body.message).toMatch(/account created/i);
-    expect(res.body.token).toBeDefined();
+    // Token is now in the HttpOnly cookie, NOT the response body
+    expect(res.body.token).toBeUndefined();
     expect(res.body.user.id).toBe(1);
   });
 
   it('returns 500 when database throws during registration', async () => {
+    const bcrypt = require('bcryptjs');
+    const otpHash = await bcrypt.hash('123456', 4);
     const futureDate = new Date(Date.now() + 10 * 60 * 1000);
     // Use a full rejection sequence: the fourth call (institution lookup) rejects
     let callCount = 0;
     db.query.mockImplementation(() => {
       callCount++;
-      if (callCount === 1) return Promise.resolve({ rows: [] });                                // saCheck
-      if (callCount === 2) return Promise.resolve({ rows: [{ otp: '123456', expires_at: futureDate }] }); // OTP
-      if (callCount === 3) return Promise.resolve({ rows: [] });                                // duplicate check
-      return Promise.reject(new Error('DB error'));                                             // institution lookup
+      if (callCount === 1) return Promise.resolve({ rows: [] });                                     // saCheck
+      if (callCount === 2) return Promise.resolve({ rows: [{ otp: otpHash, expires_at: futureDate }] }); // OTP hash
+      if (callCount === 3) return Promise.resolve({ rows: [] });                                     // duplicate check
+      return Promise.reject(new Error('DB error'));                                                  // institution lookup
     });
     const res = await request(app).post('/api/auth/register').send(validStudentBody);
     expect(res.statusCode).toBe(500);
@@ -353,36 +366,56 @@ describe('POST /api/auth/login', () => {
   });
 
   it('returns 400 for unknown email (generic message — no enumeration)', async () => {
-    mockDbAlways({ rows: [] });
+    // calls: DELETE old attempts, COUNT attempts (0), user lookup (empty), INSERT attempt
+    mockDbSequence(
+      { rows: [], rowCount: 0 },     // DELETE old attempts
+      { rows: [{ count: '0' }] },    // COUNT attempts — not locked
+      { rows: [] },                  // user lookup — not found
+      { rows: [], rowCount: 1 },     // INSERT failed attempt
+    );
     const res = await request(app).post('/api/auth/login').send({ email: 'x@y.com', password: 'pass' });
     expect(res.statusCode).toBe(400);
     expect(res.body.error).toMatch(/invalid credentials/i);
   });
 
   it('returns 400 for wrong password', async () => {
-    // bcrypt hash of "correctpassword"
     const bcrypt = require('bcryptjs');
     const hash = await bcrypt.hash('correctpassword', 10);
-    mockDbAlways({ rows: [{ id: 1, email: 'u@c.edu', password_hash: hash, role: 'student',
+    const userRow = { id: 1, email: 'u@c.edu', password_hash: hash, role: 'student',
       full_name: 'U', mobile: null, college_name: null, branch: null,
-      course: null, grad_year: null, is_verified: false, verification_type: null, profile_photo: null }] });
+      course: null, grad_year: null, is_verified: false, verification_type: null, profile_photo: null };
+    // calls: DELETE old attempts, COUNT (0), user lookup (found), INSERT failed attempt
+    mockDbSequence(
+      { rows: [], rowCount: 0 },     // DELETE old attempts
+      { rows: [{ count: '0' }] },    // COUNT — not locked
+      { rows: [userRow] },           // user lookup
+      { rows: [], rowCount: 1 },     // INSERT failed attempt
+    );
     const res = await request(app).post('/api/auth/login').send({ email: 'u@c.edu', password: 'wrongpassword' });
     expect(res.statusCode).toBe(400);
     expect(res.body.error).toMatch(/invalid credentials/i);
   });
 
-  it('returns 200 with token and full user object on success', async () => {
+  it('returns 200 with full user object on success (token is in cookie, not body)', async () => {
     const bcrypt = require('bcryptjs');
     const hash = await bcrypt.hash('mypassword', 10);
-    mockDbAlways({ rows: [{
+    const userRow = {
       id: 5, email: 'prof@college.ac.in', password_hash: hash, role: 'faculty',
       full_name: 'Prof X', mobile: '+911234567890', college_name: 'JSSATE',
       branch: 'IT', course: null, grad_year: null,
       is_verified: true, verification_type: 'gold', profile_photo: null,
-    }] });
+    };
+    // calls: DELETE old attempts, COUNT (0), user lookup, DELETE attempts (success)
+    mockDbSequence(
+      { rows: [], rowCount: 0 },     // DELETE old attempts
+      { rows: [{ count: '0' }] },    // COUNT — not locked
+      { rows: [userRow] },           // user lookup
+      { rows: [], rowCount: 0 },     // DELETE attempts on success
+    );
     const res = await request(app).post('/api/auth/login').send({ email: 'prof@college.ac.in', password: 'mypassword' });
     expect(res.statusCode).toBe(200);
-    expect(res.body.token).toBeDefined();
+    // Token is now in the HttpOnly cookie, NOT the response body
+    expect(res.body.token).toBeUndefined();
     expect(res.body.user.id).toBe(5);
     expect(res.body.user.role).toBe('faculty');
     expect(res.body.user.is_verified).toBe(true);
@@ -394,11 +427,17 @@ describe('POST /api/auth/login', () => {
   it('sets an HttpOnly cc_token cookie on successful login', async () => {
     const bcrypt = require('bcryptjs');
     const hash = await bcrypt.hash('pass', 10);
-    mockDbAlways({ rows: [{
+    const userRow = {
       id: 2, email: 's@c.edu', password_hash: hash, role: 'student',
       full_name: 'S', mobile: null, college_name: null, branch: null,
       course: null, grad_year: null, is_verified: false, verification_type: null, profile_photo: null,
-    }] });
+    };
+    mockDbSequence(
+      { rows: [], rowCount: 0 },     // DELETE old attempts
+      { rows: [{ count: '0' }] },    // COUNT — not locked
+      { rows: [userRow] },           // user lookup
+      { rows: [], rowCount: 0 },     // DELETE attempts on success
+    );
     const res = await request(app).post('/api/auth/login').send({ email: 's@c.edu', password: 'pass' });
     expect(res.statusCode).toBe(200);
     const cookies = res.headers['set-cookie'];
@@ -490,25 +529,30 @@ describe('POST /api/auth/reset-password', () => {
     expect(res.body.error).toMatch(/invalid or expired otp/i);
   });
 
-  it('returns 400 when OTP has expired', async () => {
-    const expiredDate = new Date(Date.now() - 1000);
+  it('returns 400 when OTP is wrong (bcrypt mismatch)', async () => {
+    // The query now filters expiry in SQL — only returns non-expired rows.
+    // We simulate a wrong OTP by hashing a different code.
+    const bcrypt = require('bcryptjs');
+    const wrongHash = await bcrypt.hash('999999', 4);
+    const future = new Date(Date.now() + 10 * 60 * 1000);
     mockDbSequence(
       { rows: [{ id: 10 }] },
-      { rows: [{ otp: '123456', expires_at: expiredDate }] },
-      { rows: [], rowCount: 1 }, // DELETE expired OTP
+      { rows: [{ otp: wrongHash, expires_at: future }] },
     );
     const res = await request(app).post('/api/auth/reset-password').send({ email: 'u@c.edu', otp: '123456', newPassword: 'newpass123' });
     expect(res.statusCode).toBe(400);
-    expect(res.body.error).toMatch(/expired/i);
+    expect(res.body.error).toMatch(/invalid or expired otp/i);
   });
 
   it('resets password successfully', async () => {
+    const bcrypt = require('bcryptjs');
+    const otpHash = await bcrypt.hash('123456', 4);
     const future = new Date(Date.now() + 10 * 60 * 1000);
     mockDbSequence(
-      { rows: [{ id: 10 }] },                                // user
-      { rows: [{ otp: '123456', expires_at: future }] },     // valid OTP
-      { rows: [], rowCount: 1 },                             // UPDATE password
-      { rows: [], rowCount: 1 },                             // DELETE OTP
+      { rows: [{ id: 10 }] },                               // user found
+      { rows: [{ otp: otpHash, expires_at: future }] },     // valid OTP hash
+      { rows: [], rowCount: 1 },                            // UPDATE password
+      { rows: [], rowCount: 1 },                            // DELETE OTP
     );
     const res = await request(app).post('/api/auth/reset-password').send({ email: 'u@c.edu', otp: '123456', newPassword: 'newpass123' });
     expect(res.statusCode).toBe(200);

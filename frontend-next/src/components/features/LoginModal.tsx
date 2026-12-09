@@ -192,12 +192,12 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
         body: JSON.stringify({ email, password }), credentials: 'include',
       });
       const text = await res.text();
-      let data: { error?: string; token?: string; user?: User } = {};
+      let data: { error?: string; user?: User } = {};
       try { data = JSON.parse(text) as typeof data; } catch { data = { error: text.startsWith('<') || text.length > 200 ? 'Server error — please try again' : (text || 'Request failed') }; }
       if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
-      // Update Zustand store — no reload needed
-      if (data.token && data.user) {
-        setAuth(data.user, data.token);
+      // Update Zustand store — session token is in the HttpOnly cookie
+      if (data.user) {
+        setAuth(data.user);
         window.dispatchEvent(new CustomEvent('user-logged-in'));
       }
       handleClose();
@@ -294,9 +294,9 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body), credentials: 'include',
       });
-      const data = (await res.json()) as { error?: string; token?: string; user?: User };
+      const data = (await res.json()) as { error?: string; user?: User };
       if (!res.ok) throw new Error(data.error ?? `Registration failed (${res.status})`);
-      if (data.token && data.user) setAuth(data.user, data.token);
+      if (data.user) setAuth(data.user);
       handleClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed');
@@ -377,9 +377,9 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
               <>
                 {error && <p role="alert" className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Use the email and password you registered with</p>
-                <input type="email" placeholder="your@college.edu" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
+                <input type="email" placeholder="your@college.edu" aria-label="College email address" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
                 <div className="relative">
-                  <input type={showPassword ? 'text' : 'password'} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={`${inputClass} pr-10`} />
+                  <input type={showPassword ? 'text' : 'password'} placeholder="Password" aria-label="Password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={`${inputClass} pr-10`} />
                   <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition" tabIndex={-1} aria-label="Toggle password visibility">
                     {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                   </button>
@@ -393,7 +393,7 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
               <>
                 {error && <p role="alert" className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Use your college or institutional email address</p>
-                <input type="email" placeholder="your@college.edu" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+                <input type="email" placeholder="your@college.edu" aria-label="College email address" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
                 {isPersonalEmail(email) && (
                   <div className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2.5 text-xs text-blue-300 leading-relaxed">
                     You&apos;re signing up with a personal email. Your account won&apos;t have a verification tick — use your college email to get a blue ✓ badge.
@@ -412,9 +412,9 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
                         <div className="flex items-center space-x-2"><Building2 size={16} className="text-yellow-400 flex-shrink-0" aria-hidden="true" /><p className="text-yellow-300 text-sm font-medium"><span className="text-white">@{blockedDomain}</span> is not on CodexCampus yet</p></div>
                         <p className="text-gray-400 text-xs">Fill the form below and we&apos;ll review your college and notify you by email.</p>
                         {error && <p role="alert" className="text-red-400 text-xs bg-red-500/10 p-2 rounded">{error}</p>}
-                        <input type="text" placeholder="Your Full Name*" value={reqName} onChange={(e) => setReqName(e.target.value)} className={inputClass} />
-                        <input type="text" placeholder="College / University Name*" value={reqCollege} onChange={(e) => setReqCollege(e.target.value)} className={inputClass} />
-                        <textarea rows={2} placeholder="Any message for us? (optional)" value={reqMessage} onChange={(e) => setReqMessage(e.target.value)} className={inputClass} />
+                        <input type="text" placeholder="Your Full Name*" aria-label="Your full name" value={reqName} onChange={(e) => setReqName(e.target.value)} className={inputClass} />
+                        <input type="text" placeholder="College / University Name*" aria-label="College or university name" value={reqCollege} onChange={(e) => setReqCollege(e.target.value)} className={inputClass} />
+                        <textarea rows={2} placeholder="Any message for us? (optional)" aria-label="Optional message" value={reqMessage} onChange={(e) => setReqMessage(e.target.value)} className={inputClass} />
                         <button onClick={handleRequestAccess} disabled={reqLoading} className="w-full py-2.5 rounded-lg bg-gradient-to-r from-yellow-500 to-orange-500 font-semibold text-sm hover:opacity-90 transition disabled:opacity-50 flex items-center justify-center gap-2"><Send size={14} aria-hidden="true" />{reqLoading ? 'Submitting...' : 'Request Access for My College'}</button>
                       </>
                     )}
@@ -424,25 +424,25 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
                   <><button onClick={handleSendOtp} disabled={loading} className="w-full py-3 rounded-lg bg-cyan-500 hover:bg-cyan-600 font-semibold transition disabled:opacity-50">{loading ? 'Checking...' : 'Send OTP'}</button><ModeSwitcher mode={mode} accentColor="cyan" onSwitch={switchMode} /></>
                 ) : !otpSent && showRequestForm ? null : (
                   <>
-                    <input type="text" placeholder="Enter 6-digit OTP" value={otp} onChange={(e) => setOtp(e.target.value)} className={inputClass} maxLength={6} />
-                    <input type="text" placeholder="Full Name*" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
+                    <input type="text" placeholder="Enter 6-digit OTP" aria-label="6-digit OTP code" value={otp} onChange={(e) => setOtp(e.target.value)} className={inputClass} maxLength={6} />
+                    <input type="text" placeholder="Full Name*" aria-label="Your full name" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
                     <div className="relative">
-                      <input type={showSignupPassword ? 'text' : 'password'} placeholder="Create Password*" value={password} onChange={(e) => setPassword(e.target.value)} className={`${inputClass} pr-10`} />
+                      <input type={showSignupPassword ? 'text' : 'password'} placeholder="Create Password*" aria-label="Create a password" value={password} onChange={(e) => setPassword(e.target.value)} className={`${inputClass} pr-10`} />
                       <button type="button" onClick={() => setShowSignupPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition" tabIndex={-1} aria-label="Toggle password visibility">
                         {showSignupPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                       </button>
                     </div>
-                    <input type="text" placeholder="College Name" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} className={inputClass} />
+                    <input type="text" placeholder="College Name" aria-label="College name" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} className={inputClass} />
                     <div className="grid grid-cols-2 gap-3">
-                      <input type="text" placeholder="Course" value={course} onChange={(e) => setCourse(e.target.value)} className={inputClass} />
-                      <select value={branch} onChange={(e) => setBranch(e.target.value)} className={inputClass}>
+                      <input type="text" placeholder="Course" aria-label="Course name" value={course} onChange={(e) => setCourse(e.target.value)} className={inputClass} />
+                      <select aria-label="Select branch" value={branch} onChange={(e) => setBranch(e.target.value)} className={inputClass}>
                         <option value="" disabled>Select Branch*</option>
                         {DEPARTMENTS.map((d) => (<option key={d.value} value={d.value}>{d.value}</option>))}
                       </select>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
-                      <input type="number" placeholder="Grad Year" value={gradYear} onChange={(e) => setGradYear(e.target.value)} className={inputClass} />
-                      <input type="tel" placeholder="Mobile (+91...)" value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
+                      <input type="number" placeholder="Grad Year" aria-label="Graduation year" value={gradYear} onChange={(e) => setGradYear(e.target.value)} className={inputClass} />
+                      <input type="tel" placeholder="Mobile (+91...)" aria-label="Mobile number with country code" value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
                     </div>
                     <p className="text-xs text-gray-500 leading-relaxed">
                       By signing up you agree to our{' '}
@@ -471,9 +471,9 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
               <>
                 {error && <p role="alert" className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
                 <p className="text-gray-400 text-xs">Use the email and password you registered with</p>
-                <input type="email" placeholder="Faculty Email" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
+                <input type="email" placeholder="Faculty Email" aria-label="Faculty email address" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={inputClass} />
                 <div className="relative">
-                  <input type={showFacultyPassword ? 'text' : 'password'} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={`${inputClass} pr-10`} />
+                  <input type={showFacultyPassword ? 'text' : 'password'} placeholder="Password" aria-label="Password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} className={`${inputClass} pr-10`} />
                   <button type="button" onClick={() => setShowFacultyPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition" tabIndex={-1} aria-label="Toggle password visibility">
                     {showFacultyPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                   </button>
@@ -486,7 +486,7 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
             {mode === 'signup' && (
               <>
                 {error && !showFacultyReqForm && <p role="alert" className="text-red-400 text-sm bg-red-500/10 p-2 rounded">{error}</p>}
-                {!showFacultyReqForm && (<><p className="text-gray-400 text-xs">Enter your college&apos;s unique department code</p><input type="text" placeholder="Department Code (e.g. VBSPU-IT-2024)" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} className={inputClass} /></>)}
+                {!showFacultyReqForm && (<><p className="text-gray-400 text-xs">Enter your college&apos;s unique department code</p><input type="text" placeholder="Department Code (e.g. VBSPU-IT-2024)" aria-label="Department code" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} className={inputClass} /></>)}
                 <p className="text-xs text-blue-300/70">
                   {showFacultyReqForm ? (
                     <button type="button" className="underline hover:text-blue-300 transition font-medium" onClick={() => { setShowFacultyReqForm(false); setFacReqError(''); setFacReqSuccess(false); setFacReqWarningType('none'); setFacReqDept(''); setFacReqDeptSelect(''); setFacReqDeptCustom(''); }}>← Back to department code entry</button>
@@ -504,16 +504,16 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
                         {facReqWarningType === 'pending_dept' && (<div className="bg-amber-500/10 border border-amber-500/40 rounded-lg p-3"><p className="text-amber-300 text-xs font-semibold">⏳ Request already submitted</p><p className="text-amber-200/80 text-xs">Someone from <span className="font-medium text-amber-100">{facReqDept}</span> at your college has already requested a code.</p></div>)}
                         {facReqWarningType === 'pending_email' && (<div className="bg-amber-500/10 border border-amber-500/40 rounded-lg p-3"><p className="text-amber-300 text-xs font-semibold">⏳ Request already submitted</p><p className="text-amber-200/80 text-xs">You already have a pending request. We will email the code to <span className="font-medium text-amber-100">{facReqEmail}</span> once approved.</p></div>)}
                         {facReqError && <p role="alert" className="text-red-400 text-xs bg-red-500/10 p-2 rounded">{facReqError}</p>}
-                        <input type="text" placeholder="Your Full Name*" value={facReqName} onChange={(e) => setFacReqName(e.target.value)} className={inputClass} />
-                        <input type="email" placeholder="Your College / Institutional Email*" value={facReqEmail} onChange={(e) => setFacReqEmail(e.target.value)} className={inputClass} />
-                        <input type="text" placeholder="College / University Name*" value={facReqCollege} onChange={(e) => setFacReqCollege(e.target.value)} className={inputClass} />
-                        <select value={facReqDeptSelect} onChange={(e) => { const val = e.target.value; setFacReqDeptSelect(val); if (val !== '__other__') { setFacReqDept(val); setFacReqDeptCustom(''); } else { setFacReqDept(''); } }} className={inputClass}>
+                        <input type="text" placeholder="Your Full Name*" aria-label="Your full name" value={facReqName} onChange={(e) => setFacReqName(e.target.value)} className={inputClass} />
+                        <input type="email" placeholder="Your College / Institutional Email*" aria-label="Your college or institutional email" value={facReqEmail} onChange={(e) => setFacReqEmail(e.target.value)} className={inputClass} />
+                        <input type="text" placeholder="College / University Name*" aria-label="College or university name" value={facReqCollege} onChange={(e) => setFacReqCollege(e.target.value)} className={inputClass} />
+                        <select aria-label="Select department" value={facReqDeptSelect} onChange={(e) => { const val = e.target.value; setFacReqDeptSelect(val); if (val !== '__other__') { setFacReqDept(val); setFacReqDeptCustom(''); } else { setFacReqDept(''); } }} className={inputClass}>
                           <option value="" disabled>Select Department*</option>
                           {DEPARTMENTS.map((d) => (<option key={d.value} value={d.value}>{d.value} — {d.label.split('—')[1]?.trim() ?? d.label}</option>))}
                           <option value="__other__">Other / Not listed — type below</option>
                         </select>
-                        {facReqDeptSelect === '__other__' && (<input type="text" placeholder="Type your department name*" value={facReqDeptCustom} onChange={(e) => { setFacReqDeptCustom(e.target.value); setFacReqDept(e.target.value); }} className={inputClass} />)}
-                        <textarea rows={2} placeholder="Any message for us? (optional)" value={facReqMessage} onChange={(e) => setFacReqMessage(e.target.value)} className={inputClass} />
+                        {facReqDeptSelect === '__other__' && (<input type="text" placeholder="Type your department name*" aria-label="Department name" value={facReqDeptCustom} onChange={(e) => { setFacReqDeptCustom(e.target.value); setFacReqDept(e.target.value); }} className={inputClass} />)}
+                        <textarea rows={2} placeholder="Any message for us? (optional)" aria-label="Optional message" value={facReqMessage} onChange={(e) => setFacReqMessage(e.target.value)} className={inputClass} />
                         <button onClick={handleFacultyCodeRequest} disabled={facReqLoading} className="w-full py-2.5 rounded-lg bg-gradient-to-r from-indigo-500 to-blue-600 font-semibold text-sm hover:opacity-90 transition disabled:opacity-50 flex items-center justify-center gap-2"><Send size={14} aria-hidden="true" />{facReqLoading ? 'Submitting...' : 'Request Department Code'}</button>
                       </>
                     )}
@@ -521,21 +521,21 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
                 )}
                 {!showFacultyReqForm && (
                   <>
-                    <input type="email" placeholder="Faculty Email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+                    <input type="email" placeholder="Faculty Email" aria-label="Faculty email address" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
                     {!otpSent ? (
                       <><button onClick={handleSendOtp} disabled={loading} className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold hover:opacity-90 transition disabled:opacity-50">{loading ? 'Checking...' : 'Verify Code & Send OTP'}</button><ModeSwitcher mode={mode} accentColor="blue" onSwitch={switchMode} /></>
                     ) : (
                       <>
-                        <input type="text" placeholder="Enter 6-digit OTP" value={otp} onChange={(e) => setOtp(e.target.value)} className={inputClass} maxLength={6} />
-                        <input type="text" placeholder="Full Name*" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
+                        <input type="text" placeholder="Enter 6-digit OTP" aria-label="6-digit OTP code" value={otp} onChange={(e) => setOtp(e.target.value)} className={inputClass} maxLength={6} />
+                        <input type="text" placeholder="Full Name*" aria-label="Your full name" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
                         <div className="relative">
-                          <input type={showFacultySignupPassword ? 'text' : 'password'} placeholder="Create Password*" value={password} onChange={(e) => setPassword(e.target.value)} className={`${inputClass} pr-10`} />
+                          <input type={showFacultySignupPassword ? 'text' : 'password'} placeholder="Create Password*" aria-label="Create a password" value={password} onChange={(e) => setPassword(e.target.value)} className={`${inputClass} pr-10`} />
                           <button type="button" onClick={() => setShowFacultySignupPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition" tabIndex={-1} aria-label="Toggle password visibility">
                             {showFacultySignupPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                           </button>
                         </div>
-                        <input type="text" placeholder="College Name" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} className={inputClass} />
-                        <input type="tel" placeholder="Mobile (e.g. +919876543210)" value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
+                        <input type="text" placeholder="College Name" aria-label="College name" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} className={inputClass} />
+                        <input type="tel" placeholder="Mobile (e.g. +919876543210)" aria-label="Mobile number with country code" value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
                         <p className="text-xs text-gray-500 leading-relaxed">
                           By signing up you agree to our{' '}
                           <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">Terms &amp; Conditions</a>

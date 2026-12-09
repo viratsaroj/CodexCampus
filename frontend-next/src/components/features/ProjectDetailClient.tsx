@@ -418,10 +418,11 @@ export function ProjectDetailClient({ project: p }: { project: ProjectDetail }) 
 // ── DocButton — separated to avoid inline async in event handler ──────────────
 function DocButton({ projectId }: { projectId: number }) {
   const handleClick = async () => {
-    const tok = getValidToken() ?? useAuthStore.getState().token;
-    if (!tok) { alert('Session expired — please log in again'); return; }
+    // Session travels via HttpOnly cookie — no token header needed for new sessions.
+    // getValidToken() handles legacy localStorage sessions transparently.
+    const tok = getValidToken();
     const res = await fetch(`${BASE_URL}/api/projects/${projectId}/doc`, {
-      headers: { Authorization: `Bearer ${tok}` },
+      headers: tok ? { Authorization: `Bearer ${tok}` } : {},
       credentials: 'include',
     });
     const { url } = await res.json() as { url: string };

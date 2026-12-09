@@ -98,9 +98,11 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen text-white flex flex-col antialiased" style={{ background: 'var(--background)' }}>
+        {/* Skip-to-content link — visible only on keyboard focus (WCAG 2.4.1) */}
+        <a href="#main-content" className="skip-link">Skip to main content</a>
         <Providers>
           <Navbar />
-          <main className="container mx-auto px-4 sm:px-6 py-8 flex-1">
+          <main id="main-content" className="container mx-auto px-4 sm:px-6 py-8 flex-1">
             {children}
           </main>
           <Footer />

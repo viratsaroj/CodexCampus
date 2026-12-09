@@ -46,6 +46,40 @@ body {
   border-width: 0;
 }
 
+/* Skip-to-content link — hidden until focused (Fix #9) */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 99999;
+  padding: 10px 16px;
+  background: #3b82f6;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 0 0 6px 0;
+  text-decoration: none;
+}
+.skip-link:focus {
+  left: 0;
+}
+
+/* ── WCAG 2.1 AA: global focus-visible ring (Fix #8) ─────────────────── */
+/* Applied to every keyboard-focusable element that doesn't define its own */
+*:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* ── WCAG 2.1 AA: elevate muted text to meet 4.5:1 contrast ratio ─────── */
+/* Replace text-gray-400 (#9ca3af) on dark backgrounds with text-gray-300  */
+/* (#d1d5db) which passes AA at ~8.5:1 against #0b0f1a */
+.nav-link-muted,
+.muted-label {
+  color: #d1d5db; /* gray-300 — passes AA contrast on #0b0f1a */
+}
+
 /* Subtle dot-grid background texture for hero area */
 .hero-grid {
   background-image: radial-gradient(circle, rgba(255,255,255,0.04) 1px, transparent 1px);

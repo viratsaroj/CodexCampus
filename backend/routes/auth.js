@@ -80,11 +80,13 @@ router.post('/send-otp', async (req, res) => {
     // Generate & send OTP
     const otp = crypto.randomInt(100000, 999999).toString();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    // Store a bcrypt hash of the OTP so plaintext codes are never at rest in DB
+    const otpHash = await bcrypt.hash(otp, 4);
 
     await db.query('DELETE FROM otps WHERE email = $1 OR expires_at < NOW()', [email]);
     await db.query(
       'INSERT INTO otps (email, otp, expires_at) VALUES ($1, $2, $3)',
-      [email, otp, expiresAt]
+      [email, otpHash, expiresAt]
     );
 
     const emailResult = await sendOTP(email, otp);
@@ -144,13 +146,14 @@ router.post('/register', async (req, res) => {
   }
 
   try {
-    // Verify OTP
-    const { rows: otpRows } = await db.query('SELECT * FROM otps WHERE email = $1 AND otp = $2', [email, otp]);
+    // Verify OTP — fetch by email, then bcrypt-compare the hash
+    const { rows: otpRows } = await db.query('SELECT * FROM otps WHERE email = $1 AND expires_at > NOW()', [email]);
     if (otpRows.length === 0) {
       return res.status(400).json({ error: 'Invalid or expired OTP' });
     }
-    if (new Date() > new Date(otpRows[0].expires_at)) {
-      return res.status(400).json({ error: 'OTP has expired' });
+    const otpMatch = await bcrypt.compare(otp, otpRows[0].otp);
+    if (!otpMatch) {
+      return res.status(400).json({ error: 'Invalid or expired OTP' });
     }
 
     // Check duplicate
@@ -288,7 +291,6 @@ router.post('/register', async (req, res) => {
 
     res.status(201).json({
       message: 'Account created successfully',
-      token,
       user: newUser[0],
     });
   } catch (err) {
@@ -300,6 +302,18 @@ router.post('/register', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // 3. Login
 // ─────────────────────────────────────────────────────────────────────────────
+// Ensure login_attempts table exists (runs once per process start, non-fatal)
+// Optional chaining handles mocked db.query that returns undefined in tests
+db.query(`
+  CREATE TABLE IF NOT EXISTS login_attempts (
+    email        VARCHAR(255) NOT NULL,
+    attempted_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+  )
+`)?.catch(() => {});
+db.query(`
+  CREATE INDEX IF NOT EXISTS idx_login_attempts_email_time ON login_attempts (email, attempted_at)
+`)?.catch(() => {});
+
 router.post('/login', async (req, res) => {
   const { email, password } = req.body;
 
@@ -307,17 +321,51 @@ router.post('/login', async (req, res) => {
     return res.status(400).json({ error: 'Email and password are required' });
   }
 
+  const normalizedEmail = typeof email === 'string' ? email.toLowerCase().trim() : '';
+  if (!normalizedEmail) {
+    return res.status(400).json({ error: 'Email and password are required' });
+  }
+
   try {
-    const { rows } = await db.query('SELECT * FROM users WHERE email = $1', [email]);
+    // ── Per-account lockout: max 10 failed attempts within 15 minutes ─────────
+    const WINDOW_MS = 15 * 60 * 1000;
+    const MAX_ATTEMPTS = 10;
+    const windowStart = new Date(Date.now() - WINDOW_MS);
+
+    await db.query('DELETE FROM login_attempts WHERE attempted_at < $1', [windowStart]);
+
+    const { rows: attemptRows } = await db.query(
+      'SELECT COUNT(*) FROM login_attempts WHERE email = $1 AND attempted_at > $2',
+      [normalizedEmail, windowStart]
+    );
+    if (parseInt(attemptRows[0].count, 10) >= MAX_ATTEMPTS) {
+      return res.status(429).json({
+        error: 'Too many failed login attempts. Please wait 15 minutes before trying again.',
+      });
+    }
+
+    const { rows } = await db.query(
+      `SELECT id, full_name, email, password_hash, mobile, role,
+              college_name, branch, course, grad_year,
+              is_verified, verification_type, profile_photo
+       FROM users WHERE email = $1`,
+      [normalizedEmail]
+    );
     if (rows.length === 0) {
+      // Record attempt even for unknown email (prevents user enumeration via timing)
+      await db.query('INSERT INTO login_attempts (email) VALUES ($1)', [normalizedEmail]);
       return res.status(400).json({ error: 'Invalid credentials' });
     }
 
     const user = rows[0];
     const isMatch = await bcrypt.compare(password, user.password_hash);
     if (!isMatch) {
+      await db.query('INSERT INTO login_attempts (email) VALUES ($1)', [normalizedEmail]);
       return res.status(400).json({ error: 'Invalid credentials' });
     }
+
+    // Successful login — clear failed attempts for this account
+    await db.query('DELETE FROM login_attempts WHERE email = $1', [normalizedEmail]);
 
     const token = jwt.sign(
       {
@@ -341,9 +389,11 @@ router.post('/login', async (req, res) => {
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in ms
     });
 
+    // Do NOT return the raw JWT in the response body — the HttpOnly cookie is
+    // the secure session token. Returning it in JSON would make it XSS-readable
+    // via localStorage (the client used to persist it there).
     res.status(200).json({
       message: 'Login successful',
-      token,
       user: {
         id: user.id,
         full_name: user.full_name,
@@ -742,9 +792,10 @@ router.post('/forgot-password', async (req, res) => {
 
     const otp = require('crypto').randomInt(100000, 999999).toString();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    const otpHash = await bcrypt.hash(otp, 4);
 
     await db.query('DELETE FROM otps WHERE email = $1 OR expires_at < NOW()', [email]);
-    await db.query('INSERT INTO otps (email, otp, expires_at) VALUES ($1, $2, $3)', [email, otp, expiresAt]);
+    await db.query('INSERT INTO otps (email, otp, expires_at) VALUES ($1, $2, $3)', [email, otpHash, expiresAt]);
 
     const emailResult = await sendOTP(email, otp);
     if (!emailResult.success) {
@@ -777,13 +828,14 @@ router.post('/reset-password', async (req, res) => {
     );
     if (userRows.length === 0) return res.status(404).json({ error: 'No account found with that email address.' });
 
+    // Fetch by email+expiry, then bcrypt-compare the stored hash
     const { rows: otpRows } = await db.query(
-      'SELECT * FROM otps WHERE email = $1 AND otp = $2', [email, otp]
+      'SELECT * FROM otps WHERE email = $1 AND expires_at > NOW()', [email]
     );
     if (otpRows.length === 0) return res.status(400).json({ error: 'Invalid or expired OTP' });
-    if (new Date() > new Date(otpRows[0].expires_at)) {
-      await db.query('DELETE FROM otps WHERE email = $1', [email]);
-      return res.status(400).json({ error: 'OTP has expired. Please request a new one.' });
+    const otpMatch = await bcrypt.compare(otp, otpRows[0].otp);
+    if (!otpMatch) {
+      return res.status(400).json({ error: 'Invalid or expired OTP' });
     }
 
     const salt = await bcrypt.genSalt(10);

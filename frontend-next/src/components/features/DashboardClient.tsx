@@ -69,9 +69,8 @@ function ProjectCard({ project: p }: { project: Project }) {
         {p.doc_url && (
           <button
             onClick={async () => {
-                  const tok = useAuthStore.getState().token;
-                  if (!tok) { alert('Session expired — please log in again'); return; }
-                  const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, { headers: { Authorization: `Bearer ${tok}` } });
+                  // Session travels via HttpOnly cookie — no token header needed
+                  const res = await fetch(`${BASE_URL}/api/projects/${p.id}/doc`, { credentials: 'include' });
                   const { url } = await res.json() as { url: string };
                   if (url) window.open(url, '_blank');
                 }}
@@ -96,7 +95,7 @@ export function DashboardClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const qc = useQueryClient();
-  const { user, token, isAuthenticated, clearAuth } = useAuthStore();
+  const { user, isAuthenticated, clearAuth } = useAuthStore();
   const tab = searchParams.get('tab') ?? 'profile';
 
   // Photo upload state
@@ -108,13 +107,11 @@ export function DashboardClient() {
     if (!file) return;
     setPhotoUploading(true);
     try {
-      const tok = token ?? useAuthStore.getState().token;
-      if (!tok) { alert('Session expired — please log in again'); return; }
       const fd = new FormData();
       fd.append('photo', file);
       const res = await fetch(`${BASE_URL}/api/users/me/photo`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${tok}` },
+        credentials: 'include',
         body: fd,
       });
       if (res.ok) {
@@ -126,6 +123,34 @@ export function DashboardClient() {
       setPhotoUploading(false);
       // Reset input so the same file can be re-selected if needed
       if (photoInputRef.current) photoInputRef.current.value = '';
+    }
+  };
+
+  // Delete account state
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  const handleDeleteAccount = async () => {
+    if (!deletePassword) { setDeleteError('Please enter your password to confirm.'); return; }
+    setDeleteLoading(true); setDeleteError('');
+    try {
+      const res = await fetch(`${BASE_URL}/api/users/me`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ password: deletePassword }),
+      });
+      const data = (await res.json()) as { error?: string; message?: string };
+      if (!res.ok) throw new Error(data.error ?? 'Failed to delete account');
+      clearAuth();
+      qc.clear();
+      router.push('/');
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Failed to delete account');
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -422,6 +447,47 @@ export function DashboardClient() {
               </button>
             </div>
           )}
+
+          {/* ── Danger Zone — Delete Account (GDPR Art. 17) ─────────────────── */}
+          <div className="mt-6 pt-5 border-t border-red-900/30 space-y-3">
+            <h3 className="text-sm font-bold text-red-400 uppercase tracking-wider">Danger Zone</h3>
+            {!showDeleteConfirm ? (
+              <button
+                onClick={() => setShowDeleteConfirm(true)}
+                className="text-sm text-red-400 border border-red-800 hover:bg-red-900/20 px-4 py-2 rounded-lg transition"
+              >
+                Delete My Account
+              </button>
+            ) : (
+              <div className="space-y-3 bg-red-950/20 border border-red-900/40 rounded-xl p-4">
+                <p className="text-sm text-red-300">This will <strong>permanently delete</strong> your account and all your data. This cannot be undone.</p>
+                <input
+                  type="password"
+                  placeholder="Enter your password to confirm"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  aria-label="Password to confirm account deletion"
+                  className="w-full bg-slate-800/60 border border-red-800 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-red-500 transition"
+                />
+                {deleteError && <p role="alert" className="text-red-400 text-xs">{deleteError}</p>}
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleDeleteAccount}
+                    disabled={deleteLoading}
+                    className="text-sm bg-red-700 hover:bg-red-600 disabled:opacity-60 text-white px-4 py-2 rounded-lg transition font-medium"
+                  >
+                    {deleteLoading ? 'Deleting…' : 'Yes, Delete My Account'}
+                  </button>
+                  <button
+                    onClick={() => { setShowDeleteConfirm(false); setDeletePassword(''); setDeleteError(''); }}
+                    className="text-sm text-gray-400 hover:text-white px-4 py-2 rounded-lg transition border border-slate-700"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
