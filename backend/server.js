@@ -17,6 +17,10 @@ if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Trust the first proxy hop (required on Render/Heroku/etc.)
+// Without this, express-rate-limit throws ERR_ERL_UNEXPECTED_X_FORWARDED_FOR
+app.set('trust proxy', 1);
+
 // Security Middlewares
 app.use(helmet());
 
@@ -421,11 +425,41 @@ const runTechStackCleanupOnce = async () => {
   }
 };
 
+// ─────────────────────────────────────────────────────────────────────────────
+// One-time startup migration: widen otps.otp column from VARCHAR(10) to
+// VARCHAR(60) so bcrypt hashes (60 chars) fit without a DB error.
+// ─────────────────────────────────────────────────────────────────────────────
+const runMigrateOtpColumnOnce = async () => {
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS _migrations (
+        key    VARCHAR(100) PRIMARY KEY,
+        ran_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+      )
+    `);
+    const { rows } = await db.query(
+      "SELECT 1 FROM _migrations WHERE key = 'otp_column_widen_v1'"
+    );
+    if (rows.length > 0) {
+      console.log('[startup] otp_column_widen already applied — skipping');
+      return;
+    }
+    await db.query(`ALTER TABLE otps ALTER COLUMN otp TYPE VARCHAR(60)`);
+    await db.query(
+      "INSERT INTO _migrations (key) VALUES ('otp_column_widen_v1') ON CONFLICT (key) DO NOTHING"
+    );
+    console.log('[startup] otp_column_widen applied — otps.otp widened to VARCHAR(60)');
+  } catch (err) {
+    console.error('[startup] otp_column_widen error (non-fatal):', err.message);
+  }
+};
+
 // Start Server
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
     startAutomation();
+    runMigrateOtpColumnOnce();
     runMigrateV13Once();
     runMigrateV14Once();
     runTechStackCleanupOnce();

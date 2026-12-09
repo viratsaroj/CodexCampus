@@ -32,7 +32,7 @@ const createTables = async () => {
       CREATE TABLE IF NOT EXISTS otps (
         id SERIAL PRIMARY KEY,
         email VARCHAR(255) NOT NULL,
-        otp VARCHAR(10) NOT NULL,
+        otp VARCHAR(60) NOT NULL,
         expires_at TIMESTAMP NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
