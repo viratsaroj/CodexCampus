@@ -104,7 +104,9 @@ export function StudentFacultyView() {
 
   const { data, isLoading, isError } = useQuery<FacultyGroup[]>({
     queryKey: ['available-groups', gradYear],
-    queryFn: () => api.get(`/api/evaluations/groups/available?year=${gradYear}`),
+    queryFn: () =>
+      api.get<{ groups: FacultyGroup[] }>(`/api/evaluations/groups/available?year=${gradYear}`)
+        .then((res) => res.groups),
     enabled: gradYear >= 3,
   });
 
