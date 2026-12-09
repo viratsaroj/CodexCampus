@@ -91,12 +91,13 @@ router.post('/send-otp', async (req, res) => {
 
     const emailResult = await sendOTP(email, otp);
     if (!emailResult.success) {
+      console.error('sendOTP failed:', JSON.stringify(emailResult.error));
       return res.status(500).json({ error: 'Failed to send OTP email' });
     }
 
     res.status(200).json({ message: 'OTP sent successfully' });
   } catch (err) {
-    console.error(err);
+    console.error('send-otp catch:', err?.message || err);
     res.status(500).json({ error: 'Server error while sending OTP' });
   }
 });
