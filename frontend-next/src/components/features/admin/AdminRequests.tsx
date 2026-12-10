@@ -13,11 +13,12 @@ type ReqStatus = 'pending' | 'approved' | 'rejected';
 interface CollegeRequest {
   id: number;
   college_name: string;
-  requester_name: string;
-  requester_email: string;
+  student_name: string;
+  student_email: string;
   status: ReqStatus;
   created_at: string;
-  details?: string;
+  domain?: string;
+  message?: string;
 }
 
 interface FacultyRequest {
@@ -66,15 +67,15 @@ function CollegeRequestsTab() {
 
   const { data, isLoading, isError } = useQuery<{ requests: CollegeRequest[] }>({
     queryKey: ['admin', 'college-requests'],
-    queryFn: () => api.get('/api/admin/college-requests'),
+    queryFn: () => api.get('/api/admin/requests/colleges'),
   });
 
   const approveMutation = useMutation({
-    mutationFn: (id: number) => api.put(`/api/admin/college-requests/${id}/approve`, {}),
+    mutationFn: (id: number) => api.post(`/api/admin/requests/colleges/${id}/approve`, {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'college-requests'] }),
   });
   const rejectMutation = useMutation({
-    mutationFn: (id: number) => api.put(`/api/admin/college-requests/${id}/reject`, {}),
+    mutationFn: (id: number) => api.post(`/api/admin/requests/colleges/${id}/reject`, {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'college-requests'] }),
   });
 
@@ -110,8 +111,8 @@ function CollegeRequestsTab() {
                     className={`border-b border-white/[0.04] hover:bg-white/[0.03] transition ${idx % 2 === 0 ? '' : 'bg-white/[0.015]'}`}
                   >
                     <td className="px-4 py-3 text-white font-medium">{r.college_name}</td>
-                    <td className="px-4 py-3 text-gray-300">{r.requester_name}</td>
-                    <td className="px-4 py-3 text-gray-500 text-xs">{r.requester_email}</td>
+                    <td className="px-4 py-3 text-gray-300">{r.student_name}</td>
+                    <td className="px-4 py-3 text-gray-500 text-xs">{r.student_email}</td>
                     <td className="px-4 py-3">
                       <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_BADGES[r.status]}`}>
                         {r.status}
@@ -156,15 +157,15 @@ function FacultyRequestsTab() {
 
   const { data, isLoading, isError } = useQuery<{ requests: FacultyRequest[] }>({
     queryKey: ['admin', 'faculty-requests'],
-    queryFn: () => api.get('/api/admin/faculty-requests'),
+    queryFn: () => api.get('/api/admin/requests/faculty'),
   });
 
   const issueCodeMutation = useMutation({
-    mutationFn: (id: number) => api.put(`/api/admin/faculty-requests/${id}/issue-code`, {}),
+    mutationFn: (id: number) => api.post(`/api/admin/requests/faculty/${id}/approve`, {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'faculty-requests'] }),
   });
   const rejectMutation = useMutation({
-    mutationFn: (id: number) => api.put(`/api/admin/faculty-requests/${id}/reject`, {}),
+    mutationFn: (id: number) => api.post(`/api/admin/requests/faculty/${id}/reject`, {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'faculty-requests'] }),
   });
 

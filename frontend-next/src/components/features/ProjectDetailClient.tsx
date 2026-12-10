@@ -11,7 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft, ExternalLink, FileDown, Share2, Pencil, Trash2,
-  Users, User, CheckCircle2, BookOpen, CheckCircle,
+  Users, User, CheckCircle2, BookOpen, CheckCircle, Flag,
 } from 'lucide-react';
 import { api, BASE_URL, getValidToken } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -145,6 +145,15 @@ function ClaimToGroup({ projectId }: { projectId: number }) {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
+// ── Report categories ─────────────────────────────────────────────────────────
+const REPORT_CATEGORIES: { value: string; label: string }[] = [
+  { value: 'suspicious_file', label: 'Suspicious / Malicious file' },
+  { value: 'spam',            label: 'Spam or fake project' },
+  { value: 'inappropriate',   label: 'Inappropriate content' },
+  { value: 'copyright',       label: 'Copyright violation' },
+  { value: 'other',           label: 'Other' },
+];
+
 export function ProjectDetailClient({ project: p }: { project: ProjectDetail }) {
   const router = useRouter();
   const { user } = useAuthStore();
@@ -152,9 +161,29 @@ export function ProjectDetailClient({ project: p }: { project: ProjectDetail }) 
   const [deleting, setDeleting]           = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError]     = useState('');
+  const [reportOpen, setReportOpen]       = useState(false);
+  const [reportCat, setReportCat]         = useState('');
+  const [reportDesc, setReportDesc]       = useState('');
+  const [reportMsg, setReportMsg]         = useState('');
 
-  const isFaculty = user?.role === 'faculty';
-  const canEdit   = user && (user.id === p.lead_author_id || user.role === 'superadmin');
+  const isFaculty  = user?.role === 'faculty';
+  const canEdit    = user && (user.id === p.lead_author_id || user.role === 'superadmin');
+  const canReport  = user && !canEdit; // logged-in users who don't own the project
+
+  // Marks are only visible to faculty/dept-admin from the SAME college AND same department,
+  // or to superadmins. Students and viewers from other colleges/departments cannot see marks.
+  const sameCollege = user?.college_name && p.college_name &&
+    user.college_name.trim().toLowerCase() === p.college_name.trim().toLowerCase();
+  const sameDept =
+    // Faculty: check their departments[] array against the project's branch
+    (user?.departments && p.author_branch &&
+      user.departments.some(d => d.trim().toLowerCase() === p.author_branch!.trim().toLowerCase())) ||
+    // Fallback: single branch field (student-role users shouldn't reach here but guard anyway)
+    (user?.branch && p.author_branch &&
+      user.branch.trim().toLowerCase() === p.author_branch.trim().toLowerCase());
+  const canSeeMarks =
+    user?.role === 'superadmin' ||
+    ((user?.role === 'faculty') && sameCollege && sameDept);
 
   const formattedDate = p.created_at
     ? new Date(p.created_at).toLocaleDateString('en-IN', {
@@ -179,6 +208,21 @@ export function ProjectDetailClient({ project: p }: { project: ProjectDetail }) 
     } catch (err: unknown) {
       setDeleteError(err instanceof Error ? err.message : 'Delete failed');
       setDeleting(false);
+    }
+  };
+
+  const handleReport = async () => {
+    if (!reportCat) return;
+    try {
+      const res = await api.post<{ message: string; error?: string }>(
+        `/api/projects/${p.id}/report`,
+        { category: reportCat, description: reportDesc || undefined },
+      );
+      setReportMsg(res.message ?? 'Report submitted.');
+      setReportCat('');
+      setReportDesc('');
+    } catch (err: unknown) {
+      setReportMsg(err instanceof Error ? err.message : 'Failed to submit report.');
     }
   };
 
@@ -300,7 +344,7 @@ export function ProjectDetailClient({ project: p }: { project: ProjectDetail }) 
         )}
 
         {/* ── Marks ── */}
-        {p.marks != null && (
+        {p.marks != null && canSeeMarks && (
           <Section title="Evaluation">
             <div className="glass rounded-xl p-4 space-y-1 border border-emerald-500/20">
               <div className="flex items-center gap-2">
@@ -407,6 +451,69 @@ export function ProjectDetailClient({ project: p }: { project: ProjectDetail }) 
               </button>
             )}
             {deleteError && <span className="text-sm text-red-400">{deleteError}</span>}
+          </div>
+        )}
+
+        {/* ── Report this project (logged-in non-owner) ── */}
+        {canReport && (
+          <div className="border-t border-slate-700/50 pt-4">
+            {!reportOpen ? (
+              <button
+                type="button"
+                onClick={() => { setReportOpen(true); setReportMsg(''); }}
+                className="inline-flex items-center gap-1.5 text-xs text-gray-600 hover:text-red-400 transition py-1"
+              >
+                <Flag size={12} aria-hidden="true" /> Report this project
+              </button>
+            ) : (
+              <div className="space-y-3 bg-slate-800/40 border border-slate-700/50 rounded-xl p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Flag size={12} className="text-red-400" aria-hidden="true" /> Report Project
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setReportOpen(false); setReportMsg(''); setReportCat(''); setReportDesc(''); }}
+                    className="text-gray-600 hover:text-gray-400 text-xs transition"
+                    aria-label="Close report form"
+                  >✕</button>
+                </div>
+
+                {reportMsg ? (
+                  <p className={`text-xs px-3 py-2 rounded-lg ${reportMsg.includes('submitted') ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'}`}>
+                    {reportMsg}
+                  </p>
+                ) : (
+                  <>
+                    <select
+                      value={reportCat}
+                      onChange={(e) => setReportCat(e.target.value)}
+                      className="w-full bg-slate-800/80 border border-slate-700 rounded-lg px-3 py-2 text-white text-xs focus:outline-none focus:ring-2 focus:ring-red-500/50 transition"
+                    >
+                      <option value="">— Select reason —</option>
+                      {REPORT_CATEGORIES.map((c) => (
+                        <option key={c.value} value={c.value}>{c.label}</option>
+                      ))}
+                    </select>
+                    <textarea
+                      rows={2}
+                      value={reportDesc}
+                      onChange={(e) => setReportDesc(e.target.value)}
+                      placeholder="Additional details (optional)"
+                      className="w-full bg-slate-800/80 border border-slate-700 rounded-lg px-3 py-2 text-white text-xs placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-red-500/50 transition resize-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={!reportCat}
+                      onClick={handleReport}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white text-xs font-medium transition"
+                    >
+                      <Flag size={12} aria-hidden="true" /> Submit Report
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         )}
 

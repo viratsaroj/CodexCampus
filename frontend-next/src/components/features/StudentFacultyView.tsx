@@ -58,9 +58,6 @@ function FacultyGroupCard({ group }: { group: FacultyGroup }) {
           </div>
           <p className="text-xs text-gray-400">{group.name}</p>
         </div>
-        <code className="text-xs bg-slate-700/70 text-cyan-300 font-mono px-2 py-0.5 rounded flex-shrink-0">
-          {group.code}
-        </code>
       </div>
 
       {/* Stats */}
@@ -76,7 +73,7 @@ function FacultyGroupCard({ group }: { group: FacultyGroup }) {
             type="text"
             value={codeInput}
             onChange={(e) => { setCodeInput(e.target.value); setInfoMessage(''); }}
-            placeholder={group.code}
+            placeholder="Enter code…"
             className="flex-1 bg-slate-800/60 border border-slate-700 rounded-lg px-3 py-1.5 text-white text-xs placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition font-mono uppercase"
           />
           <button

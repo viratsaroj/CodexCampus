@@ -307,7 +307,11 @@ export function DashboardClient() {
           </div>
           <p className="text-sm text-gray-400">{profile?.email}</p>
           {profile?.college_name && <p className="text-xs text-gray-500 mt-0.5">{profile.college_name}</p>}
-          {!profile?.is_verified && profile?.verification_type === null && (
+          {!profile?.is_verified && profile?.verification_type === null && (() => {
+            const domain = profile?.email?.split('@')[1]?.toLowerCase() ?? '';
+            const personalDomains = ['gmail.com','yahoo.com','yahoo.in','hotmail.com','outlook.com','live.com','icloud.com','rediffmail.com','protonmail.com'];
+            return personalDomains.includes(domain);
+          })() && (
             <p className="text-xs text-gray-600 mt-1">Using personal email — no verification tick. Update to college email for verification.</p>
           )}
         </div>
